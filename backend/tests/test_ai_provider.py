@@ -105,7 +105,6 @@ def ollama_env():
 
 
 class TestIsEnabled:
-
     def test_true_when_enabled_and_key_present(self, enabled_env):
         mod = _reload_module(enabled_env)
         assert mod.is_enabled() is True
@@ -124,7 +123,6 @@ class TestIsEnabled:
 
 
 class TestCallLlmFallback:
-
     @pytest.mark.asyncio
     async def test_returns_none_when_disabled(self, enabled_env):
         mod = _reload_module({**enabled_env, "LLM_ENABLED": "false"})
@@ -145,7 +143,6 @@ class TestCallLlmFallback:
 
 
 class TestCallLlmSuccess:
-
     @pytest.mark.asyncio
     async def test_openai_returns_stripped_content(self, enabled_env):
         mod = _reload_module(enabled_env)
@@ -200,6 +197,7 @@ class TestCallLlmSuccess:
 
 class TestCallLlmPayload:
 
+class TestCallLlmPayload:
     @pytest.mark.asyncio
     async def test_sends_correct_model_and_messages(self, enabled_env):
         mod = _reload_module(enabled_env)
@@ -268,7 +266,6 @@ class TestCallLlmPayload:
 
 
 class TestCallLlmErrors:
-
     @pytest.mark.asyncio
     async def test_returns_none_on_500_error(self, enabled_env):
         mod = _reload_module(enabled_env)
