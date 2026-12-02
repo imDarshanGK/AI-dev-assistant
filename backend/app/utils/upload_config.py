@@ -60,7 +60,7 @@ max_file_size = 5 * 1024 * 1024  # 5 MB
 
 UPLOAD_ERROR_MESSAGES = {
     "invalid_extension": (
-        "Unsupported file type. Allowed types: .py, .js, .ts, .java, .cpp"
+        "Unsupported file type. " "Allowed types: .py, .js, .ts, .java, .cpp"
     ),
     "blocked_file": "Executable files are not allowed.",
     "invalid_mime": "Invalid MIME type detected.",

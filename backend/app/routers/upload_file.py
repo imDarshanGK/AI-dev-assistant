@@ -1,13 +1,14 @@
-from fastapi import UploadFile, APIRouter, HTTPException, status
 import logging
 
+from fastapi import APIRouter, HTTPException, UploadFile, status
+
+from ..utils.file_validator import validate_file
 from ..utils.upload_config import (
     ALLOWED_EXTENSIONS,
     ALLOWED_MIME_TYPES,
     BLOCKED_EXTENSIONS,
     max_file_size,
 )
-from ..utils.file_validator import validate_file
 
 router = APIRouter(tags=["Upload Files"])
 
@@ -49,7 +50,7 @@ async def upload_file(file: UploadFile):
             "success": True,
             "filename": filename,
             "content_type": detected_mime,
-            "size": f"{filesize / 1024:.2f} KB",
+            "size": f"{filesize/1024:.2f} KB",
             # "content": filecontent.decode('utf-8', errors='ignore')
         }
 
