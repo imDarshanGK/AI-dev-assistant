@@ -20,6 +20,47 @@ test('uploads a sample file and renders analysis results', async ({ page }) => {
   );
 });
 
+for (const failure of ['timeout', 'offline']) {
+  test(`keeps the editor text and allows a retry after an analysis ${failure}`, async ({ page }) => {
+    if (failure === 'timeout') {
+      await page.addInitScript(() => {
+        const timeout = AbortSignal.timeout.bind(AbortSignal);
+        let firstAnalysis = true;
+        AbortSignal.timeout = (milliseconds) => {
+          if (milliseconds !== 30000 || !firstAnalysis) return timeout(milliseconds);
+          firstAnalysis = false;
+          return timeout(250);
+        };
+      });
+    }
+
+    await page.goto('/app/');
+    const code = 'def add(a, b):\n    return a + b\n';
+    const editor = page.locator('#codeEditor');
+    const analyzeButton = page.getByRole('button', { name: 'Analyze Code' });
+    await editor.fill(code);
+
+    // Leave the timeout request pending so the browser can abort it.
+    await page.route('**/analyze/', (route) => {
+      if (failure === 'offline') return route.abort('internetdisconnected');
+    });
+    try {
+      await analyzeButton.click();
+      const error = page.getByText(/Analysis failed:/);
+      await expect(error).toBeVisible();
+      if (failure === 'timeout') await expect(error).toContainText(/timed out/i);
+      await expect(editor).toHaveValue(code);
+      await expect(analyzeButton).toBeEnabled();
+    } finally {
+      await page.unroute('**/analyze/');
+    }
+
+    await analyzeButton.click();
+    await expect(page.locator('#explainResult .explain-summary')).toBeVisible();
+    await expect(editor).toHaveValue(code);
+  });
+}
+
 test('drag-and-drop upload auto-selects the detected language tab', async ({ page }) => {
   await page.goto('/app/');
 
