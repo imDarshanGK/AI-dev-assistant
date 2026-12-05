@@ -45,6 +45,11 @@ All notable changes to QyverixAI are documented in this file.
   the account, both by that job and by `DELETE /admin/users/{id}`: they used
   to stay publicly readable, and on a database that enforces foreign keys
   (PostgreSQL) the leftover rows made the deletion fail.
+- The web app now calls the API of the server that serves it. When no API URL
+  was saved, the page used `http://localhost:8000` unless it was opened from
+  disk, so the hosted app (and any self-hosted one) first sent its requests to
+  the visitor's own machine and only switched to the hosted API after that
+  failed. A page served from `/app` now defaults to its own origin.
 
 ### Fixed
 - Improved database service error handling: safer idempotent schema migrations,
