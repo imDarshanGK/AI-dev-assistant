@@ -198,6 +198,96 @@ class PythonASTAnalyzer:
                 break
 
 
+def _split_top_level_statements(source: str) -> list[tuple[str, int]]:
+    """Split source into (chunk, start_line) pairs, one per top-level statement.
+
+    Used only when the whole file cannot be parsed (excessive nesting, which
+    the parser on Python 3.11 gives up on sooner than 3.12). Boundaries are
+    found with the tokenizer: a statement ends at a NEWLINE seen with no open
+    brackets and no open indent, unless the next real token opens a suite
+    (INDENT) or continues a compound statement (elif/else/except/finally).
+    If tokenizing itself fails, returns [].
+    """
+    import io
+    import tokenize
+
+    lines = source.splitlines(keepends=True)
+    try:
+        tokens = list(tokenize.generate_tokens(io.StringIO(source).readline))
+    except (tokenize.TokenError, SyntaxError, IndentationError):
+        return []
+    continuations = {"elif", "else", "except", "finally"}
+    chunks: list[tuple[str, int]] = []
+    depth = 0
+    indent = 0
+    start = 0  # 0-based index of the first line of the current statement
+    i = 0
+    n = len(tokens)
+    while i < n:
+        tok = tokens[i]
+        if tok.type == tokenize.OP:
+            if tok.string in "([{":
+                depth += 1
+            elif tok.string in ")]}":
+                depth -= 1
+        elif tok.type == tokenize.INDENT:
+            indent += 1
+        elif tok.type == tokenize.DEDENT:
+            indent -= 1
+        elif tok.type == tokenize.NEWLINE:
+            if depth == 0 and indent == 0:
+                # Peek at the next real token: a suite or a compound
+                # continuation means this statement is not over yet.
+                j = i + 1
+                continues = False
+                while j < n:
+                    nxt = tokens[j]
+                    if nxt.type in (tokenize.NL, tokenize.COMMENT, tokenize.DEDENT):
+                        j += 1
+                        continue
+                    if nxt.type == tokenize.INDENT:
+                        continues = True
+                    elif nxt.type == tokenize.NAME and nxt.string in continuations:
+                        continues = True
+                    break
+                if not continues:
+                    end = tok.end[0]  # 1-based last line of this statement
+                    chunk = "".join(lines[start:end])
+                    if chunk.strip():
+                        chunks.append((chunk, start + 1))
+                    start = end
+        i += 1
+    tail = "".join(lines[start:])
+    if tail.strip():
+        chunks.append((tail, start + 1))
+    return chunks
+
+
+def _parse_source(source: str) -> list[ast.AST]:
+    """Parse source into a list of ASTs, degrading gracefully.
+
+    Normally a single tree. If the parser gives up on the whole file
+    (RecursionError for a thousands-deep expression chain, which Python
+    3.11 hits sooner than 3.12), each top-level statement is parsed on its
+    own and the ones that parse are returned, so findings in the rest of
+    the file are still reported. A SyntaxError is re-raised: invalid code
+    is not something to degrade around.
+    """
+    try:
+        return [ast.parse(source)]
+    except (RecursionError, MemoryError, ValueError):
+        pass
+    trees: list[ast.AST] = []
+    for chunk, start_line in _split_top_level_statements(source):
+        try:
+            tree = ast.parse(chunk)
+        except (SyntaxError, RecursionError, MemoryError, ValueError):
+            continue
+        ast.increment_lineno(tree, start_line - 1)
+        trees.append(tree)
+    return trees
+
+
 def analyze_python_ast(code: str) -> list[dict]:
     """Parse and analyze Python source code using the AST.
 
@@ -205,7 +295,7 @@ def analyze_python_ast(code: str) -> list[dict]:
     returns a single issue describing it instead of crashing.
     """
     try:
-        tree = ast.parse(code)
+        trees = _parse_source(code)
     except SyntaxError as exc:
         return [
             _issue(
@@ -216,13 +306,10 @@ def analyze_python_ast(code: str) -> list[dict]:
                 exc.lineno or 1,
             )
         ]
-    except (RecursionError, MemoryError, ValueError):
-        # The parser gave up on input it cannot represent (for example
-        # thousands of chained unary operators); there is no tree to analyze.
-        return []
 
     analyzer = PythonASTAnalyzer()
-    analyzer.visit(tree)
+    for tree in trees:
+        analyzer.visit(tree)
     return analyzer.issues
 
 
@@ -422,12 +509,13 @@ def detect_deep_nesting(tree, code):
 
 
 def analyze(source: str) -> list[dict]:
-    tree = ast.parse(source)
+    trees = _parse_source(source)
     issues = []
-    issues += detect_unreachable_code(tree, source)
-    issues += detect_unused_imports(tree, source)
-    issues += detect_unused_arguments(tree, source)
-    issues += detect_too_many_returns(tree, source)
-    issues += detect_deep_nesting(tree, source)
+    for tree in trees:
+        issues += detect_unreachable_code(tree, source)
+        issues += detect_unused_imports(tree, source)
+        issues += detect_unused_arguments(tree, source)
+        issues += detect_too_many_returns(tree, source)
+        issues += detect_deep_nesting(tree, source)
     issues.sort(key=lambda i: i["line"])
     return issues
