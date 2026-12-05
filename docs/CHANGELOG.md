@@ -46,11 +46,24 @@ All notable changes to QyverixAI are documented in this file.
   the email, the "Open QyverixAI" link follows `DIGEST_BASE_URL` instead of
   always pointing at the hosted demo, and `SMTP_PORT=465` now connects with
   implicit TLS instead of hanging until the timeout.
+- `Semicolon After Loop` and `Malformed For-Loop` no longer report well-formed
+  loops in C++, Java, JavaScript and TypeScript. A loop header containing a call
+  (`for (auto it = v.begin(); it != v.end(); ++it)`), a `for...of` / `for...in`
+  over a call result, and the `while (...);` that ends a `do` loop were all
+  flagged as errors. Both rules now match the header's parentheses instead of
+  using a regex, which also covers headers split over several lines and ignores
+  loops inside comments and strings.
 - The web app now calls the API of the server that serves it. When no API URL
   was saved, the page used `http://localhost:8000` unless it was opened from
   disk, so the hosted app (and any self-hosted one) first sent its requests to
   the visitor's own machine and only switched to the hosted API after that
   failed. A page served from `/app` now defaults to its own origin.
+- `GET /admin/audit-logs` no longer answers 500 once a share has been deleted.
+  `DELETE /share/{token}` stored a plain sentence (including the share token)
+  in the audit entry's `details`, which the listing then failed to parse as
+  JSON. Share deletions are now recorded through `record_audit` like every
+  other audited action, and the listing returns existing non-JSON `details` as
+  `{"message": ...}` instead of failing.
 
 ### Fixed
 - Improved database service error handling: safer idempotent schema migrations,
