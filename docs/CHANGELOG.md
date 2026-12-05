@@ -46,6 +46,11 @@ All notable changes to QyverixAI are documented in this file.
   the email, the "Open QyverixAI" link follows `DIGEST_BASE_URL` instead of
   always pointing at the hosted demo, and `SMTP_PORT=465` now connects with
   implicit TLS instead of hanging until the timeout.
+- The web app now calls the API of the server that serves it. When no API URL
+  was saved, the page used `http://localhost:8000` unless it was opened from
+  disk, so the hosted app (and any self-hosted one) first sent its requests to
+  the visitor's own machine and only switched to the hosted API after that
+  failed. A page served from `/app` now defaults to its own origin.
 
 ### Fixed
 - Improved database service error handling: safer idempotent schema migrations,
