@@ -50,6 +50,12 @@ All notable changes to QyverixAI are documented in this file.
   disk, so the hosted app (and any self-hosted one) first sent its requests to
   the visitor's own machine and only switched to the hosted API after that
   failed. A page served from `/app` now defaults to its own origin.
+- `GET /admin/audit-logs` no longer answers 500 once a share has been deleted.
+  `DELETE /share/{token}` stored a plain sentence (including the share token)
+  in the audit entry's `details`, which the listing then failed to parse as
+  JSON. Share deletions are now recorded through `record_audit` like every
+  other audited action, and the listing returns existing non-JSON `details` as
+  `{"message": ...}` instead of failing.
 
 ### Fixed
 - Improved database service error handling: safer idempotent schema migrations,
