@@ -637,7 +637,7 @@ cd AI-dev-assistant
 cp .env.example .env
 ```
 Open `.env` and fill in the required values (see [Configuration](#configuration-reference)).
-The database is pre-configured in `docker-compose.yml`:
+The bundled backend uses SQLite by default. To use the separate Compose PostgreSQL service, install a PostgreSQL driver in your backend image and set a matching `DATABASE_URL`. Compose configures that service with:
 - **User:** `postgres`
 - **Password:** `postgres`
 - **Database:** `aidevdb`
@@ -676,7 +676,8 @@ Navigate to **http://localhost:3000**, set the API URL to `http://localhost:8000
 | Symptom | What to check |
 |---|---|
 | Compose reports a missing `.env` file | Run `cp .env.example .env` from the repository root on a fresh checkout. If you already have a `.env`, check it against the template without overwriting it. Run `docker compose config --quiet` to validate the configuration. |
-| `/healthz/live` returns `200`, but `/healthz/ready` returns `503` | Check the `database` entry in the readiness response. If the backend uses Compose PostgreSQL, check `docker compose logs db backend` and that `DATABASE_URL` uses `db:5432` from inside the backend container. A host-run backend uses the published host port. The example `.env` defaults to SQLite, so check the configured file path and write permissions if you kept that default. |
+| `/healthz/live` returns `200`, but `/healthz/ready` returns `503` | Check the `database` entry in the readiness response. With the default SQLite settings, check the database file path and write permissions. If you configured PostgreSQL, inspect `docker compose logs db backend` and verify that `DATABASE_URL` uses `db:5432` inside Compose or the published host port from a host-run backend. |
+| The backend exits with a missing PostgreSQL driver, such as `psycopg` | A PostgreSQL URL selects a driver that needs to be installed in the backend image. Restore the SQLite URL from `.env.example` to use the bundled image, or rebuild your backend with the driver named in your PostgreSQL URL. |
 | Docker cannot connect to its daemon, or a container exits during startup | Make sure the Docker engine is running and `docker info` can reach it. Once connected, use `docker compose ps -a` and `docker compose logs backend` to find the startup error. Release host ports 3000, 8000, or 5432 if Docker reports an address already in use. |
 | A hosted release exits before the app can respond | Read the build and runtime logs and compare the deployment environment with `.env.example`. Check that `DATABASE_URL` points to a database the deployed service can reach. Use `/healthz/live` and `/healthz/ready` separately to distinguish process startup from dependency readiness. |
 
