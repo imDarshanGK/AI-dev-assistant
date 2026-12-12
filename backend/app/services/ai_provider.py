@@ -95,7 +95,7 @@ async def call_llm(system: str, user: str) -> str | None:
                         "provider": provider_name,
                         "attempt": attempt + 1,
                         "latency_ms": latency_ms,
-                        "failure_type": failure_type,
+                        "failure_type": "http_error",
                     },
                 )
             else:
