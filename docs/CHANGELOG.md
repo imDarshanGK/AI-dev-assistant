@@ -38,11 +38,31 @@ All notable changes to QyverixAI are documented in this file.
 - Tightened the `Missing __init__` regex (`[^:]*` → `[^:\n]*`) so the class
   header stays on a single line and classes that do define `__init__` are not
   flagged once multi-line matching is enabled.
+- `/debugging/` and `/analyze/` no longer answer 500 for ordinary Python. Any
+  function containing `global` / `nonlocal`, a `{**mapping}` dict display, a
+  keyword-only lambda or a `match` statement crashed the AST analyzer with
+  `AttributeError: ... has no attribute '_fields'`, and a long expression chain
+  (`a + b + c + ...`) crashed it with `RecursionError`. The analyzers now walk
+  the tree iteratively and only follow AST nodes, and an analyzer failure is
+  logged while the regex findings are still returned.
+- `Semicolon After Loop` and `Malformed For-Loop` no longer report well-formed
+  loops in C++, Java, JavaScript and TypeScript. A loop header containing a call
+  (`for (auto it = v.begin(); it != v.end(); ++it)`), a `for...of` / `for...in`
+  over a call result, and the `while (...);` that ends a `do` loop were all
+  flagged as errors. Both rules now match the header's parentheses instead of
+  using a regex, which also covers headers split over several lines and ignores
+  loops inside comments and strings.
 - The web app now calls the API of the server that serves it. When no API URL
   was saved, the page used `http://localhost:8000` unless it was opened from
   disk, so the hosted app (and any self-hosted one) first sent its requests to
   the visitor's own machine and only switched to the hosted API after that
   failed. A page served from `/app` now defaults to its own origin.
+- `GET /admin/audit-logs` no longer answers 500 once a share has been deleted.
+  `DELETE /share/{token}` stored a plain sentence (including the share token)
+  in the audit entry's `details`, which the listing then failed to parse as
+  JSON. Share deletions are now recorded through `record_audit` like every
+  other audited action, and the listing returns existing non-JSON `details` as
+  `{"message": ...}` instead of failing.
 
 ### Fixed
 - Improved database service error handling: safer idempotent schema migrations,

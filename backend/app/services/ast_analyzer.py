@@ -97,14 +97,28 @@ def _issue(
     }
 
 
-class PythonASTAnalyzer(ast.NodeVisitor):
+class PythonASTAnalyzer:
     def __init__(self) -> None:
         self.issues: list[dict] = []
+
+    def visit(self, tree: ast.AST) -> None:
+        """Run the ``visit_*`` handlers over every node, in source order.
+
+        The walk uses an explicit stack. ``ast.NodeVisitor`` recurses once per
+        nesting level, and a long chain such as ``a + b + c + ...`` nests one
+        level per operator, which is enough to exceed the recursion limit.
+        """
+        pending = [tree]
+        while pending:
+            node = pending.pop()
+            handler = getattr(self, f"visit_{type(node).__name__}", None)
+            if handler is not None:
+                handler(node)
+            pending.extend(reversed(list(ast.iter_child_nodes(node))))
 
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
         self._check_mutable_defaults(node)
         self._check_unreachable_code(node)
-        self.generic_visit(node)
 
     visit_AsyncFunctionDef = visit_FunctionDef
 
@@ -119,7 +133,6 @@ class PythonASTAnalyzer(ast.NodeVisitor):
                     node.lineno,
                 )
             )
-        self.generic_visit(node)
 
     def visit_Call(self, node: ast.Call) -> None:
         if isinstance(node.func, ast.Name) and node.func.id in ("eval", "exec"):
@@ -134,7 +147,6 @@ class PythonASTAnalyzer(ast.NodeVisitor):
                     node.lineno,
                 )
             )
-        self.generic_visit(node)
 
     def visit_Assign(self, node: ast.Assign) -> None:
         for target in node.targets:
@@ -148,7 +160,6 @@ class PythonASTAnalyzer(ast.NodeVisitor):
                         node.lineno,
                     )
                 )
-        self.generic_visit(node)
 
     def _check_mutable_defaults(self, node: ast.FunctionDef) -> None:
         defaults = node.args.defaults + node.args.kw_defaults
@@ -187,6 +198,96 @@ class PythonASTAnalyzer(ast.NodeVisitor):
                 break
 
 
+def _split_top_level_statements(source: str) -> list[tuple[str, int]]:
+    """Split source into (chunk, start_line) pairs, one per top-level statement.
+
+    Used only when the whole file cannot be parsed (excessive nesting, which
+    the parser on Python 3.11 gives up on sooner than 3.12). Boundaries are
+    found with the tokenizer: a statement ends at a NEWLINE seen with no open
+    brackets and no open indent, unless the next real token opens a suite
+    (INDENT) or continues a compound statement (elif/else/except/finally).
+    If tokenizing itself fails, returns [].
+    """
+    import io
+    import tokenize
+
+    lines = source.splitlines(keepends=True)
+    try:
+        tokens = list(tokenize.generate_tokens(io.StringIO(source).readline))
+    except (tokenize.TokenError, SyntaxError, IndentationError):
+        return []
+    continuations = {"elif", "else", "except", "finally"}
+    chunks: list[tuple[str, int]] = []
+    depth = 0
+    indent = 0
+    start = 0  # 0-based index of the first line of the current statement
+    i = 0
+    n = len(tokens)
+    while i < n:
+        tok = tokens[i]
+        if tok.type == tokenize.OP:
+            if tok.string in "([{":
+                depth += 1
+            elif tok.string in ")]}":
+                depth -= 1
+        elif tok.type == tokenize.INDENT:
+            indent += 1
+        elif tok.type == tokenize.DEDENT:
+            indent -= 1
+        elif tok.type == tokenize.NEWLINE:
+            if depth == 0 and indent == 0:
+                # Peek at the next real token: a suite or a compound
+                # continuation means this statement is not over yet.
+                j = i + 1
+                continues = False
+                while j < n:
+                    nxt = tokens[j]
+                    if nxt.type in (tokenize.NL, tokenize.COMMENT, tokenize.DEDENT):
+                        j += 1
+                        continue
+                    if nxt.type == tokenize.INDENT:
+                        continues = True
+                    elif nxt.type == tokenize.NAME and nxt.string in continuations:
+                        continues = True
+                    break
+                if not continues:
+                    end = tok.end[0]  # 1-based last line of this statement
+                    chunk = "".join(lines[start:end])
+                    if chunk.strip():
+                        chunks.append((chunk, start + 1))
+                    start = end
+        i += 1
+    tail = "".join(lines[start:])
+    if tail.strip():
+        chunks.append((tail, start + 1))
+    return chunks
+
+
+def _parse_source(source: str) -> list[ast.AST]:
+    """Parse source into a list of ASTs, degrading gracefully.
+
+    Normally a single tree. If the parser gives up on the whole file
+    (RecursionError for a thousands-deep expression chain, which Python
+    3.11 hits sooner than 3.12), each top-level statement is parsed on its
+    own and the ones that parse are returned, so findings in the rest of
+    the file are still reported. A SyntaxError is re-raised: invalid code
+    is not something to degrade around.
+    """
+    try:
+        return [ast.parse(source)]
+    except (RecursionError, MemoryError, ValueError):
+        pass
+    trees: list[ast.AST] = []
+    for chunk, start_line in _split_top_level_statements(source):
+        try:
+            tree = ast.parse(chunk)
+        except (SyntaxError, RecursionError, MemoryError, ValueError):
+            continue
+        ast.increment_lineno(tree, start_line - 1)
+        trees.append(tree)
+    return trees
+
+
 def analyze_python_ast(code: str) -> list[dict]:
     """Parse and analyze Python source code using the AST.
 
@@ -194,7 +295,7 @@ def analyze_python_ast(code: str) -> list[dict]:
     returns a single issue describing it instead of crashing.
     """
     try:
-        tree = ast.parse(code)
+        trees = _parse_source(code)
     except SyntaxError as exc:
         return [
             _issue(
@@ -207,7 +308,8 @@ def analyze_python_ast(code: str) -> list[dict]:
         ]
 
     analyzer = PythonASTAnalyzer()
-    analyzer.visit(tree)
+    for tree in trees:
+        analyzer.visit(tree)
     return analyzer.issues
 
 
@@ -335,19 +437,22 @@ def detect_unused_arguments(tree, code):
 
 
 def _count_returns_shallow(stmts):
-    """Count returns without descending into nested functions."""
+    """Count returns without descending into nested functions.
+
+    Only AST nodes are followed. Some node fields hold plain values instead
+    (the names of a ``global`` statement, the ``None`` key of a ``**mapping``
+    in a dict display), and those have no fields to walk.
+    """
     count = 0
-    for node in stmts:
+    pending = list(stmts)
+    while pending:
+        node = pending.pop()
         if isinstance(node, ast.Return):
             count += 1
         elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue  # don't descend into nested functions
         else:
-            for field, value in ast.iter_fields(node):
-                if isinstance(value, list):
-                    count += _count_returns_shallow(value)
-                elif isinstance(value, ast.AST):
-                    count += _count_returns_shallow([value])
+            pending.extend(ast.iter_child_nodes(node))
     return count
 
 
@@ -379,33 +484,38 @@ def detect_deep_nesting(tree, code):
     issues = []
     nesting_types = (ast.If, ast.For, ast.While, ast.With, ast.Try)
 
-    def walk(node, depth):
-        for child in ast.iter_child_nodes(node):
-            d = depth + 1 if isinstance(child, nesting_types) else depth
-            if isinstance(child, nesting_types) and d > 3:
+    # (node, depth) pairs, visited in source order without recursion so a long
+    # expression chain cannot exhaust the stack.
+    pending = [(tree, 0)]
+    while pending:
+        node, depth = pending.pop()
+        if isinstance(node, nesting_types):
+            depth += 1
+            if depth > 3:
                 issues.append(
                     _make_issue(
                         "Deep Nesting",
-                        child.lineno,
-                        f"Nesting depth {d} exceeds the recommended maximum of 3.",
+                        node.lineno,
+                        f"Nesting depth {depth} exceeds the recommended maximum of 3.",
                         "Extract nested logic into separate functions.",
                         "warning",
-                        _get_snippet(code, child.lineno),
+                        _get_snippet(code, node.lineno),
                     )
                 )
-            walk(child, d)
-
-    walk(tree, 0)
+        pending.extend(
+            (child, depth) for child in reversed(list(ast.iter_child_nodes(node)))
+        )
     return issues
 
 
 def analyze(source: str) -> list[dict]:
-    tree = ast.parse(source)
+    trees = _parse_source(source)
     issues = []
-    issues += detect_unreachable_code(tree, source)
-    issues += detect_unused_imports(tree, source)
-    issues += detect_unused_arguments(tree, source)
-    issues += detect_too_many_returns(tree, source)
-    issues += detect_deep_nesting(tree, source)
+    for tree in trees:
+        issues += detect_unreachable_code(tree, source)
+        issues += detect_unused_imports(tree, source)
+        issues += detect_unused_arguments(tree, source)
+        issues += detect_too_many_returns(tree, source)
+        issues += detect_deep_nesting(tree, source)
     issues.sort(key=lambda i: i["line"])
     return issues
