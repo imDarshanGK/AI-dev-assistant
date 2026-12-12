@@ -25,6 +25,7 @@ All notable changes to QyverixAI are documented in this file.
   parse failures.
 
 ### Fixed
+- Invalid LLM timeout, retry count, and backoff values now fall back to their defaults. Zero retries and zero backoff remain valid.
 - Collaboration websocket no longer drops the connection on an invalid JSON or
   binary frame or when a message handler raises: the client gets a fixed
   `error` message instead (no exception text) and the details go to the server
