@@ -1,0 +1,191 @@
+"""Regression tests for the analyze router (v2 cache namespaces, streaming, and ZIP analysis)."""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import sys
+import zipfile
+from unittest.mock import PropertyMock, patch
+
+CURRENT_DIR = os.path.dirname(__file__)
+PROJECT_ROOT = os.path.abspath(os.path.join(CURRENT_DIR, ".."))
+
+if PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, PROJECT_ROOT)
+
+import pytest  # noqa: E402
+from app.main import app  # noqa: E402
+from app.routers import analyze as analyze_router  # noqa: E402
+from app.services.cache import cache  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+
+client = TestClient(app)
+
+
+def _build_zip(entries: dict[str, str | bytes]) -> io.BytesIO:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for name, content in entries.items():
+            zf.writestr(name, content)
+    buf.seek(0)
+    return buf
+
+
+@pytest.fixture(autouse=True)
+def _isolate_cache_and_llm():
+    """Ensure deterministic rule-based execution and clean cache state per test."""
+    cache.clear_memory()
+    with (
+        patch.object(
+            type(analyze_router.llm_analysis_client),
+            "enabled",
+            new_callable=PropertyMock,
+            return_value=False,
+        ),
+        patch.object(analyze_router, "correlate_vulnerabilities", return_value=[]),
+        patch("app.services.cache.settings.cache_enabled", True),
+        patch("app.services.cache.settings.cache_ttl_seconds", 300),
+    ):
+        yield
+    cache.clear_memory()
+
+
+def test_post_analyze_returns_full_analysis_and_cache_headers():
+    """POST /analyze/ returns explain/debug/suggest payload and transitions X-Cache MISS -> HIT."""
+    payload = {"code": "def add(a, b):\n    return a + b\n", "language": "python"}
+
+    first = client.post("/analyze/", json=payload)
+    assert first.status_code == 200
+    assert first.headers.get("X-Cache") == "MISS"
+
+    body = first.json()
+    assert "explanation" in body
+    assert "debugging" in body
+    assert "suggestions" in body
+    assert body["vulnerabilities"] == []
+
+    second = client.post("/analyze/", json=payload)
+    assert second.status_code == 200
+    assert second.headers.get("X-Cache") == "HIT"
+    assert second.json() == body
+
+
+def test_post_analyze_separates_v2_cache_namespaces_by_mode():
+    """Rule-based and hybrid modes use isolated analyze:v2:* cache namespaces."""
+    payload = {"code": "x = 42\nprint(x)\n", "language": "python"}
+
+    first = client.post("/analyze/", json=payload)
+    assert first.status_code == 200
+    assert first.headers.get("X-Cache") == "MISS"
+
+    with patch.object(
+        type(analyze_router.llm_analysis_client),
+        "enabled",
+        new_callable=PropertyMock,
+        return_value=True,
+    ):
+        second = client.post("/analyze/", json=payload)
+        assert second.status_code == 200
+        assert second.headers.get("X-Cache") == "MISS"
+
+
+def test_post_analyze_stream_emits_expected_sse_events():
+    """POST /analyze/stream emits explanation, debugging, suggestions, and done events in order."""
+    response = client.post(
+        "/analyze/stream",
+        json={"code": "def greet(name):\n    return f'Hi {name}'\n", "language": "python"},
+    )
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+
+    events = [
+        json.loads(line.removeprefix("data: "))
+        for line in response.text.splitlines()
+        if line.startswith("data: ")
+    ]
+    event_types = [event["type"] for event in events]
+    assert event_types == ["explanation", "debugging", "suggestions", "done"]
+    assert events[-1]["provider"] == "rule-based"
+    assert "analysis_time_ms" in events[-1]
+
+
+def test_get_analyze_stream_success_and_whitespace_rejection():
+    """GET /analyze/stream streams valid code and rejects whitespace-only queries."""
+    bad = client.get("/analyze/stream", params={"code": "   "})
+    assert bad.status_code == 400
+    assert "whitespace" in bad.json()["detail"].lower()
+
+    ok = client.get(
+        "/analyze/stream",
+        params={"code": "const total = 1 + 2;", "language": "javascript"},
+    )
+    assert ok.status_code == 200
+    events = [
+        json.loads(line.removeprefix("data: "))
+        for line in ok.text.splitlines()
+        if line.startswith("data: ")
+    ]
+    assert [e["type"] for e in events] == [
+        "explanation",
+        "debugging",
+        "suggestions",
+        "done",
+    ]
+
+
+def test_post_analyze_zip_valid_project_and_skipped_entries():
+    """POST /analyze/zip/ analyzes valid source files, ignores build dirs, and reports skipped files."""
+    archive = _build_zip(
+        {
+            "src/app.py": "def square(n):\n    return n * n\n",
+            "src/helper.js": "export const inc = (x) => x + 1;\n",
+            "node_modules/pkg/index.js": "module.exports = {};\n",
+            "../evil.py": "print('traversal')\n",
+            "README.md": "# Docs\n",
+            "src/empty.py": "   \n",
+        }
+    )
+
+    response = client.post(
+        "/analyze/zip/",
+        files={"file": ("project.zip", archive, "application/zip")},
+    )
+    assert response.status_code == 200
+    data = response.json()
+
+    assert data["file_count"] == 2
+    assert {f["filename"] for f in data["files"]} == {"src/app.py", "src/helper.js"}
+    assert data["grade"] in {"A", "B", "C", "D", "F"}
+    assert 0 <= data["overall_project_score"] <= 100
+
+    skipped_joined = "\n".join(data["skipped_files"])
+    assert "unsafe path" in skipped_joined
+    assert "unsupported file type" in skipped_joined
+    assert "empty file" in skipped_joined
+
+
+def test_post_analyze_zip_rejects_invalid_uploads():
+    """POST /analyze/zip/ rejects non-zip extensions, corrupt archives, and empty archives."""
+    non_zip = client.post(
+        "/analyze/zip/",
+        files={"file": ("notes.txt", io.BytesIO(b"hello"), "text/plain")},
+    )
+    assert non_zip.status_code == 400
+    assert "Only .zip" in non_zip.json()["detail"]
+
+    corrupt = client.post(
+        "/analyze/zip/",
+        files={"file": ("broken.zip", io.BytesIO(b"not-a-zip"), "application/zip")},
+    )
+    assert corrupt.status_code == 400
+    assert "Invalid ZIP" in corrupt.json()["detail"]
+
+    empty_archive = _build_zip({})
+    empty_res = client.post(
+        "/analyze/zip/",
+        files={"file": ("empty.zip", empty_archive, "application/zip")},
+    )
+    assert empty_res.status_code == 400
+    assert "does not contain any files" in empty_res.json()["detail"]
