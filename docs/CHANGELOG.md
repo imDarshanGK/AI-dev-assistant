@@ -25,6 +25,9 @@ All notable changes to QyverixAI are documented in this file.
   parse failures.
 
 ### Fixed
+- History entries now encode the stored language label before it is inserted
+  into the dashboard list. A crafted `language` value sent to `POST /history/`
+  could previously run script in the page on load (#1842).
 - Collaboration websocket no longer drops the connection on an invalid JSON or
   binary frame or when a message handler raises: the client gets a fixed
   `error` message instead (no exception text) and the details go to the server
