@@ -169,3 +169,29 @@ def test_full_analysis_returns_complete_result() -> None:
     assert result["analysis_time_ms"] >= 0
     assert "suggestions" in result
     assert "overall_score" in result["suggestions"]
+
+def test_run_bug_detection_deduplicates_and_formats_snippets() -> None:
+    code = "try:\n    x = 1 / 0\nexcept:\n    pass\n"
+    issues = run_bug_detection(code, "Python")
+
+    # ZeroDivisionError can be flagged by both AST and regex passes; must appear once per line
+    zero_div = [i for i in issues if i["type"] == "ZeroDivisionError" and i["line"] == 2]
+    assert len(zero_div) == 1
+    assert zero_div[0]["code_snippet"] == "x = 1 / 0"
+    assert zero_div[0]["code_context"] is not None
+
+
+def test_run_suggestions_cpp_endl_omits_line_metadata() -> None:
+    code = "#include <iostream>\nint main() {\n    for (int i = 0; i < 3; i++) {\n        std::cout << i << std::endl;\n    }\n    return 0;\n}\n"
+    result = run_suggestions(code, "C++")
+
+    perf = [s for s in result["suggestions"] if s["category"] == "Performance"]
+    assert len(perf) == 1
+    assert "line_number" not in perf[0]
+    assert perf[0]["priority"] == "medium"
+
+
+def test_detect_language_respects_alias_hints_when_consistent() -> None:
+    assert detect_language("const x = 1;", "js") == "JavaScript"
+    assert detect_language("def foo():\n    return 1\n", "js") == "Python"
+    assert detect_language("some plain text", "py") == "Python"
