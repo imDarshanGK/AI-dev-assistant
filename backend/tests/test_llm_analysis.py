@@ -516,6 +516,7 @@ class TestChatReply:
         user_content = kwargs["json"]["messages"][1]["content"]
         assert "<user_code>\n\n</user_code>" in user_content
 
+
 class TestInputValidationHardening:
     @pytest.mark.asyncio
     @pytest.mark.parametrize("bad_code", ["", "   \n\t  ", None, 123])

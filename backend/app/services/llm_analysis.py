@@ -118,9 +118,7 @@ class LLMAnalysisClient:
         validated: list[str] = []
         for entry in history[-_MAX_HISTORY_TURNS:]:
             if not isinstance(entry, str):
-                raise LLMAnalysisError(
-                    "invalid_input: history entries must be strings"
-                )
+                raise LLMAnalysisError("invalid_input: history entries must be strings")
             cleaned = sanitize_text_input(entry)
             if len(cleaned) > _MAX_HISTORY_ITEM_CHARS:
                 raise LLMAnalysisError(
@@ -135,9 +133,7 @@ class LLMAnalysisClient:
             raise LLMAnalysisError("invalid_input: level must be a string")
         normalized = sanitize_text_input(level).strip().lower()
         if normalized not in _ALLOWED_CHAT_LEVELS:
-            raise LLMAnalysisError(
-                f"invalid_input: unsupported level '{normalized}'"
-            )
+            raise LLMAnalysisError(f"invalid_input: unsupported level '{normalized}'")
         return normalized
 
     @staticmethod
