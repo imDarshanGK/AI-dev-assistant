@@ -135,9 +135,7 @@ def detect_language(code: str, hint: str | None = None) -> str:
     trusted when it agrees with or is not contradicted by the detected syntax.
     """
     scores: dict[str, int] = {
-        lang: sum(
-            1 for pat in patterns if re.search(pat, code, re.MULTILINE)
-        )
+        lang: sum(1 for pat in patterns if re.search(pat, code, re.MULTILINE))
         for lang, patterns in LANG_SIGNATURES.items()
     }
 
@@ -1584,9 +1582,7 @@ def run_suggestions(code: str, language: str) -> dict:
             )
         )
 
-    deductions = sum(
-        _PRIORITY_DEDUCTIONS.get(s["priority"], 5) for s in suggestions
-    )
+    deductions = sum(_PRIORITY_DEDUCTIONS.get(s["priority"], 5) for s in suggestions)
     score = max(0, min(100, 100 - deductions))
     grade, next_step = _score_to_grade(score)
 

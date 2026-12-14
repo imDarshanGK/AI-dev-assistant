@@ -170,12 +170,15 @@ def test_full_analysis_returns_complete_result() -> None:
     assert "suggestions" in result
     assert "overall_score" in result["suggestions"]
 
+
 def test_run_bug_detection_deduplicates_and_formats_snippets() -> None:
     code = "try:\n    x = 1 / 0\nexcept:\n    pass\n"
     issues = run_bug_detection(code, "Python")
 
     # ZeroDivisionError can be flagged by both AST and regex passes; must appear once per line
-    zero_div = [i for i in issues if i["type"] == "ZeroDivisionError" and i["line"] == 2]
+    zero_div = [
+        i for i in issues if i["type"] == "ZeroDivisionError" and i["line"] == 2
+    ]
     assert len(zero_div) == 1
     assert zero_div[0]["code_snippet"] == "x = 1 / 0"
     assert zero_div[0]["code_context"] is not None
