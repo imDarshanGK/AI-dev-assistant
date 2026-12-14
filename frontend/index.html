@@ -5275,25 +5275,29 @@ else if (historyIssueFilter === "5+") {
           let scoreClass = 'score-bad';
           if (score >= 80) scoreClass = 'score-good';
           else if (score >= 60) scoreClass = 'score-warn';
-          const scoreHtml = score !== null ? `<span class="history-score ${scoreClass}">Score: ${score}%</span>` : '';
+          const scoreHtml = score !== null ? `<span class="history-score ${scoreClass}">Score: ${escHtml(score)}%</span>` : '';
 
           let issuesClass = issueCount === 0 ? 'issues-clean' : 'issues-exist';
-          const issuesHtml = `<span class="history-issues ${issuesClass}">${issueCount} ${issueCount === 1 ? 'issue' : 'issues'}</span>`;
+          const issuesHtml = `<span class="history-issues ${issuesClass}">${escHtml(issueCount)} ${issueCount === 1 ? 'issue' : 'issues'}</span>`;
 
-          const label = getTranslation('history_entry_label')
-            .replace('{lang}', lang)
-            .replace('{time}', displayTime);
+          const label = escHtml(
+            getTranslation('history_entry_label')
+              .replace('{lang}', lang)
+              .replace('{time}', displayTime)
+          );
+          const safeLang = escHtml(lang);
+          const safeDisplayTime = escHtml(displayTime);
 
           return `
             <div class="history-item">
               <button type="button" class="item-load-btn" onclick="loadEntry('${h.id}')" aria-label="${label}">
-                <span class="history-lang">${lang}</span>
+                <span class="history-lang">${safeLang}</span>
                 <span class="history-thumb">${escHtml(preview)}…</span>
                 <div class="history-stats" style="display:flex; gap:6px; align-items:center; margin-right:8px; flex-shrink:0;">
                   ${scoreHtml}
                   ${issuesHtml}
                 </div>
-                <span class="history-meta">${displayTime}</span>
+                <span class="history-meta">${safeDisplayTime}</span>
               </button>
               <button
               class="delete-btn"
@@ -5556,19 +5560,23 @@ document.getElementById('historyIssueFilter')
           let scoreClass = 'score-bad';
           if (score >= 80) scoreClass = 'score-good';
           else if (score >= 60) scoreClass = 'score-warn';
-          const scoreHtml = score !== null ? `<span class="history-score ${scoreClass}">Score: ${score}%</span>` : '';
+          const scoreHtml = score !== null ? `<span class="history-score ${scoreClass}">Score: ${escHtml(score)}%</span>` : '';
 
           let issuesClass = issueCount === 0 ? 'issues-clean' : 'issues-exist';
-          const issuesHtml = `<span class="history-issues ${issuesClass}">${issueCount} ${issueCount === 1 ? 'issue' : 'issues'}</span>`;
+          const issuesHtml = `<span class="history-issues ${issuesClass}">${escHtml(issueCount)} ${issueCount === 1 ? 'issue' : 'issues'}</span>`;
 
-          const label = getTranslation('favorite_entry_label')
-            .replace('{lang}', f.lang || '?')
-            .replace('{time}', displayTime);
+          const rawLang = f.lang || '?';
+          const label = escHtml(
+            getTranslation('favorite_entry_label')
+              .replace('{lang}', rawLang)
+              .replace('{time}', displayTime)
+          );
+          const safeLang = escHtml(rawLang);
 
           return `
             <div class="fav-item">
               <button type="button" class="item-load-btn" onclick="loadFav('${f.id}')" aria-label="${label}">
-                <span class="history-lang">${f.lang || '?'}</span>
+                <span class="history-lang">${safeLang}</span>
                 <span class="history-thumb">${escHtml(f.preview)}…</span>
                 <div class="history-stats" style="display:flex; gap:6px; align-items:center; margin-right:8px; flex-shrink:0;">
                   ${scoreHtml}
@@ -5774,7 +5782,12 @@ document.getElementById('clearFavsBtn').addEventListener('click', () => {
          HELPERS
       ═══════════════════════════════════════════════════════════════ */
       function escHtml(s) {
-        return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        return String(s ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
       }
       function renderMarkdown(s) {
         return s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
