@@ -25,6 +25,9 @@ All notable changes to QyverixAI are documented in this file.
   parse failures.
 
 ### Fixed
+- History entries now encode the stored language label before it is inserted
+  into the dashboard list. A crafted `language` value sent to `POST /history/`
+  could previously run script in the page on load (#1842).
 - Collaboration websocket no longer drops the connection on an invalid JSON or
   binary frame or when a message handler raises: the client gets a fixed
   `error` message instead (no exception text) and the details go to the server
@@ -45,6 +48,13 @@ All notable changes to QyverixAI are documented in this file.
   against the declared size first and the read is capped. Password-protected,
   corrupt and unsupported-compression members are listed in `skipped_files`
   instead of failing the request with a 500.
+- `/debugging/` and `/analyze/` no longer answer 500 for ordinary Python. Any
+  function containing `global` / `nonlocal`, a `{**mapping}` dict display, a
+  keyword-only lambda or a `match` statement crashed the AST analyzer with
+  `AttributeError: ... has no attribute '_fields'`, and a long expression chain
+  (`a + b + c + ...`) crashed it with `RecursionError`. The analyzers now walk
+  the tree iteratively and only follow AST nodes, and an analyzer failure is
+  logged while the regex findings are still returned.
 - `Semicolon After Loop` and `Malformed For-Loop` no longer report well-formed
   loops in C++, Java, JavaScript and TypeScript. A loop header containing a call
   (`for (auto it = v.begin(); it != v.end(); ++it)`), a `for...of` / `for...in`
