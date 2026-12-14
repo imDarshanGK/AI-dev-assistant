@@ -95,7 +95,10 @@ def test_post_analyze_stream_emits_expected_sse_events():
     """POST /analyze/stream emits explanation, debugging, suggestions, and done events in order."""
     response = client.post(
         "/analyze/stream",
-        json={"code": "def greet(name):\n    return f'Hi {name}'\n", "language": "python"},
+        json={
+            "code": "def greet(name):\n    return f'Hi {name}'\n",
+            "language": "python",
+        },
     )
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/event-stream")
