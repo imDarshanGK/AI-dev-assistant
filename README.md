@@ -566,17 +566,32 @@ pytest -v
 
 Backend tests live in `backend/tests/` (endpoints, every supported language, individual bug patterns, AST analysis, authentication + logout/denylist, file upload validation, security sanitization payloads, history/favorites, share links, ZIP-bomb/DoS handling, health/metrics probes, and the collaboration WebSocket) plus a smaller root-level `tests/` folder for integration checks.
 
+### Frontend security tests
+
+Requires **Node.js 18+ and npm**. Start in the **repository root** (`AI-dev-assistant`, not `backend` or `frontend`):
+
+```bash
+npm --prefix frontend/tests test
+```
+
+On Windows PowerShell, use `npm.cmd` if the execution policy blocks `npm.ps1`; no policy change is needed:
+
+```powershell
+npm.cmd --prefix frontend/tests test
+```
+
+This runs `security-utils.test.mjs` and `render-security.test.mjs` with Node's built-in test runner, covering XSS/injection handling and simulated rendering for `frontend/security-utils.js`. No `npm install`, browser download, running backend, environment file, or API key is required. Test payloads are bundled in `frontend/tests/helpers.mjs`; there are no fixtures to generate or download.
+
+A passing run exits with code **0** and ends with a summary showing **82 tests passed, 0 failed** (the count may grow as tests are added). Output formatting varies by Node version; look for `pass 82` and `fail 0`, or their TAP equivalents. In PowerShell, `$LASTEXITCODE` immediately after the command should be `0`.
+
 ```bash
 cd frontend
 npm install
 npm run test:static   # sample/comment regression check
 npm run test:e2e      # Playwright end-to-end against a running instance
-
-cd tests
-npm test               # Node test runner: XSS/injection regression tests for security-utils.js
 ```
 
-All of this runs automatically via GitHub Actions - see [CI workflows](#tech-stack) below for which workflow covers what.
+The current frontend CI workflow checks HTML and local links; it does not run the security unit suite or Playwright suite. See [CI workflows](#tech-stack) for the configured checks.
 
 ---
 
