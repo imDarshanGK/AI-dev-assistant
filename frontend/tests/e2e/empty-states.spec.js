@@ -37,7 +37,7 @@ test('surfaces history and favorites empty states with no saved data', async ({ 
   );
 
   await expect(page.locator('#favList .list-empty')).toBeVisible();
-  await expect(page.locator('#favList .list-empty')).toHaveText('No favorites saved yet.');
+  await expect(page.locator('#favList .list-empty')).toHaveText('Analyze code, then select the star to save a favorite.');
 });
 
 test('empty history action returns keyboard focus to the editor after clear', async ({ page }) => {
@@ -62,6 +62,31 @@ test('empty history action returns keyboard focus to the editor after clear', as
 
   page.once('dialog', dialog => dialog.accept());
   await page.locator('#clearHistoryBtn').click();
+  await action.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#codeEditor')).toBeFocused();
+});
+
+test('empty favorites guides saving and returns keyboard focus after clearing', async ({ page }) => {
+  await page.route('**/history/**', route => route.abort());
+  await page.goto('/app/');
+  await expect(page.locator('#favList .list-empty')).toContainText('Analyze code, then select the star to save a favorite.');
+  const action = page.locator('#favList a[href="#codeEditor"]');
+  await expect(action).toBeVisible();
+  await action.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#codeEditor')).toBeFocused();
+  await page.locator('#codeEditor').fill('print("favorite")');
+  await page.locator('#analyzeBtn').click();
+  await expect(page.locator('#favBtn')).toBeEnabled();
+  await page.locator('#favBtn').click();
+  await expect(page.locator('#favList .fav-item')).toHaveCount(1);
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('#clearFavsBtn').click();
+  await page.locator('#langSelect').selectOption('fr');
+  await expect(action).toHaveText('Activer l’éditeur');
+  await expect(page.locator('#favList .list-empty')).toContainText('l’étoile');
+  await expect(action).toBeVisible();
   await action.focus();
   await page.keyboard.press('Enter');
   await expect(page.locator('#codeEditor')).toBeFocused();
