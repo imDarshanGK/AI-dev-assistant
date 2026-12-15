@@ -584,12 +584,24 @@ This runs `security-utils.test.mjs` and `render-security.test.mjs` with Node's b
 
 A passing run exits with code **0** and ends with a summary showing **82 tests passed, 0 failed** (the count may grow as tests are added). Output formatting varies by Node version; look for `pass 82` and `fail 0`, or their TAP equivalents. In PowerShell, `$LASTEXITCODE` immediately after the command should be `0`.
 
+### Other frontend checks and Playwright
+
+The static checks are separate. From the repository root:
+
+```bash
+npm --prefix frontend run test:static
+```
+
+The Playwright browser suite requires the frontend dev dependencies, Chromium, and the backend dependencies from the local setup above. Ensure the backend's Python environment is active (or its Python executable is on `PATH`). From the repository root:
+
 ```bash
 cd frontend
 npm install
-npm run test:static   # sample/comment regression check
-npm run test:e2e      # Playwright end-to-end against a running instance
+npx playwright install chromium
+npm run test:e2e
 ```
+
+In PowerShell, use `npm.cmd` and `npx.cmd` for those commands if script execution is blocked. Playwright uses the checked-in fixtures in `frontend/tests/fixtures/`; no fixture-generation step is needed. Its config starts the backend with `python -m uvicorn` on `127.0.0.1:8000`, or reuses an existing healthy server there for local runs, and loads the frontend at `/app/`. These browser and backend setup steps apply only to Playwright, not the security unit suite above.
 
 The current frontend CI workflow checks HTML and local links; it does not run the security unit suite or Playwright suite. See [CI workflows](#tech-stack) for the configured checks.
 
