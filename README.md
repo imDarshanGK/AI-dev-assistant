@@ -359,10 +359,11 @@ Upload a `.zip` (multipart form, field name `file`) and get an aggregated report
 
 ### `WS /ws/{session_id}`
 
-Real-time collaboration room. Connect with `?name=YourName`; the server assigns a short client ID and a colour, then sends a `session_state` message with the room's current code, language, comments, and connected users.
+Real-time collaboration room. Connect to `/collaboration/ws/{session_id}`; `name` is an optional query parameter (up to 40 characters). If omitted, blank, or whitespace-only, the participant is named `Anonymous`. For example, connect to `/collaboration/ws/demo-room?name=Alice`.
 
-Client → server message types: `ping`, `code_update`, `cursor_update`, `comment_added`.
-Server → client message types: `session_state`, `presence_update`, `pong`, plus broadcasts of the above as other users act. The room is held in memory and is deleted automatically once every participant disconnects - there is no persistence between sessions today.
+On connection, the server assigns a short client ID and a colour, then sends the new participant a `session_state` containing `sessionId`, `clientId`, current `code`, `language`, `version`, `comments`, and the room's connected `users` (including the new participant). It then broadcasts `presence_update` with the current users to everyone in that room.
+
+Client ? server message types: `ping`, `code_update`, `cursor_update`, `comment_added`. Server ? client message types: `session_state`, `presence_update`, `pong`, plus broadcasts of the above as other users act. The room is held in memory and is deleted automatically once every participant disconnects - there is no persistence between sessions today.
 
 #### Presence Sync Edge Cases
 
