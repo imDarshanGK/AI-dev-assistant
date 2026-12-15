@@ -365,6 +365,8 @@ On connection, the server assigns a short client ID and a colour, then sends the
 
 Client ? server message types: `ping`, `code_update`, `cursor_update`, `comment_added`. Server ? client message types: `session_state`, `presence_update`, `pong`, plus broadcasts of the above as other users act. The room is held in memory and is deleted automatically once every participant disconnects - there is no persistence between sessions today.
 
+Each `session_id` has its own in-memory room: code, comments, and presence updates stay within that room. Other participants receive `presence_update` when someone joins or leaves. When the last participant disconnects, the room is removed; a later connection to the same ID starts with empty code, version `0`, no comments, and only the new participant. Room state does not survive a server restart.
+
 #### Presence Sync Edge Cases
 
 - A `presence_update` event is broadcast whenever a participant joins or leaves the collaboration session.
