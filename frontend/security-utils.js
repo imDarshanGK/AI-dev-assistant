@@ -345,6 +345,178 @@
     return lines.length > 1 || engine ? lines.join('\n') : '';
   }
 
+  const SHARE_TTL_DAYS = 7;
+  const MS_PER_HOUR = 3600000;
+  const MS_PER_DAY = 86400000;
+  const SHARE_TOKEN_RE = /^[A-Za-z0-9_-]{3,128}$/;
+
+  /**
+   * Extract a validated share token from a raw token, query string, or share URL.
+   */
+  function extractShareToken(rawInput) {
+    if (typeof rawInput !== 'string') return '';
+    const trimmed = rawInput.trim();
+    if (!trimmed) return '';
+
+    if (SHARE_TOKEN_RE.test(trimmed)) return trimmed;
+
+    const withoutHash = trimmed.split('#')[0];
+    const qIndex = withoutHash.indexOf('?');
+    if (qIndex !== -1) {
+      const query = withoutHash.slice(qIndex + 1);
+      for (const pair of query.split('&')) {
+        const eqIdx = pair.indexOf('=');
+        if (eqIdx === -1) continue;
+        const key = pair.slice(0, eqIdx).trim();
+        if (key !== 'share') continue;
+        try {
+          const val = decodeURIComponent(pair.slice(eqIdx + 1)).trim();
+          if (SHARE_TOKEN_RE.test(val)) return val;
+        } catch {
+          return '';
+        }
+      }
+    }
+
+    const pathOnly = withoutHash.slice(0, qIndex === -1 ? withoutHash.length : qIndex);
+    const strippedOrigin = pathOnly.replace(/^https?:\/\/[^/]+/i, '');
+    const segments = strippedOrigin.split('/').filter(Boolean);
+    const shareIdx = segments.lastIndexOf('share');
+    if (shareIdx !== -1 && segments[shareIdx + 1]) {
+      const fromPath = segments[shareIdx + 1].trim();
+      if (SHARE_TOKEN_RE.test(fromPath)) return fromPath;
+    }
+    return '';
+  }
+
+  /**
+   * Compute 7-day expiry metadata for a shared snippet ISO timestamp.
+   */
+  function computeShareExpiry(createdAt, nowMs = Date.now(), ttlDays = SHARE_TTL_DAYS) {
+    if (typeof createdAt !== 'string' || !createdAt.trim()) {
+      return { createdLabel: 'Unknown', expiresLabel: 'Unknown', remainingMs: null, expired: false, statusKind: 'unknown', statusLabel: 'Expiry unknown' };
+    }
+
+    const raw = createdAt.trim();
+    const hasZone = /([zZ]|[+-]\d{2}:?\d{2})$/.test(raw);
+    const normalizedIso = hasZone ? raw : `${raw}Z`;
+    const createdMs = Date.parse(normalizedIso);
+    if (!Number.isFinite(createdMs)) {
+      return { createdLabel: 'Unknown', expiresLabel: 'Unknown', remainingMs: null, expired: false, statusKind: 'unknown', statusLabel: 'Expiry unknown' };
+    }
+
+    const expiresMs = createdMs + ttlDays * MS_PER_DAY;
+    const remainingMs = expiresMs - nowMs;
+    const createdLabel = new Date(createdMs).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+    const expiresLabel = new Date(expiresMs).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+
+    if (remainingMs <= 0) {
+      return { createdLabel, expiresLabel, remainingMs, expired: true, statusKind: 'expired', statusLabel: 'Expired' };
+    }
+
+    const hoursLeft = Math.floor(remainingMs / MS_PER_HOUR);
+    if (hoursLeft < 24) {
+      const label = hoursLeft < 1 ? 'Expires in <1h' : `Expires in ${hoursLeft}h`;
+      return { createdLabel, expiresLabel, remainingMs, expired: false, statusKind: 'expiring', statusLabel: label };
+    }
+
+    const daysLeft = Math.floor(remainingMs / MS_PER_DAY);
+    const remHours = hoursLeft % 24;
+    return {
+      createdLabel,
+      expiresLabel,
+      remainingMs,
+      expired: false,
+      statusKind: 'active',
+      statusLabel: `Active · ${daysLeft}d ${remHours}h left`,
+    };
+  }
+
+  /**
+   * Extract normalized metadata, expiry info, and compact overview from a ShareRecord.
+   */
+  function buildShareSummaryData(record, nowMs = Date.now()) {
+    if (!record || typeof record !== 'object') return null;
+
+    const result = record.result && typeof record.result === 'object' ? record.result : {};
+    const isZip = Array.isArray(result.files);
+    const exp = result.explanation && typeof result.explanation === 'object' ? result.explanation : {};
+    const dbg = result.debugging && typeof result.debugging === 'object' ? result.debugging : {};
+    const sug = result.suggestions && typeof result.suggestions === 'object' ? result.suggestions : {};
+
+    const codeText = typeof record.code === 'string' ? record.code : '';
+    const lineCount = codeText ? codeText.split('\n').length : (typeof exp.line_count === 'number' ? exp.line_count : 0);
+    const score = isZip ? result.overall_project_score : sug.overall_score;
+    const grade = isZip ? result.grade : sug.grade;
+    const issues = Array.isArray(dbg.issues) ? dbg.issues : [];
+    const errorCount = typeof dbg.error_count === 'number' ? dbg.error_count : 0;
+    const warningCount = typeof dbg.warning_count === 'number' ? dbg.warning_count : 0;
+    const infoCount = typeof dbg.info_count === 'number' ? dbg.info_count : 0;
+
+    let issueSummary = 'No issues recorded';
+    if (isZip) {
+      issueSummary = `${result.file_count ?? result.files.length} file(s) analyzed`;
+    } else if (dbg.summary) {
+      issueSummary = String(dbg.summary);
+    } else if (issues.length > 0) {
+      issueSummary = `${issues.length} issue(s) (${errorCount} errors, ${warningCount} warnings, ${infoCount} info)`;
+    }
+
+    const overviewText = isZip
+      ? String(result.summary || 'Project ZIP analysis result.')
+      : String(exp.summary || sug.next_step || 'Shared analysis report ready to open.');
+
+    return {
+      id: String(record.id || ''),
+      action: String(record.action || 'share'),
+      language: isZip ? 'Project ZIP' : String(exp.language || 'Unknown'),
+      provider: String(result.provider || 'rule-based'),
+      lineCount,
+      score: typeof score === 'number' ? score : null,
+      grade: grade ? String(grade) : '',
+      issueSummary,
+      overviewText,
+      codePreview: codeText.split('\n').slice(0, 4).join('\n').slice(0, 220),
+      expiry: computeShareExpiry(record.created_at, nowMs),
+    };
+  }
+
+  /**
+   * Render escaped HTML for the compact shared-link summary overview card.
+   */
+  function buildShareSummaryHtml(summary) {
+    if (!summary || typeof summary !== 'object') return '';
+
+    const statusToken = safeCssToken(summary.expiry?.statusKind || 'unknown', 'unknown');
+    const scoreText = typeof summary.score === 'number'
+      ? `${summary.score}/100${summary.grade ? ` (${summary.grade})` : ''}`
+      : 'Score N/A';
+    const previewBlock = summary.codePreview
+      ? `<pre class="share-preview-code">${escHtml(summary.codePreview)}</pre>`
+      : '';
+
+    return (
+      `<div class="share-summary-card">` +
+      `<div class="share-summary-top">` +
+      `<div class="share-meta-row">` +
+      `<span class="share-meta-chip">ID: ${escHtml(summary.id)}</span>` +
+      `<span class="share-meta-chip">${escHtml(summary.language)}</span>` +
+      `<span class="share-meta-chip">${escHtml(summary.action)}</span>` +
+      `<span class="share-meta-chip">${summary.lineCount} lines</span>` +
+      `</div>` +
+      `<span class="share-expiry-badge share-expiry-${statusToken}">${escHtml(summary.expiry?.statusLabel || 'Expiry unknown')}</span>` +
+      `</div>` +
+      `<p class="share-overview-text">${escHtml(summary.overviewText)}</p>` +
+      `<div class="share-stats-row">` +
+      `<span class="share-stat-pill">Quality: <strong>${escHtml(scoreText)}</strong></span>` +
+      `<span class="share-stat-pill">${escHtml(summary.issueSummary)}</span>` +
+      `<span class="share-stat-pill">Created: ${escHtml(summary.expiry?.createdLabel || 'Unknown')}</span>` +
+      `</div>` +
+      previewBlock +
+      `</div>`
+    );
+  }
+
   global.QyverixSecurity = {
     ALLOWED_PRIORITIES,
     ALLOWED_SEVERITIES,
@@ -369,5 +541,9 @@
     buildIssueCardHtml,
     buildSuggestCardHtml,
     buildPlainTextSummary,
+    extractShareToken,
+    computeShareExpiry,
+    buildShareSummaryData,
+    buildShareSummaryHtml,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
