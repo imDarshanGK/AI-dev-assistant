@@ -25,6 +25,7 @@ All notable changes to QyverixAI are documented in this file.
   parse failures.
 
 ### Fixed
+- Invalid LLM timeout, retry count, and backoff values now fall back to their defaults. Zero retries and zero backoff remain valid.
 - History entries now encode the stored language label before it is inserted
   into the dashboard list. A crafted `language` value sent to `POST /history/`
   could previously run script in the page on load (#1842).

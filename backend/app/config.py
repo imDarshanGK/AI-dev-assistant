@@ -1,4 +1,5 @@
 import os
+from math import isfinite
 
 from dotenv import find_dotenv, load_dotenv
 
@@ -6,14 +7,14 @@ from dotenv import find_dotenv, load_dotenv
 load_dotenv(find_dotenv(filename=".env", usecwd=True), override=False)
 
 
-def _int_env(name: str, default: int) -> int:
+def _int_env(name: str, default: int, *, minimum: int = 1) -> int:
     raw_value = os.getenv(name)
     if raw_value is None:
         return default
 
     try:
         value = int(raw_value)
-        if value <= 0:
+        if value < minimum:
             return default
         return value
     except ValueError:
@@ -39,6 +40,14 @@ def _bool_env(name: str, default: bool) -> bool:
     if raw_value is None:
         return default
     return raw_value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def read_llm_retry_settings() -> tuple[int, int, float]:
+    """Read the LLM timeout, retry count, and retry backoff from the environment."""
+    timeout = _int_env("LLM_TIMEOUT_SECONDS", 30)
+    retries = _int_env("LLM_MAX_RETRIES", 3, minimum=0)
+    backoff = _float_env("LLM_RETRY_BACKOFF", 1.0)
+    return timeout, retries, backoff if isfinite(backoff) else 1.0
 
 
 class Settings:
@@ -67,9 +76,7 @@ class Settings:
     llm_api_key: str | None = os.getenv("LLM_API_KEY")
     llm_base_url: str = os.getenv("LLM_BASE_URL", "https://api.openai.com/v1")
     llm_model: str = os.getenv("LLM_MODEL", "gpt-4o-mini")
-    llm_timeout_seconds: int = _int_env("LLM_TIMEOUT_SECONDS", 30)
-    llm_max_retries: int = _int_env("LLM_MAX_RETRIES", 3)
-    llm_retry_backoff: float = _float_env("LLM_RETRY_BACKOFF", 1.0)
+    llm_timeout_seconds, llm_max_retries, llm_retry_backoff = read_llm_retry_settings()
     # ── Logging ──────────────────────────────────────────────────
     # Global default level applied to the "app" logger tree.
     log_level: str = os.getenv("LOG_LEVEL", "INFO")

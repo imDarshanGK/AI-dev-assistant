@@ -104,6 +104,36 @@ def ollama_env():
     }
 
 
+@pytest.mark.parametrize(
+    ("timeout", "retries", "backoff", "expected"),
+    [
+        ("invalid", "invalid", "invalid", (30, 3, 1.0)),
+        ("0", "-1", "-0.1", (30, 3, 1.0)),
+        ("-2", "2", "nan", (30, 2, 1.0)),
+        ("12", "0", "inf", (12, 0, 1.0)),
+        ("12", "0", "0", (12, 0, 0.0)),
+        ("12", "2", "0.25", (12, 2, 0.25)),
+    ],
+)
+@pytest.mark.parametrize("enabled", ["false", "true"])
+def test_provider_retry_settings(
+    enabled: str,
+    timeout: str,
+    retries: str,
+    backoff: str,
+    expected: tuple[int, int, float],
+) -> None:
+    mod = _reload_module(
+        {
+            "LLM_ENABLED": enabled,
+            "LLM_TIMEOUT_SECONDS": timeout,
+            "LLM_MAX_RETRIES": retries,
+            "LLM_RETRY_BACKOFF": backoff,
+        }
+    )
+    assert (mod.LLM_TIMEOUT, mod.LLM_MAX_RETRIES, mod.LLM_RETRY_BACKOFF) == expected
+
+
 class TestIsEnabled:
 
     def test_true_when_enabled_and_key_present(self, enabled_env):
