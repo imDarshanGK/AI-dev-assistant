@@ -29,3 +29,26 @@ test('Analyze posts the snippet and selected language and renders the API result
   await page.locator('#tab-suggest').click();
   await expect(page.locator('#suggestResult .score-num')).toHaveText(String(analysis.suggestions.overall_score));
 });
+
+test('Analyze shows the rate limit message and allows a successful retry', async ({ page }) => {
+  const detail = 'Rate limit exceeded. Max 30 requests/minute.';
+  await page.route('/analyze/', route => route.fulfill({ json: analysis }));
+  await page.route('/analyze/', route => route.fulfill({
+    status: 429,
+    headers: { 'Retry-After': '1' },
+    json: { detail },
+  }), { times: 1 });
+
+  const analyze = page.locator('#analyzeBtn');
+  await analyze.click();
+  const feedback = page.locator('#toastContainer .toast.error');
+  await expect(feedback).toBeVisible();
+  await expect(feedback).toContainText(detail);
+  await expect(analyze).toBeEnabled();
+  await expect(page.locator('#codeEditor')).toHaveValue(analysis.debugging.code);
+
+  await analyze.click();
+  const summary = page.locator('#explainResult .explain-summary');
+  await expect(summary).toBeVisible();
+  await expect(summary).toHaveText(analysis.explanation.summary);
+});
