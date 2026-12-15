@@ -2895,6 +2895,7 @@ details.issue-card[open] {
           <button class="icon-btn" id="downloadBtn" title="Download results" aria-label="Download analysis results">⬇</button>
           <button class="icon-btn" id="export-pdf-btn" title="Export as PDF"  aria-label="Export analysis results as PDF">📄</button>
           <button class="icon-btn" id="export-md-btn" title="Export as Markdown" aria-label="Export analysis results as Markdown">📝</button>
+          <button class="icon-btn" id="export-txt-btn" type="button" title="Copy plain text summary" aria-label="Copy plain text summary">📋</button>
         </div>
 
       </div>
@@ -3229,6 +3230,8 @@ cursor:pointer;
           toast_please_paste: "Please paste some code first.",
           toast_saved_favorites: "Saved to favorites",
           toast_report_downloaded: "Report downloaded",
+          toast_summary_copied: "Plain text summary copied!",
+          toast_summary_copy_failed: "Unable to copy plain text summary.",
           toast_sample_loaded: "Sample code loaded — click Analyze!",
           toast_history_cleared: "History cleared",
           toast_favorites_cleared: "Favorites cleared",
@@ -3337,6 +3340,8 @@ cursor:pointer;
           toast_please_paste: "தயவுசெய்து முதலில் குறியீட்டை ஒட்டவும்.",
           toast_saved_favorites: "பிடித்தவற்றில் சேமிக்கப்பட்டது",
           toast_report_downloaded: "அறிக்கை பதிவிறக்கம் செய்யப்பட்டது",
+          toast_summary_copied: "எளிய உரை சுருக்கம் நகலெடுக்கப்பட்டது!",
+          toast_summary_copy_failed: "எளிய உரை சுருக்கத்தை நகலெடுக்க முடியவில்லை.",
           toast_sample_loaded: "மாதிரிக் குறியீடு ஏற்றப்பட்டது — பகுப்பாய் என்பதைக் கிளிக் செய்க!",
           toast_history_cleared: "வரலாறு அழிக்கப்பட்டது",
           toast_favorites_cleared: "பிடித்தவை அழிக்கப்பட்டன",
@@ -3445,6 +3450,8 @@ cursor:pointer;
           toast_please_paste: "कृपया पहले कुछ कोड पेस्ट करें।",
           toast_saved_favorites: "पसंदीदा में सहेजा गया",
           toast_report_downloaded: "रिपोर्ट डाउनलोड हो गई",
+          toast_summary_copied: "सादा पाठ सारांश कॉपी किया गया!",
+          toast_summary_copy_failed: "सादा पाठ सारांश कॉपी नहीं हो सका।",
           toast_sample_loaded: "सैंपल कोड लोड हो गया — विश्लेषण पर क्लिक करें!",
           toast_history_cleared: "इतिहास साफ कर दिया गया",
           toast_favorites_cleared: "पसंदीदा साफ कर दिए गए",
@@ -3553,6 +3560,8 @@ cursor:pointer;
           toast_please_paste: "Veuillez d'abord coller du code.",
           toast_saved_favorites: "Enregistré dans les favoris",
           toast_report_downloaded: "Rapport téléchargé",
+          toast_summary_copied: "Résumé en texte brut copié !",
+          toast_summary_copy_failed: "Impossible de copier le résumé en texte brut.",
           toast_sample_loaded: "Exemple de code chargé — cliquez sur Analyser !",
           toast_history_cleared: "Historique effacé",
           toast_favorites_cleared: "Favoris effacés",
@@ -3620,7 +3629,8 @@ cursor:pointer;
         favBtn: 'Save current analysis to favorites',
         downloadBtn: 'Download analysis results',
         'export-pdf-btn': 'Export analysis as PDF',
-        'export-md-btn': 'Export analysis as Markdown'
+        'export-md-btn': 'Export analysis as Markdown',
+        'export-txt-btn': 'Copy plain text summary'
       };
 
       Object.entries(resultActionLabels).forEach(([id, label]) => {
@@ -5653,6 +5663,40 @@ document.getElementById('clearFavsBtn').addEventListener('click', () => {
           URL.revokeObjectURL(url);
         }, 1000);
         toast(getTranslation('toast_report_downloaded'), 'success');
+      });
+
+      async function copyPlainTextToClipboard(text) {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          await navigator.clipboard.writeText(text);
+          return;
+        }
+        const helper = document.createElement('textarea');
+        helper.value = text;
+        helper.setAttribute('readonly', '');
+        helper.style.position = 'fixed';
+        helper.style.opacity = '0';
+        document.body.appendChild(helper);
+        helper.select();
+        const copied = document.execCommand && document.execCommand('copy');
+        document.body.removeChild(helper);
+        if (!copied) {
+          throw new Error('Clipboard unavailable');
+        }
+      }
+
+      document.getElementById('export-txt-btn').addEventListener('click', async () => {
+        if (!currentResult) return;
+        const formatSummary = window.QyverixSecurity?.buildPlainTextSummary;
+        const summaryText = typeof formatSummary === 'function'
+          ? formatSummary(currentResult)
+          : buildReport(currentResult, '');
+        if (!summaryText) return;
+        try {
+          await copyPlainTextToClipboard(summaryText);
+          toast(getTranslation('toast_summary_copied'), 'success');
+        } catch {
+          toast(getTranslation('toast_summary_copy_failed'), 'error');
+        }
       });
 
       // 1. Export as Markdown

@@ -233,6 +233,118 @@
     );
   }
 
+  /**
+   * Format ZIP project analysis results as a concise plain-text summary.
+   */
+  function buildZipPlainTextSummary(result, engine) {
+    const lines = ['QyverixAI Plain Text Summary', 'Mode: Project ZIP'];
+    if (engine) lines.push(`Engine: ${engine}`);
+    if (typeof result.file_count === 'number') {
+      const skippedCount = Array.isArray(result.skipped_files) ? result.skipped_files.length : 0;
+      lines.push(
+        skippedCount > 0
+          ? `Files Analyzed: ${result.file_count} (Skipped: ${skippedCount})`
+          : `Files Analyzed: ${result.file_count}`,
+      );
+    }
+    if (typeof result.overall_project_score === 'number') {
+      const grade = result.grade ? ` (${result.grade})` : '';
+      lines.push(`Overall Score: ${result.overall_project_score}/100${grade}`);
+    }
+    if (result.summary) lines.push(`Summary: ${result.summary}`);
+
+    if (result.files.length > 0) {
+      lines.push('', 'File Highlights:');
+      result.files.slice(0, 10).forEach((file) => {
+        const analysis = file?.analysis || {};
+        const score = analysis.suggestions?.overall_score;
+        const grade = analysis.suggestions?.grade ? ` (${analysis.suggestions.grade})` : '';
+        const issueCount = Array.isArray(analysis.debugging?.issues) ? analysis.debugging.issues.length : 0;
+        const lang = file?.language || 'Unknown';
+        const scoreText = typeof score === 'number' ? `${score}/100${grade}` : 'N/A';
+        lines.push(`- ${file?.filename || 'file'} (${lang}): ${scoreText}, ${issueCount} issue(s)`);
+      });
+      if (result.files.length > 10) {
+        lines.push(`- ...and ${result.files.length - 10} more file(s)`);
+      }
+    }
+    return lines.join('\n');
+  }
+
+  /**
+   * Format single-file or ZIP project analysis results as a concise plain-text summary
+   * suitable for clipboard copy without source code dumps, Markdown, or PDF export.
+   */
+  function buildPlainTextSummary(result) {
+    if (!result || typeof result !== 'object') return '';
+
+    const engine = [result.provider, result.model].filter(Boolean).join(' / ');
+    if (Array.isArray(result.files)) {
+      return buildZipPlainTextSummary(result, engine);
+    }
+
+    const lines = ['QyverixAI Plain Text Summary'];
+    if (engine) lines.push(`Engine: ${engine}`);
+
+    if (result.explanation && typeof result.explanation === 'object') {
+      const exp = result.explanation;
+      if (exp.language) lines.push(`Language: ${exp.language}`);
+      if (exp.complexity) {
+        const riskText = exp.complexity_risk ? `, Risk: ${exp.complexity_risk}` : '';
+        const cyclomatic = typeof exp.cyclomatic_complexity === 'number' ? ` (Cyclomatic: ${exp.cyclomatic_complexity}${riskText})` : '';
+        lines.push(`Complexity: ${exp.complexity}${cyclomatic}`);
+      }
+    }
+
+    if (typeof result.suggestions?.overall_score === 'number') {
+      const grade = result.suggestions.grade ? ` (${result.suggestions.grade})` : '';
+      lines.push(`Score: ${result.suggestions.overall_score}/100${grade}`);
+    }
+
+    if (result.explanation?.summary) {
+      lines.push(`Summary: ${result.explanation.summary}`);
+    }
+
+    if (result.debugging && typeof result.debugging === 'object') {
+      const issues = Array.isArray(result.debugging.issues) ? result.debugging.issues : [];
+      lines.push('', `Findings (${issues.length}):`);
+      if (result.debugging.summary) lines.push(result.debugging.summary);
+      if (issues.length === 0 && !result.debugging.summary) {
+        lines.push('- No issues detected.');
+      } else {
+        issues.slice(0, 8).forEach((issue) => {
+          const sev = String(issue?.severity || 'info').toUpperCase();
+          const linePart = issue?.line ? ` (Line ${issue.line})` : '';
+          const type = issue?.type || 'Issue';
+          const desc = issue?.description || '';
+          lines.push(`- [${sev}] ${type}${linePart}${desc ? `: ${desc}` : ''}`);
+        });
+        if (issues.length > 8) {
+          lines.push(`- ...and ${issues.length - 8} more finding(s)`);
+        }
+      }
+    }
+
+    if (result.suggestions && typeof result.suggestions === 'object') {
+      const items = Array.isArray(result.suggestions.suggestions) ? result.suggestions.suggestions : [];
+      if (result.suggestions.next_step || items.length > 0) {
+        lines.push('', `Suggestions (${items.length}):`);
+        if (result.suggestions.next_step) lines.push(`Next Step: ${result.suggestions.next_step}`);
+        items.slice(0, 5).forEach((item) => {
+          const prio = String(item?.priority || 'medium').toUpperCase();
+          const cat = item?.category || 'General';
+          const desc = item?.description || '';
+          lines.push(`- [${prio}] ${cat}${desc ? `: ${desc}` : ''}`);
+        });
+        if (items.length > 5) {
+          lines.push(`- ...and ${items.length - 5} more suggestion(s)`);
+        }
+      }
+    }
+
+    return lines.length > 1 || engine ? lines.join('\n') : '';
+  }
+
   global.QyverixSecurity = {
     ALLOWED_PRIORITIES,
     ALLOWED_SEVERITIES,
@@ -256,5 +368,6 @@
     bindKeyboardShortcuts,
     buildIssueCardHtml,
     buildSuggestCardHtml,
+    buildPlainTextSummary,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
