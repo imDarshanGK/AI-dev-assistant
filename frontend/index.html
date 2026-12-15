@@ -2066,6 +2066,15 @@ details.issue-card[open] {
       color: var(--red)
     }
 
+    .list-empty + .editor-link {
+      display: block;
+      width: fit-content;
+      margin: 0 auto 16px;
+      color: var(--text);
+      font-size: 0.82rem;
+      text-decoration: underline;
+    }
+
     .list-empty {
       display: flex;
       align-items: center;
@@ -3094,6 +3103,7 @@ cursor:pointer;
         </div>
         <div class="history-list" id="historyList" aria-live="polite">
           <div class="list-empty" data-i18n="empty_history">No history yet. Run your first analysis.</div>
+          <a class="editor-link" href="#codeEditor" data-i18n="shortcut_focus">Focus editor</a>
         </div>
         <div class="history-pagination-row" id="historyPagination" style="display:flex; justify-content:space-between; align-items:center; padding:8px 16px; border-top:1px solid var(--border); font-size:0.75rem;">
           <button id="btnPrevHistory" class="btn-clear" style="padding:4px 10px; font-size:0.7rem;" disabled>&laquo; Prev</button>
@@ -5187,6 +5197,15 @@ cursor:pointer;
         updatePaginationUI();
       }
 
+      function appendEditorLink(list) {
+        const link = document.createElement('a');
+        link.className = 'editor-link';
+        link.href = '#codeEditor';
+        link.dataset.i18n = 'shortcut_focus';
+        link.textContent = getTranslation('shortcut_focus');
+        list.append(link);
+      }
+
       function renderHistory() {
         const listContainer = document.getElementById('historyList');
         if (!listContainer) return;
@@ -5235,6 +5254,9 @@ else if (historyIssueFilter === "5+") {
 }
         if (!filteredHistory || !filteredHistory.length) {
           listContainer.innerHTML = `<div class="list-empty" data-i18n="empty_history">${getTranslation('empty_history')}</div>`;
+          if (!historySearchTerm && !historyLanguageFilter && !historyIssueFilter) {
+            appendEditorLink(listContainer);
+          }
           return;
         }
 

@@ -39,3 +39,30 @@ test('surfaces history and favorites empty states with no saved data', async ({ 
   await expect(page.locator('#favList .list-empty')).toBeVisible();
   await expect(page.locator('#favList .list-empty')).toHaveText('No favorites saved yet.');
 });
+
+test('empty history action returns keyboard focus to the editor after clear', async ({ page }) => {
+  await page.route('**/history/**', route => route.abort());
+  await page.goto('/app/');
+  const action = page.locator('#historyList a[href="#codeEditor"]');
+  await expect(action).toBeVisible();
+  await action.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#codeEditor')).toBeFocused();
+  await page.locator('#codeEditor').fill('print(42)');
+  await page.locator('#analyzeBtn').click();
+  await expect(page.locator('#historyList .history-item')).toHaveCount(1);
+  await expect(action).toHaveCount(0);
+
+  const search = page.locator('#historySearchInput');
+  await search.fill('missing-query');
+  await expect(page.locator('#historyList .list-empty')).toBeVisible();
+  await expect(action).toHaveCount(0);
+  await search.clear();
+  await expect(page.locator('#historyList .history-item')).toHaveCount(1);
+
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('#clearHistoryBtn').click();
+  await action.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#codeEditor')).toBeFocused();
+});
