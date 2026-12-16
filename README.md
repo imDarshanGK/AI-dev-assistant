@@ -567,17 +567,44 @@ pytest -v
 
 Backend tests live in `backend/tests/` (endpoints, every supported language, individual bug patterns, AST analysis, authentication + logout/denylist, file upload validation, security sanitization payloads, history/favorites, share links, ZIP-bomb/DoS handling, health/metrics probes, and the collaboration WebSocket) plus a smaller root-level `tests/` folder for integration checks.
 
+### Frontend security tests
+
+Requires **Node.js 18+ and npm**. Start in the **repository root** (`AI-dev-assistant`, not `backend` or `frontend`):
+
+```bash
+npm --prefix frontend/tests test
+```
+
+On Windows PowerShell, use `npm.cmd` if the execution policy blocks `npm.ps1`; no policy change is needed:
+
+```powershell
+npm.cmd --prefix frontend/tests test
+```
+
+This runs `security-utils.test.mjs` and `render-security.test.mjs` with Node's built-in test runner, covering XSS/injection handling and simulated rendering for `frontend/security-utils.js`. No `npm install`, browser download, running backend, environment file, or API key is required. Test payloads are bundled in `frontend/tests/helpers.mjs`; there are no fixtures to generate or download.
+
+A passing run exits with code **0** and ends with a summary showing **82 tests passed, 0 failed** (the count may grow as tests are added). Output formatting varies by Node version; look for `pass 82` and `fail 0`, or their TAP equivalents. In PowerShell, `$LASTEXITCODE` immediately after the command should be `0`.
+
+### Other frontend checks and Playwright
+
+The static checks are separate. From the repository root:
+
+```bash
+npm --prefix frontend run test:static
+```
+
+The Playwright browser suite requires the frontend dev dependencies, Chromium, and the backend dependencies from the local setup above. Ensure the backend's Python environment is active (or its Python executable is on `PATH`). From the repository root:
+
 ```bash
 cd frontend
 npm install
-npm run test:static   # sample/comment regression check
-npm run test:e2e      # Playwright end-to-end against a running instance
-
-cd tests
-npm test               # Node test runner: XSS/injection regression tests for security-utils.js
+npx playwright install chromium
+npm run test:e2e
 ```
 
-All of this runs automatically via GitHub Actions - see [CI workflows](#tech-stack) below for which workflow covers what.
+In PowerShell, use `npm.cmd` and `npx.cmd` for those commands if script execution is blocked. Playwright uses the checked-in fixtures in `frontend/tests/fixtures/`; no fixture-generation step is needed. Its config starts the backend with `python -m uvicorn` on `127.0.0.1:8000`, or reuses an existing healthy server there for local runs, and loads the frontend at `/app/`. These browser and backend setup steps apply only to Playwright, not the security unit suite above.
+
+The current frontend CI workflow checks HTML and local links; it does not run the security unit suite or Playwright suite. See [CI workflows](#tech-stack) for the configured checks.
 
 ---
 
