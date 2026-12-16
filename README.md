@@ -28,6 +28,7 @@
 [![Forks](https://img.shields.io/github/forks/imDarshanGK/AI-dev-assistant)](https://github.com/imDarshanGK/AI-dev-assistant/network/members)
 [![Contributors](https://img.shields.io/github/contributors/imDarshanGK/AI-dev-assistant)](https://github.com/imDarshanGK/AI-dev-assistant/graphs/contributors)
 [![Last Commit](https://img.shields.io/github/last-commit/imDarshanGK/AI-dev-assistant)](https://github.com/imDarshanGK/AI-dev-assistant/commits/main)
+[![Discord](https://img.shields.io/badge/Discord-Join%20Community-5865F2?logo=discord&logoColor=white)](https://discord.com/invite/jKft6jyAP)
 
 <br/>
 
