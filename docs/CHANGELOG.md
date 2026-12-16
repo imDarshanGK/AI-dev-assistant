@@ -5,6 +5,10 @@ All notable changes to QyverixAI are documented in this file.
 ## [Unreleased]
 
 ### Added
+- Added a quick plain-text summary copy/export action (`#export-txt-btn`) in
+  `frontend/index.html` backed by `QyverixSecurity.buildPlainTextSummary` in
+  `frontend/security-utils.js`, formatting key findings and quality scores
+  consistently across single-file and ZIP project analyses (#1402).
 - Added hybrid rule+LLM analysis to `POST /analyze/`: LLM enrichment
   (explanation insight, suggestions, `optimized_version`) layered on top of
   deterministic rule-based debugging, with graceful `degraded` fallback on LLM
