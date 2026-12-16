@@ -536,15 +536,18 @@ function renderResult(data, mode) {
       html += `<div class="result-section">
         <h4>Improvements</h4>
         <div class="result-text">
-          ${cards.map(c => `<div style="margin-bottom:10px">
-            <span class="result-tag tag-info">${escHtml(c.category || 'Tip')}</span>
-            <p style="margin-top:4px">${escHtml(c.description || '')}</p>
-          </div>`).join('')}
-        </div>
-      </div>`;
-      text += cards.map(c => `[${c.category}] ${c.description}`).join('\n');
+          ${cards.length === 0
+            ? '<span class="result-tag tag-ok">✓ No improvement suggestions — code looks clean!</span>'
+            : cards.map(c => `<div style="margin-bottom:10px">
+                <span class="result-tag tag-info">${escHtml(c.category || 'Tip')}</span>
+                <p style="margin-top:4px">${escHtml(c.description || '')}</p>
+              </div>`).join('')}
+          </div>
+        </div>`;;
+        text += cards.map(c => `[${c.category}] ${c.description}`).join('\n');
     }
   } else if (mode === 'explanation') {
+    const points = data.key_points || [];
     html += `<div class="result-section">
       <h4>Language</h4>
       <div class="result-text">${escHtml(data.language || 'Auto-detected')}</div>
@@ -555,7 +558,9 @@ function renderResult(data, mode) {
     </div>
     <div class="result-section">
       <h4>Key Points</h4>
-      <div class="result-text">${(data.key_points || []).map(p => `<p>• ${escHtml(p)}</p>`).join('')}</div>
+      <div class="result-text">${points.length === 0
+        ? '<p style="color:var(--text-3)">No key points extracted for this snippet.</p>'
+        : points.map(p => `<p>• ${escHtml(p)}</p>`).join('')}</div>
     </div>`;
     text = `Language: ${data.language}\n${data.summary}\n${(data.key_points || []).join('\n')}`;
   } else if (mode === 'debugging') {
@@ -580,7 +585,9 @@ function renderResult(data, mode) {
     html += `<div class="result-section">
       <h4>Suggestions (${cards.length})</h4>
       <div class="result-text">
-        ${cards.map(c => `<div style="margin-bottom:12px;padding:12px;background:var(--bg-2);border-radius:6px;border:1px solid var(--border)">
+        ${cards.length === 0
+        ? '<span class="result-tag tag-ok">✓ No improvement suggestions found.</span>'
+        : cards.map(c => `<div style="margin-bottom:12px;padding:12px;background:var(--bg-2);border-radius:6px;border:1px solid var(--border)">
           <span class="result-tag tag-info">${escHtml(c.category || 'Tip')}</span>
           <p style="margin-top:8px">${escHtml(c.description || '')}</p>
           ${c.example ? `<pre style="margin-top:8px;font-size:12px;color:var(--text-3)">${escHtml(c.example)}</pre>` : ''}
@@ -594,19 +601,20 @@ function renderResult(data, mode) {
   outputBox.innerHTML = html || '<p style="color:var(--text-3)">No structured output returned.</p>';
 }
 
-function showLoading() {
-  outputBox.innerHTML = `<div class="output-placeholder">
-    <div class="placeholder-icon" style="animation:pulse 1s infinite">⬡</div>
-    <p>Analyzing your code...</p>
+function showLoading(message = 'Analyzing your code...') {
+  outputBox.innerHTML = `<div class="loading-state" role="status" aria-live="polite">
+    <div class="loading-spinner" aria-hidden="true"></div>
+    <p>${escHtml(message)}</p>
+    <span class="empty-state-sub">Running static checks and generating insights...</span>
   </div>`;
 }
 
 function resetOutput() {
   lastResult = '';
-  outputBox.innerHTML = `<div class="output-placeholder">
-    <div class="placeholder-icon">◇</div>
-    <p>Your analysis will appear here.</p>
-    <p class="placeholder-sub">Paste code → select mode → click Analyze.</p>
+  outputBox.innerHTML = `<div class="empty-state">
+    <div class="placeholder-icon" aria-hidden="true">◇</div>
+    <p class="empty-state-title">No analysis yet</p>
+    <p class="empty-state-sub">Paste your code, choose a mode, and click Analyze Code.</p>
   </div>`;
 }
 
