@@ -307,3 +307,54 @@ def test_used_import_not_flagged():
     code = "import math\nx = math.sqrt(16)\n"
     issues = analyze(code)
     assert not any(i["type"] == "Unused Import" for i in issues)
+
+
+# ── Unreachable code: shared logic between analyze_python_ast and analyze ─────
+
+
+def _unreachable_lines(issues) -> set:
+    return {i["line"] for i in issues if i["type"] == "Unreachable Code"}
+
+
+_UNREACHABLE_SNIPPET = (
+    "def f(x):\n"
+    "    for i in x:\n"
+    "        if i:\n"
+    "            return 1\n"
+    "            a = 1\n"
+    "            b = 2\n"
+    "        break\n"
+    "        c = 3\n"
+    "    raise ValueError\n"
+    "    d = 4\n"
+)
+
+
+def test_unreachable_after_break_and_continue_in_loop():
+    code = "for i in range(3):\n    break\n    x = 1\nfor j in range(3):\n    continue\n    y = 2\n"
+    assert _unreachable_lines(analyze_python_ast(code)) == {3, 6}
+
+
+def test_unreachable_after_nested_return_in_if():
+    code = "def f(x):\n    if x:\n        return 1\n        y = 2\n    return 3\n"
+    assert _unreachable_lines(analyze_python_ast(code)) == {4}
+
+
+def test_ast_and_analyze_agree_on_unreachable_lines():
+    from app.services.code_assistant import run_bug_detection
+
+    expected = {5, 6, 8, 10}
+    assert _unreachable_lines(analyze_python_ast(_UNREACHABLE_SNIPPET)) == expected
+    assert _unreachable_lines(analyze(_UNREACHABLE_SNIPPET)) == expected
+    assert (
+        _unreachable_lines(run_bug_detection(_UNREACHABLE_SNIPPET, "Python"))
+        == expected
+    )
+
+
+def test_issue_shape_snippet_only_from_analyze():
+    ast_issues = analyze_python_ast(_UNREACHABLE_SNIPPET)
+    assert ast_issues
+    assert all("snippet" not in i and "code_context" not in i for i in ast_issues)
+    full = [i for i in analyze(_UNREACHABLE_SNIPPET) if i["type"] == "Unreachable Code"]
+    assert full and all(i["snippet"] and i["code_context"] == "" for i in full)
