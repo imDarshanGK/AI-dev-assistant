@@ -517,6 +517,39 @@
     );
   }
 
+  /**
+   * Decide whether a reconnecting collaboration client should apply the server's
+   * room code or preserve and upload pending local editor edits.
+   */
+  function resolveCollabSessionSync({
+    sessionCode = '',
+    localCode = '',
+    hasPendingLocalEdits = false,
+    preserveLocalEdits = false,
+  } = {}) {
+    const serverText = typeof sessionCode === 'string' ? sessionCode : '';
+    const editorText = typeof localCode === 'string' ? localCode : '';
+
+    if (hasPendingLocalEdits || preserveLocalEdits) {
+      return {
+        applyRemote: false,
+        pushLocalCode: editorText !== serverText,
+      };
+    }
+
+    if (serverText) {
+      return {
+        applyRemote: true,
+        pushLocalCode: false,
+      };
+    }
+
+    return {
+      applyRemote: false,
+      pushLocalCode: Boolean(editorText),
+    };
+  }
+
   global.QyverixSecurity = {
     ALLOWED_PRIORITIES,
     ALLOWED_SEVERITIES,
@@ -545,5 +578,6 @@
     computeShareExpiry,
     buildShareSummaryData,
     buildShareSummaryHtml,
+    resolveCollabSessionSync,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
