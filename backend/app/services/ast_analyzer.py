@@ -86,15 +86,23 @@ _MUTABLE_TYPES = (ast.List, ast.Dict, ast.Set)
 
 
 def _issue(
-    type_: str, description: str, suggestion: str, severity: str, line: int
+    type_: str,
+    description: str,
+    suggestion: str,
+    severity: str,
+    line: int,
+    snippet: str | None = None,
 ) -> dict:
-    return {
+    issue = {
         "type": type_,
         "description": description,
         "suggestion": suggestion,
         "severity": severity,
         "line": line,
     }
+    if snippet is not None:
+        issue.update(snippet=snippet, code_context="")
+    return issue
 
 
 class PythonASTAnalyzer:
@@ -114,11 +122,11 @@ class PythonASTAnalyzer:
             handler = getattr(self, f"visit_{type(node).__name__}", None)
             if handler is not None:
                 handler(node)
+            self._check_unreachable(node)
             pending.extend(reversed(list(ast.iter_child_nodes(node))))
 
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
         self._check_mutable_defaults(node)
-        self._check_unreachable_code(node)
 
     visit_AsyncFunctionDef = visit_FunctionDef
 
@@ -176,26 +184,17 @@ class PythonASTAnalyzer:
                 )
                 break
 
-    def _check_unreachable_code(self, node: ast.FunctionDef) -> None:
-        for block in [node.body] + [h.body for h in getattr(node, "handlers", [])]:
-            self._check_block_for_unreachable(block)
-
-    def _check_block_for_unreachable(self, stmts: list[ast.stmt]) -> None:
-        for i, stmt in enumerate(stmts):
-            if isinstance(stmt, (ast.Return, ast.Raise)) and i + 1 < len(stmts):
-                next_stmt = stmts[i + 1]
-                if not isinstance(next_stmt, (ast.Return, ast.Raise)):
-                    self.issues.append(
-                        _issue(
-                            "Unreachable Code",
-                            f"Code after `{'return' if isinstance(stmt, ast.Return) else 'raise'}` "
-                            f"on line {stmt.lineno} is unreachable.",
-                            "Remove the dead code after the terminating statement.",
-                            "warning",
-                            next_stmt.lineno,
-                        )
-                    )
-                break
+    def _check_unreachable(self, node: ast.AST) -> None:
+        for term, dead in _unreachable_statements(node):
+            self.issues.append(
+                _issue(
+                    "Unreachable Code",
+                    f"Code after `{type(term).__name__.lower()}` on line {term.lineno} is unreachable.",
+                    "Remove the dead code after the terminating statement.",
+                    "warning",
+                    dead.lineno,
+                )
+            )
 
 
 def _split_top_level_statements(source: str) -> list[tuple[str, int]]:
@@ -320,44 +319,35 @@ def _get_snippet(code: str, line: int) -> str:
     return ""
 
 
-def _make_issue(type, line, description, suggestion, severity, snippet):
-    return {
-        "type": type,
-        "line": line,
-        "description": description,
-        "suggestion": suggestion,
-        "severity": severity,
-        "snippet": snippet,
-        "code_context": "",
-    }
+def _unreachable_statements(node):
+    """Yield (terminal, dead) pairs from the statement lists directly on `node`."""
+    terminal = (ast.Return, ast.Raise, ast.Break, ast.Continue)
+    for _field, value in ast.iter_fields(node):
+        if not isinstance(value, list) or not all(
+            isinstance(v, ast.stmt) for v in value
+        ):
+            continue
+        term = None
+        for stmt in value:
+            if term is not None:
+                yield term, stmt
+            if isinstance(stmt, terminal):
+                term = stmt
 
 
 def detect_unreachable_code(tree, code):
-    issues = []
-    terminal = (ast.Return, ast.Raise, ast.Break, ast.Continue)
-
-    for node in ast.walk(tree):
-        for field, value in ast.iter_fields(node):
-            if not isinstance(value, list):
-                continue
-            if not all(isinstance(v, ast.stmt) for v in value):
-                continue
-            terminal_line = None
-            for stmt in value:
-                if terminal_line and hasattr(stmt, "lineno"):
-                    issues.append(
-                        _make_issue(
-                            "Unreachable Code",
-                            stmt.lineno,
-                            f"Code after terminal statement on line {terminal_line} can never run.",
-                            "Remove the unreachable code or fix the control flow.",
-                            "warning",
-                            _get_snippet(code, stmt.lineno),
-                        )
-                    )
-                if isinstance(stmt, terminal):
-                    terminal_line = getattr(stmt, "lineno", None)
-    return issues
+    return [
+        _issue(
+            "Unreachable Code",
+            f"Code after terminal statement on line {term.lineno} can never run.",
+            "Remove the unreachable code or fix the control flow.",
+            "warning",
+            dead.lineno,
+            snippet=_get_snippet(code, dead.lineno),
+        )
+        for node in ast.walk(tree)
+        for term, dead in _unreachable_statements(node)
+    ]
 
 
 def detect_unused_imports(tree, code):
@@ -390,13 +380,13 @@ def detect_unused_imports(tree, code):
     for name, line in imports:
         if name not in used:
             issues.append(
-                _make_issue(
+                _issue(
                     "Unused Import",
-                    line,
                     f"'{name}' is imported but never used.",
                     "Remove the unused import.",
                     "warning",
-                    _get_snippet(code, line),
+                    line,
+                    snippet=_get_snippet(code, line),
                 )
             )
     return issues
@@ -423,13 +413,13 @@ def detect_unused_arguments(tree, code):
         for param in params:
             if param not in body_names:
                 issues.append(
-                    _make_issue(
+                    _issue(
                         "Unused Argument",
-                        node.lineno,
                         f"Parameter '{param}' in '{node.name}' is never used.",
                         f"Remove '{param}' or prefix with '_' if intentionally unused.",
                         "info",
-                        _get_snippet(code, node.lineno),
+                        node.lineno,
+                        snippet=_get_snippet(code, node.lineno),
                     )
                 )
 
@@ -467,13 +457,13 @@ def detect_too_many_returns(tree, code):
 
         if count >= 4:
             issues.append(
-                _make_issue(
+                _issue(
                     "Too Many Returns",
-                    node.lineno,
                     f"'{node.name}' has {count} return statements — hard to follow. Ideally should have less than 4 return statements.",
                     "Refactor into smaller functions or use early returns consistently.",
                     "info",
-                    _get_snippet(code, node.lineno),
+                    node.lineno,
+                    snippet=_get_snippet(code, node.lineno),
                 )
             )
 
@@ -493,13 +483,13 @@ def detect_deep_nesting(tree, code):
             depth += 1
             if depth > 3:
                 issues.append(
-                    _make_issue(
+                    _issue(
                         "Deep Nesting",
-                        node.lineno,
                         f"Nesting depth {depth} exceeds the recommended maximum of 3.",
                         "Extract nested logic into separate functions.",
                         "warning",
-                        _get_snippet(code, node.lineno),
+                        node.lineno,
+                        snippet=_get_snippet(code, node.lineno),
                     )
                 )
         pending.extend(
