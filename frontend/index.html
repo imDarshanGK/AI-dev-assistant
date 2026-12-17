@@ -2558,6 +2558,22 @@ details.issue-card[open] {
   color: var(--text2);
 }
 
+.collab-status.is-error {
+  color: var(--red);
+  font-weight: 600;
+}
+
+.collab-drawer button.collab-retry-btn {
+  border-color: var(--orange);
+  background: rgba(245, 146, 62, 0.16);
+  color: var(--text);
+}
+
+.collab-drawer button.collab-retry-btn:hover:not(:disabled) {
+  border-color: var(--orange);
+  background: rgba(245, 146, 62, 0.24);
+}
+
 .collab-notice {
   margin-top: 14px;
   padding: 10px 12px;
@@ -6467,9 +6483,14 @@ int main() {
   let currentSessionId = '';
   let clientId = '';
   let version = 0;
- let collaborators = [];
+  let collaborators = [];
   let suppressNextInput = false;
   let debounceTimer = null;
+  let manualDisconnect = false;
+  let syncFailed = false;
+  let hasPendingLocalEdits = false;
+  let preserveLocalOnConnect = false;
+  let lastSyncedCode = '';
 
     const editorPanel = editor.closest('.panel') || editor.parentElement;
 
@@ -6534,8 +6555,9 @@ int main() {
         <input id="collabSession" placeholder="Session ID e.g. review-676" aria-label="Session ID"/>
         <button id="collabJoinBtn" type="button">Join Live</button>
         <button id="collabLeaveBtn" type="button" disabled>Leave</button>
+        <button id="collabRetryBtn" class="collab-retry-btn" type="button" hidden>Retry Sync</button>
       </div>
-      <div id="collabStatus" class="collab-status">Live collaboration is not connected.</div>
+      <div id="collabStatus" class="collab-status" role="status" aria-live="polite">Live collaboration is not connected.</div>
     </div>
 
     <section class="collab-drawer-section">
@@ -6564,6 +6586,7 @@ int main() {
   const sessionInput = panel.querySelector('#collabSession');
   const joinBtn = panel.querySelector('#collabJoinBtn');
   const leaveBtn = panel.querySelector('#collabLeaveBtn');
+  const retryBtn = panel.querySelector('#collabRetryBtn');
   const statusEl = panel.querySelector('#collabStatus');
   const usersEl = panel.querySelector('#collabUsers');
   const lineInput = panel.querySelector('#collabLine');
@@ -6633,8 +6656,29 @@ int main() {
     return getApiBase().replace(/^http/, 'ws');
   }
 
-  function setStatus(text) {
+  function setStatus(text, isError = false) {
     statusEl.textContent = text;
+    statusEl.classList.toggle('is-error', Boolean(isError));
+  }
+
+  function setSyncFailed(failed, message) {
+    syncFailed = Boolean(failed);
+    if (retryBtn) {
+      retryBtn.hidden = !syncFailed;
+      retryBtn.disabled = false;
+    }
+    if (message) {
+      setStatus(message, syncFailed);
+    }
+  }
+
+  function clearSyncError() {
+    syncFailed = false;
+    if (retryBtn) {
+      retryBtn.hidden = true;
+      retryBtn.disabled = false;
+    }
+    statusEl.classList.remove('is-error');
   }
 
   function selectedLanguage() {
@@ -6657,8 +6701,14 @@ int main() {
   }
 
   function send(payload) {
-    if (!socket || socket.readyState !== WebSocket.OPEN) return;
-    socket.send(JSON.stringify(payload));
+    if (!socket || socket.readyState !== WebSocket.OPEN) return false;
+    try {
+      socket.send(JSON.stringify(payload));
+      return true;
+    } catch {
+      setSyncFailed(true, 'Failed to sync collaboration update. Click Retry Sync.');
+      return false;
+    }
   }
 
   function updateConnectionUi(isConnected) {
@@ -6828,6 +6878,8 @@ int main() {
     suppressNextInput = true;
     editor.value = message.code || '';
     version = message.version || version;
+    lastSyncedCode = editor.value;
+    hasPendingLocalEdits = false;
 
     editor.dispatchEvent(new Event('input', { bubbles: true }));
 
@@ -6838,40 +6890,81 @@ int main() {
 
   function handleMessage(message) {
     if (message.type === 'session_state') {
-  clientId = message.clientId;
-  version = message.version || 0;
-  collaborators = message.users || [];
+      clientId = message.clientId;
+      version = message.version || 0;
+      collaborators = message.users || [];
 
-  if (message.code) {
-    applyRemoteCode(message);
-  }
+      const localCode = editor.value || '';
+      const resolver = window.QyverixSecurity?.resolveCollabSessionSync;
+      const decision = typeof resolver === 'function'
+        ? resolver({
+          sessionCode: message.code || '',
+          localCode,
+          hasPendingLocalEdits,
+          preserveLocalEdits: preserveLocalOnConnect,
+        })
+        : {
+          applyRemote: Boolean(message.code) && !hasPendingLocalEdits && !preserveLocalOnConnect,
+          pushLocalCode: Boolean(localCode) && (hasPendingLocalEdits || preserveLocalOnConnect || !message.code),
+        };
 
-  renderUsers(collaborators);
-  renderComments(message.comments || []);
-  updateConnectionUi(true);
-  setStatus(`Connected to session "${message.sessionId}" as ${clientId}.`);
-  return;
-}
+      preserveLocalOnConnect = false;
+      renderUsers(collaborators);
+      renderComments(message.comments || []);
+      updateConnectionUi(true);
+
+      if (decision.applyRemote) {
+        applyRemoteCode(message);
+        clearSyncError();
+        setStatus(`Connected to session "${message.sessionId}" as ${clientId}.`);
+        return;
+      }
+
+      if (decision.pushLocalCode) {
+        const pushed = send({
+          type: 'code_update',
+          code: localCode,
+          language: selectedLanguage(),
+          version,
+        });
+        if (!pushed) {
+          setSyncFailed(true, 'Reconnected, but failed to upload local edits. Click Retry Sync.');
+          return;
+        }
+        setStatus(`Syncing preserved local edits to "${message.sessionId}"...`);
+        return;
+      }
+
+      lastSyncedCode = localCode;
+      hasPendingLocalEdits = false;
+      clearSyncError();
+      setStatus(`Connected to session "${message.sessionId}" as ${clientId}.`);
+      return;
+    }
 
     if (message.type === 'presence_update') {
-  collaborators = message.users || [];
-  renderUsers(collaborators);
-  return;
-}
+      collaborators = message.users || [];
+      renderUsers(collaborators);
+      return;
+    }
 
     if (message.type === 'code_update') {
-  version = message.version || version;
+      version = message.version || version;
 
-  if (message.senderId === clientId) {
-    setStatus(`Your edit was synced as v${version}.`);
-    return;
-  }
+      if (message.senderId === clientId) {
+        lastSyncedCode = editor.value || '';
+        hasPendingLocalEdits = false;
+        clearSyncError();
+        setStatus(`Your edit was synced as v${version}.`);
+        return;
+      }
 
-  applyRemoteCode(message);
-  renderRemoteCursors();
-  setStatus(`Synced live update v${version}.`);
-  return;
-}
+      applyRemoteCode(message);
+      renderRemoteCursors();
+      clearSyncError();
+      setStatus(`Synced live update v${version}.`);
+      return;
+    }
 
     if (message.type === 'cursor_update') {
       if (!message.user) {
@@ -6898,20 +6991,21 @@ int main() {
     }
 
     if (message.type === 'sync_required') {
-  applyRemoteCode(message);
-  collaborators = message.users || [];
-  renderUsers(collaborators);
-  renderComments(message.comments || []);
-  renderRemoteCursors();
-  const conflictMessage =
-    'Conflict detected: your local edit was behind the room version, so the latest room state was restored.';
+      applyRemoteCode(message);
+      collaborators = message.users || [];
+      renderUsers(collaborators);
+      renderComments(message.comments || []);
+      renderRemoteCursors();
+      clearSyncError();
+      const conflictMessage =
+        'Conflict detected: your local edit was behind the room version, so the latest room state was restored.';
 
-  setStatus(conflictMessage);
-  showNotice(conflictMessage);
-  setDrawerOpen(true);
+      setStatus(conflictMessage);
+      showNotice(conflictMessage);
+      setDrawerOpen(true);
 
-  return;
-}
+      return;
+    }
 
     if (message.type === 'pong') {
       setStatus(`Connected to session "${currentSessionId}".`);
@@ -6919,77 +7013,155 @@ int main() {
     }
 
     if (message.type === 'error') {
-      setStatus(`Collaboration error: ${message.detail}`);
+      hasPendingLocalEdits = true;
+      setSyncFailed(true, `Collaboration sync error: ${message.detail} — click Retry Sync.`);
     }
   }
 
-  function connect() {
-    const session = sessionInput.value.trim();
+  function connect({ preserveLocalEdits = false } = {}) {
+    const session = (sessionInput.value || currentSessionId).trim();
     const name = nameInput.value.trim() || 'Anonymous';
 
     if (!session) {
-      setStatus('Enter a session ID before joining.');
+      setStatus('Enter a session ID before joining.', true);
       return;
     }
 
+    sessionInput.value = session;
+    currentSessionId = session;
+    manualDisconnect = false;
+    preserveLocalOnConnect = Boolean(preserveLocalEdits) || hasPendingLocalEdits;
+
     if (socket) {
-      socket.close();
+      const staleSocket = socket;
+      socket = null;
+      staleSocket.close();
     }
 
-    currentSessionId = session;
+    if (retryBtn && !retryBtn.hidden) {
+      retryBtn.disabled = true;
+    }
+    setStatus(`Connecting to "${session}"...`);
 
     const url = `${getWsBase()}/collaboration/ws/${encodeURIComponent(session)}?name=${encodeURIComponent(name)}`;
-    socket = new WebSocket(url);
+    const ws = new WebSocket(url);
+    socket = ws;
 
-    socket.addEventListener('open', () => {
+    ws.addEventListener('open', () => {
+      if (ws !== socket) return;
       joinBtn.disabled = true;
       leaveBtn.disabled = false;
       commentBtn.disabled = false;
       setStatus(`Connected to "${session}".`);
       updateConnectionUi(true);
-
-      send({
-        type: 'code_update',
-        code: editor.value || '',
-        language: selectedLanguage(),
-        version
-      });
     });
 
-    socket.addEventListener('message', (event) => {
+    ws.addEventListener('message', (event) => {
+      if (ws !== socket) return;
       try {
         handleMessage(JSON.parse(event.data));
       } catch {
-        setStatus('Received an invalid collaboration message.');
+        setSyncFailed(true, 'Received an invalid collaboration message. Click Retry Sync.');
       }
     });
 
-    socket.addEventListener('close', () => {
+    ws.addEventListener('close', () => {
+      if (ws !== socket) return;
+      socket = null;
       joinBtn.disabled = false;
       leaveBtn.disabled = true;
       commentBtn.disabled = true;
-      setStatus('Live collaboration disconnected.');
       updateConnectionUi(false);
       collaborators = [];
       renderUsers(collaborators);
       renderRemoteCursors();
+
+      if (manualDisconnect) {
+        manualDisconnect = false;
+        clearSyncError();
+        setStatus('Live collaboration disconnected.');
+        return;
+      }
+
+      if ((editor.value || '') !== lastSyncedCode) {
+        hasPendingLocalEdits = true;
+      }
+      setSyncFailed(
+        true,
+        'Collaboration sync failed or disconnected — local edits preserved. Click Retry Sync.',
+      );
     });
 
-    socket.addEventListener('error', () => {
-      setStatus('Could not connect to live collaboration WebSocket.');
+    ws.addEventListener('error', () => {
+      if (ws !== socket) return;
+      if ((editor.value || '') !== lastSyncedCode) {
+        hasPendingLocalEdits = true;
+      }
+      setSyncFailed(
+        true,
+        'Could not connect to live collaboration WebSocket — local edits preserved. Click Retry Sync.',
+      );
     });
   }
 
-  function disconnect() {
-    if (socket) {
-      socket.close();
-      socket = null;
+  function retrySync() {
+    if (retryBtn) {
+      retryBtn.disabled = true;
     }
+
+    if (socket && socket.readyState === WebSocket.OPEN) {
+      setStatus('Retrying collaboration sync...');
+      const sent = send({
+        type: 'code_update',
+        code: editor.value || '',
+        language: selectedLanguage(),
+        version,
+      });
+      if (!sent) {
+        connect({ preserveLocalEdits: true });
+      }
+      return;
+    }
+
+    connect({ preserveLocalEdits: true });
+  }
+
+  function disconnect() {
+    manualDisconnect = true;
+    currentSessionId = '';
+    hasPendingLocalEdits = false;
+    preserveLocalOnConnect = false;
+    clearSyncError();
+
+    if (socket) {
+      const closingSocket = socket;
+      socket = null;
+      closingSocket.close();
+    }
+
+    joinBtn.disabled = false;
+    leaveBtn.disabled = true;
+    commentBtn.disabled = true;
+    updateConnectionUi(false);
+    collaborators = [];
+    renderUsers(collaborators);
+    renderRemoteCursors();
+    setStatus('Live collaboration disconnected.');
   }
 
   editor.addEventListener('input', () => {
     if (suppressNextInput) return;
-    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+
+    if (currentSessionId) {
+      hasPendingLocalEdits = (editor.value || '') !== lastSyncedCode;
+    }
+
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      if (syncFailed) {
+        setStatus('Local edits preserved — click Retry Sync to reconnect.', true);
+      }
+      return;
+    }
 
     clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
@@ -7000,10 +7172,10 @@ int main() {
         version
       });
     }, 250);
-      send({
-        type: 'cursor_update',
-        cursor: getCursorPayload()
-      });
+    send({
+      type: 'cursor_update',
+      cursor: getCursorPayload()
+    });
   });
 
   editor.addEventListener('keyup', () => {
@@ -7043,8 +7215,11 @@ int main() {
     commentText.value = '';
   });
 
-  joinBtn.addEventListener('click', connect);
+  joinBtn.addEventListener('click', () => connect());
   leaveBtn.addEventListener('click', disconnect);
+  if (retryBtn) {
+    retryBtn.addEventListener('click', retrySync);
+  }
 
   setInterval(() => {
     send({ type: 'ping' });
