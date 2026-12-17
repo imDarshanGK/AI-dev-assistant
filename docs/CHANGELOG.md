@@ -5,6 +5,15 @@ All notable changes to QyverixAI are documented in this file.
 ## [Unreleased]
 
 ### Added
+- Added a responsive, accessible Shared Analysis Summary panel
+  (`#shareSummaryPanel`) in `frontend/index.html` backed by share parsing and
+  expiry helpers in `frontend/security-utils.js`, letting users inspect shared
+  link metadata, 7-day expiry status, and a summary overview via token/URL or
+  `?share=` query parameter before loading the full report (#1409).
+- Added a quick plain-text summary copy/export action (`#export-txt-btn`) in
+  `frontend/index.html` backed by `QyverixSecurity.buildPlainTextSummary` in
+  `frontend/security-utils.js`, formatting key findings and quality scores
+  consistently across single-file and ZIP project analyses (#1402).
 - Added hybrid rule+LLM analysis to `POST /analyze/`: LLM enrichment
   (explanation insight, suggestions, `optimized_version`) layered on top of
   deterministic rule-based debugging, with graceful `degraded` fallback on LLM
@@ -25,6 +34,10 @@ All notable changes to QyverixAI are documented in this file.
   parse failures.
 
 ### Fixed
+- Collaboration sync failures and unexpected WebSocket disconnects in
+  `frontend/index.html` now surface a **Retry Sync** button (`#collabRetryBtn`)
+  and preserve pending local edits across reconnects instead of overwriting the
+  editor on `session_state` (#1406).
 - History entries now encode the stored language label before it is inserted
   into the dashboard list. A crafted `language` value sent to `POST /history/`
   could previously run script in the page on load (#1842).
