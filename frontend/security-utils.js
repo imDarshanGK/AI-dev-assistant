@@ -233,6 +233,290 @@
     );
   }
 
+  /**
+   * Format ZIP project analysis results as a concise plain-text summary.
+   */
+  function buildZipPlainTextSummary(result, engine) {
+    const lines = ['QyverixAI Plain Text Summary', 'Mode: Project ZIP'];
+    if (engine) lines.push(`Engine: ${engine}`);
+    if (typeof result.file_count === 'number') {
+      const skippedCount = Array.isArray(result.skipped_files) ? result.skipped_files.length : 0;
+      lines.push(
+        skippedCount > 0
+          ? `Files Analyzed: ${result.file_count} (Skipped: ${skippedCount})`
+          : `Files Analyzed: ${result.file_count}`,
+      );
+    }
+    if (typeof result.overall_project_score === 'number') {
+      const grade = result.grade ? ` (${result.grade})` : '';
+      lines.push(`Overall Score: ${result.overall_project_score}/100${grade}`);
+    }
+    if (result.summary) lines.push(`Summary: ${result.summary}`);
+
+    if (result.files.length > 0) {
+      lines.push('', 'File Highlights:');
+      result.files.slice(0, 10).forEach((file) => {
+        const analysis = file?.analysis || {};
+        const score = analysis.suggestions?.overall_score;
+        const grade = analysis.suggestions?.grade ? ` (${analysis.suggestions.grade})` : '';
+        const issueCount = Array.isArray(analysis.debugging?.issues) ? analysis.debugging.issues.length : 0;
+        const lang = file?.language || 'Unknown';
+        const scoreText = typeof score === 'number' ? `${score}/100${grade}` : 'N/A';
+        lines.push(`- ${file?.filename || 'file'} (${lang}): ${scoreText}, ${issueCount} issue(s)`);
+      });
+      if (result.files.length > 10) {
+        lines.push(`- ...and ${result.files.length - 10} more file(s)`);
+      }
+    }
+    return lines.join('\n');
+  }
+
+  /**
+   * Format single-file or ZIP project analysis results as a concise plain-text summary
+   * suitable for clipboard copy without source code dumps, Markdown, or PDF export.
+   */
+  function buildPlainTextSummary(result) {
+    if (!result || typeof result !== 'object') return '';
+
+    const engine = [result.provider, result.model].filter(Boolean).join(' / ');
+    if (Array.isArray(result.files)) {
+      return buildZipPlainTextSummary(result, engine);
+    }
+
+    const lines = ['QyverixAI Plain Text Summary'];
+    if (engine) lines.push(`Engine: ${engine}`);
+
+    if (result.explanation && typeof result.explanation === 'object') {
+      const exp = result.explanation;
+      if (exp.language) lines.push(`Language: ${exp.language}`);
+      if (exp.complexity) {
+        const riskText = exp.complexity_risk ? `, Risk: ${exp.complexity_risk}` : '';
+        const cyclomatic = typeof exp.cyclomatic_complexity === 'number' ? ` (Cyclomatic: ${exp.cyclomatic_complexity}${riskText})` : '';
+        lines.push(`Complexity: ${exp.complexity}${cyclomatic}`);
+      }
+    }
+
+    if (typeof result.suggestions?.overall_score === 'number') {
+      const grade = result.suggestions.grade ? ` (${result.suggestions.grade})` : '';
+      lines.push(`Score: ${result.suggestions.overall_score}/100${grade}`);
+    }
+
+    if (result.explanation?.summary) {
+      lines.push(`Summary: ${result.explanation.summary}`);
+    }
+
+    if (result.debugging && typeof result.debugging === 'object') {
+      const issues = Array.isArray(result.debugging.issues) ? result.debugging.issues : [];
+      lines.push('', `Findings (${issues.length}):`);
+      if (result.debugging.summary) lines.push(result.debugging.summary);
+      if (issues.length === 0 && !result.debugging.summary) {
+        lines.push('- No issues detected.');
+      } else {
+        issues.slice(0, 8).forEach((issue) => {
+          const sev = String(issue?.severity || 'info').toUpperCase();
+          const linePart = issue?.line ? ` (Line ${issue.line})` : '';
+          const type = issue?.type || 'Issue';
+          const desc = issue?.description || '';
+          lines.push(`- [${sev}] ${type}${linePart}${desc ? `: ${desc}` : ''}`);
+        });
+        if (issues.length > 8) {
+          lines.push(`- ...and ${issues.length - 8} more finding(s)`);
+        }
+      }
+    }
+
+    if (result.suggestions && typeof result.suggestions === 'object') {
+      const items = Array.isArray(result.suggestions.suggestions) ? result.suggestions.suggestions : [];
+      if (result.suggestions.next_step || items.length > 0) {
+        lines.push('', `Suggestions (${items.length}):`);
+        if (result.suggestions.next_step) lines.push(`Next Step: ${result.suggestions.next_step}`);
+        items.slice(0, 5).forEach((item) => {
+          const prio = String(item?.priority || 'medium').toUpperCase();
+          const cat = item?.category || 'General';
+          const desc = item?.description || '';
+          lines.push(`- [${prio}] ${cat}${desc ? `: ${desc}` : ''}`);
+        });
+        if (items.length > 5) {
+          lines.push(`- ...and ${items.length - 5} more suggestion(s)`);
+        }
+      }
+    }
+
+    return lines.length > 1 || engine ? lines.join('\n') : '';
+  }
+
+  const SHARE_TTL_DAYS = 7;
+  const MS_PER_HOUR = 3600000;
+  const MS_PER_DAY = 86400000;
+  const SHARE_TOKEN_RE = /^[A-Za-z0-9_-]{3,128}$/;
+
+  /**
+   * Extract a validated share token from a raw token, query string, or share URL.
+   */
+  function extractShareToken(rawInput) {
+    if (typeof rawInput !== 'string') return '';
+    const trimmed = rawInput.trim();
+    if (!trimmed) return '';
+
+    if (SHARE_TOKEN_RE.test(trimmed)) return trimmed;
+
+    const withoutHash = trimmed.split('#')[0];
+    const qIndex = withoutHash.indexOf('?');
+    if (qIndex !== -1) {
+      const query = withoutHash.slice(qIndex + 1);
+      for (const pair of query.split('&')) {
+        const eqIdx = pair.indexOf('=');
+        if (eqIdx === -1) continue;
+        const key = pair.slice(0, eqIdx).trim();
+        if (key !== 'share') continue;
+        try {
+          const val = decodeURIComponent(pair.slice(eqIdx + 1)).trim();
+          if (SHARE_TOKEN_RE.test(val)) return val;
+        } catch {
+          return '';
+        }
+      }
+    }
+
+    const pathOnly = withoutHash.slice(0, qIndex === -1 ? withoutHash.length : qIndex);
+    const strippedOrigin = pathOnly.replace(/^https?:\/\/[^/]+/i, '');
+    const segments = strippedOrigin.split('/').filter(Boolean);
+    const shareIdx = segments.lastIndexOf('share');
+    if (shareIdx !== -1 && segments[shareIdx + 1]) {
+      const fromPath = segments[shareIdx + 1].trim();
+      if (SHARE_TOKEN_RE.test(fromPath)) return fromPath;
+    }
+    return '';
+  }
+
+  /**
+   * Compute 7-day expiry metadata for a shared snippet ISO timestamp.
+   */
+  function computeShareExpiry(createdAt, nowMs = Date.now(), ttlDays = SHARE_TTL_DAYS) {
+    if (typeof createdAt !== 'string' || !createdAt.trim()) {
+      return { createdLabel: 'Unknown', expiresLabel: 'Unknown', remainingMs: null, expired: false, statusKind: 'unknown', statusLabel: 'Expiry unknown' };
+    }
+
+    const raw = createdAt.trim();
+    const hasZone = /([zZ]|[+-]\d{2}:?\d{2})$/.test(raw);
+    const normalizedIso = hasZone ? raw : `${raw}Z`;
+    const createdMs = Date.parse(normalizedIso);
+    if (!Number.isFinite(createdMs)) {
+      return { createdLabel: 'Unknown', expiresLabel: 'Unknown', remainingMs: null, expired: false, statusKind: 'unknown', statusLabel: 'Expiry unknown' };
+    }
+
+    const expiresMs = createdMs + ttlDays * MS_PER_DAY;
+    const remainingMs = expiresMs - nowMs;
+    const createdLabel = new Date(createdMs).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+    const expiresLabel = new Date(expiresMs).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+
+    if (remainingMs <= 0) {
+      return { createdLabel, expiresLabel, remainingMs, expired: true, statusKind: 'expired', statusLabel: 'Expired' };
+    }
+
+    const hoursLeft = Math.floor(remainingMs / MS_PER_HOUR);
+    if (hoursLeft < 24) {
+      const label = hoursLeft < 1 ? 'Expires in <1h' : `Expires in ${hoursLeft}h`;
+      return { createdLabel, expiresLabel, remainingMs, expired: false, statusKind: 'expiring', statusLabel: label };
+    }
+
+    const daysLeft = Math.floor(remainingMs / MS_PER_DAY);
+    const remHours = hoursLeft % 24;
+    return {
+      createdLabel,
+      expiresLabel,
+      remainingMs,
+      expired: false,
+      statusKind: 'active',
+      statusLabel: `Active · ${daysLeft}d ${remHours}h left`,
+    };
+  }
+
+  /**
+   * Extract normalized metadata, expiry info, and compact overview from a ShareRecord.
+   */
+  function buildShareSummaryData(record, nowMs = Date.now()) {
+    if (!record || typeof record !== 'object') return null;
+
+    const result = record.result && typeof record.result === 'object' ? record.result : {};
+    const isZip = Array.isArray(result.files);
+    const exp = result.explanation && typeof result.explanation === 'object' ? result.explanation : {};
+    const dbg = result.debugging && typeof result.debugging === 'object' ? result.debugging : {};
+    const sug = result.suggestions && typeof result.suggestions === 'object' ? result.suggestions : {};
+
+    const codeText = typeof record.code === 'string' ? record.code : '';
+    const lineCount = codeText ? codeText.split('\n').length : (typeof exp.line_count === 'number' ? exp.line_count : 0);
+    const score = isZip ? result.overall_project_score : sug.overall_score;
+    const grade = isZip ? result.grade : sug.grade;
+    const issues = Array.isArray(dbg.issues) ? dbg.issues : [];
+    const errorCount = typeof dbg.error_count === 'number' ? dbg.error_count : 0;
+    const warningCount = typeof dbg.warning_count === 'number' ? dbg.warning_count : 0;
+    const infoCount = typeof dbg.info_count === 'number' ? dbg.info_count : 0;
+
+    let issueSummary = 'No issues recorded';
+    if (isZip) {
+      issueSummary = `${result.file_count ?? result.files.length} file(s) analyzed`;
+    } else if (dbg.summary) {
+      issueSummary = String(dbg.summary);
+    } else if (issues.length > 0) {
+      issueSummary = `${issues.length} issue(s) (${errorCount} errors, ${warningCount} warnings, ${infoCount} info)`;
+    }
+
+    const overviewText = isZip
+      ? String(result.summary || 'Project ZIP analysis result.')
+      : String(exp.summary || sug.next_step || 'Shared analysis report ready to open.');
+
+    return {
+      id: String(record.id || ''),
+      action: String(record.action || 'share'),
+      language: isZip ? 'Project ZIP' : String(exp.language || 'Unknown'),
+      provider: String(result.provider || 'rule-based'),
+      lineCount,
+      score: typeof score === 'number' ? score : null,
+      grade: grade ? String(grade) : '',
+      issueSummary,
+      overviewText,
+      codePreview: codeText.split('\n').slice(0, 4).join('\n').slice(0, 220),
+      expiry: computeShareExpiry(record.created_at, nowMs),
+    };
+  }
+
+  /**
+   * Render escaped HTML for the compact shared-link summary overview card.
+   */
+  function buildShareSummaryHtml(summary) {
+    if (!summary || typeof summary !== 'object') return '';
+
+    const statusToken = safeCssToken(summary.expiry?.statusKind || 'unknown', 'unknown');
+    const scoreText = typeof summary.score === 'number'
+      ? `${summary.score}/100${summary.grade ? ` (${summary.grade})` : ''}`
+      : 'Score N/A';
+    const previewBlock = summary.codePreview
+      ? `<pre class="share-preview-code">${escHtml(summary.codePreview)}</pre>`
+      : '';
+
+    return (
+      `<div class="share-summary-card">` +
+      `<div class="share-summary-top">` +
+      `<div class="share-meta-row">` +
+      `<span class="share-meta-chip">ID: ${escHtml(summary.id)}</span>` +
+      `<span class="share-meta-chip">${escHtml(summary.language)}</span>` +
+      `<span class="share-meta-chip">${escHtml(summary.action)}</span>` +
+      `<span class="share-meta-chip">${summary.lineCount} lines</span>` +
+      `</div>` +
+      `<span class="share-expiry-badge share-expiry-${statusToken}">${escHtml(summary.expiry?.statusLabel || 'Expiry unknown')}</span>` +
+      `</div>` +
+      `<p class="share-overview-text">${escHtml(summary.overviewText)}</p>` +
+      `<div class="share-stats-row">` +
+      `<span class="share-stat-pill">Quality: <strong>${escHtml(scoreText)}</strong></span>` +
+      `<span class="share-stat-pill">${escHtml(summary.issueSummary)}</span>` +
+      `<span class="share-stat-pill">Created: ${escHtml(summary.expiry?.createdLabel || 'Unknown')}</span>` +
+      `</div>` +
+      previewBlock +
+      `</div>`
+    );
+  }
+
   global.QyverixSecurity = {
     ALLOWED_PRIORITIES,
     ALLOWED_SEVERITIES,
@@ -256,5 +540,10 @@
     bindKeyboardShortcuts,
     buildIssueCardHtml,
     buildSuggestCardHtml,
+    buildPlainTextSummary,
+    extractShareToken,
+    computeShareExpiry,
+    buildShareSummaryData,
+    buildShareSummaryHtml,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
