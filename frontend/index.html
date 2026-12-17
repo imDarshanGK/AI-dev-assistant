@@ -2066,6 +2066,15 @@ details.issue-card[open] {
       color: var(--red)
     }
 
+    .list-empty + .editor-link {
+      display: block;
+      width: fit-content;
+      margin: 0 auto 16px;
+      color: var(--text);
+      font-size: 0.82rem;
+      text-decoration: underline;
+    }
+
     .list-empty {
       display: flex;
       align-items: center;
@@ -3367,6 +3376,7 @@ cursor:pointer;
         </div>
         <div class="history-list" id="historyList" aria-live="polite">
           <div class="list-empty" data-i18n="empty_history">No history yet. Run your first analysis.</div>
+          <a class="editor-link" href="#codeEditor" data-i18n="shortcut_focus">Focus editor</a>
         </div>
         <div class="history-pagination-row" id="historyPagination" style="display:flex; justify-content:space-between; align-items:center; padding:8px 16px; border-top:1px solid var(--border); font-size:0.75rem;">
           <button id="btnPrevHistory" class="btn-clear" style="padding:4px 10px; font-size:0.7rem;" disabled>&laquo; Prev</button>
@@ -3380,7 +3390,8 @@ cursor:pointer;
           <button class="btn-clear" id="clearFavsBtn" aria-label="Clear saved favorites" data-i18n-aria-label="btn_clear" data-i18n="btn_clear">Clear</button>
         </div>
         <div class="fav-list" id="favList" aria-live="polite">
-          <div class="list-empty" data-i18n="empty_favorites">No favorites saved yet.</div>
+          <div class="list-empty" data-i18n="empty_favorites">Analyze code, then select the star to save a favorite.</div>
+          <a class="editor-link" href="#codeEditor" data-i18n="shortcut_focus">Focus editor</a>
         </div>
       </div>
     </div>
@@ -3490,7 +3501,7 @@ cursor:pointer;
           history_order_label: "Order:",
           history_order_desc: "Desc",
           history_order_asc: "Asc",
-          empty_favorites: "No favorites saved yet.",
+          empty_favorites: "Analyze code, then select the star to save a favorite.",
           btn_clear: "Clear",
           footer_license: "MIT License",
           footer_built_for: "Built for the open source community",
@@ -3600,7 +3611,7 @@ cursor:pointer;
           history_order_label: "வரிசை:",
           history_order_desc: "இறங்குவரிசை",
           history_order_asc: "ஏறுவரிசை",
-          empty_favorites: "இன்னும் பிடித்தவை எதுவும் சேமிக்கப்படவில்லை.",
+          empty_favorites: "குறியீட்டைப் பகுப்பாய்வு செய்து, பிடித்தவையாகச் சேமிக்க நட்சத்திரத்தைத் தேர்ந்தெடுக்கவும்.",
           btn_clear: "அழி",
           footer_license: "எம்ஐடி உரிமம் (MIT License)",
           footer_built_for: "திறந்த மூல சமூகத்திற்காக உருவாக்கப்பட்டது",
@@ -3710,7 +3721,7 @@ cursor:pointer;
           history_order_label: "क्रम:",
           history_order_desc: "अवरोही",
           history_order_asc: "आरोही",
-          empty_favorites: "अभी तक कोई पसंदीदा सहेजा नहीं गया है।",
+          empty_favorites: "कोड का विश्लेषण करें, फिर पसंदीदा में सहेजने के लिए तारा चुनें।",
           btn_clear: "साफ करें",
           footer_license: "एमआईटी लाइसेंस (MIT License)",
           footer_built_for: "ओपन सोर्स समुदाय के लिए निर्मित",
@@ -3820,7 +3831,7 @@ cursor:pointer;
           history_order_label: "Ordre :",
           history_order_desc: "Décroissant",
           history_order_asc: "Croissant",
-          empty_favorites: "Aucun favori enregistré pour le moment.",
+          empty_favorites: "Analysez le code, puis sélectionnez l’étoile pour l’ajouter aux favoris.",
           btn_clear: "Effacer",
           footer_license: "Licence MIT",
           footer_built_for: "Conçu pour la communauté open source",
@@ -5469,6 +5480,15 @@ cursor:pointer;
         updatePaginationUI();
       }
 
+      function appendEditorLink(list) {
+        const link = document.createElement('a');
+        link.className = 'editor-link';
+        link.href = '#codeEditor';
+        link.dataset.i18n = 'shortcut_focus';
+        link.textContent = getTranslation('shortcut_focus');
+        list.append(link);
+      }
+
       function renderHistory() {
         const listContainer = document.getElementById('historyList');
         if (!listContainer) return;
@@ -5517,6 +5537,9 @@ else if (historyIssueFilter === "5+") {
 }
         if (!filteredHistory || !filteredHistory.length) {
           listContainer.innerHTML = `<div class="list-empty" data-i18n="empty_history">${getTranslation('empty_history')}</div>`;
+          if (!historySearchTerm && !historyLanguageFilter && !historyIssueFilter) {
+            appendEditorLink(listContainer);
+          }
           return;
         }
 
@@ -5808,6 +5831,7 @@ document.getElementById('historyIssueFilter')
       function renderFavorites() {
         if (!favorites.length) {
           favList.innerHTML = `<div class="list-empty" data-i18n="empty_favorites">${getTranslation('empty_favorites')}</div>`;
+          appendEditorLink(favList);
           return;
         }
         favList.innerHTML = favorites.map(f => {
