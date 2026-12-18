@@ -3,6 +3,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test security-utils.test.mjs render-security.test.mjs plain-text-summary.test.mjs share-summary.test.mjs collab-retry.test.mjs"
+    "test": "node --test security-utils.test.mjs render-security.test.mjs plain-text-summary.test.mjs share-summary.test.mjs collab-retry.test.mjs analysis-status.test.mjs"
   }
 }

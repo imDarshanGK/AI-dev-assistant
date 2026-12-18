@@ -6,6 +6,7 @@
   const ALLOWED_PRIORITIES = new Set(['high', 'medium', 'low']);
   const ALLOWED_SEVERITIES = new Set(['error', 'warning', 'info']);
   const STORED_ENTRY_LIMITS = { lang: 64, ts: 64, preview: 120 };
+  const ANALYSIS_ERROR_MAX_LEN = 180;
 
   const FAV_HEART_SVG =
     '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">' +
@@ -550,6 +551,101 @@
     };
   }
 
+  /**
+   * Build display strings and state token for the frontend analysis status banner.
+   */
+  function buildAnalysisStatusState({
+    state = 'idle',
+    mode = 'analyze',
+    filename = '',
+    elapsedMs = null,
+    issueCount = null,
+    fileCount = null,
+    errorMessage = '',
+    translate = null,
+  } = {}) {
+    const t = (key, fallback) => {
+      if (typeof translate !== 'function') return fallback;
+      const val = translate(key);
+      return val && val !== key ? val : fallback;
+    };
+
+    const allowedStates = new Set(['idle', 'running', 'success', 'error']);
+    const safeState = allowedStates.has(state) ? state : 'idle';
+    const modeLabels = {
+      analyze: t('mode_full', 'Full'),
+      explain: t('tab_explain', 'Explain'),
+      debug: t('mode_debug', 'Debug'),
+      suggest: t('tab_improve', 'Improve'),
+    };
+    const modeLabel = modeLabels[mode] || modeLabels.analyze;
+    const fileLabel = String(filename || '').trim();
+
+    if (safeState === 'running') {
+      const messageText = fileLabel
+        ? t('status_running_zip', 'Analyzing project archive ({name})...').replace('{name}', fileLabel)
+        : t('status_running_mode', 'Running {mode} analysis...').replace('{mode}', modeLabel);
+      return {
+        state: 'running',
+        badgeText: t('status_running_badge', 'Analyzing'),
+        messageText,
+        metaText: t('status_running_meta', 'Please wait'),
+      };
+    }
+
+    if (safeState === 'success') {
+      const parts = [];
+      if (fileCount !== null && fileCount !== undefined && Number.isFinite(Number(fileCount))) {
+        parts.push(t('status_meta_files', '{count} file(s)').replace('{count}', String(Number(fileCount))));
+      } else if (issueCount !== null && issueCount !== undefined && Number.isFinite(Number(issueCount))) {
+        parts.push(t('status_meta_issues', '{count} issue(s)').replace('{count}', String(Number(issueCount))));
+      }
+      if (elapsedMs !== null && elapsedMs !== undefined && Number.isFinite(Number(elapsedMs)) && Number(elapsedMs) >= 0) {
+        parts.push(`${Math.round(Number(elapsedMs))}ms`);
+      }
+
+      const messageText = fileLabel
+        ? t('status_done_zip', 'ZIP analysis complete ({name})').replace('{name}', fileLabel)
+        : t('status_done_mode', '{mode} analysis complete').replace('{mode}', modeLabel);
+      return {
+        state: 'success',
+        badgeText: t('status_done_badge', 'Completed'),
+        messageText,
+        metaText: parts.join(' · '),
+      };
+    }
+
+    if (safeState === 'error') {
+      // Truncate verbose HTTP/network errors so the banner stays compact on mobile.
+      const detail = String(errorMessage || '').trim().slice(0, ANALYSIS_ERROR_MAX_LEN);
+      const messageText = detail
+        ? t('toast_analysis_failed', 'Analysis failed: {message}').replace('{message}', detail)
+        : t('status_failed_generic', 'Analysis failed. Check your input or API connection and retry.');
+      return {
+        state: 'error',
+        badgeText: t('status_failed_badge', 'Failed'),
+        messageText,
+        metaText: t('status_retry_hint', 'Edit code or retry'),
+      };
+    }
+
+    if (fileLabel) {
+      return {
+        state: 'idle',
+        badgeText: t('status_ready_badge', 'Ready'),
+        messageText: t('status_ready_zip', 'ZIP ready ({name}) — select Analyze Code to scan.').replace('{name}', fileLabel),
+        metaText: '',
+      };
+    }
+
+    return {
+      state: 'idle',
+      badgeText: t('status_idle_badge', 'Idle'),
+      messageText: t('status_idle_msg', 'Paste code or upload a file, then run analysis.'),
+      metaText: '',
+    };
+  }
+
   global.QyverixSecurity = {
     ALLOWED_PRIORITIES,
     ALLOWED_SEVERITIES,
@@ -579,5 +675,6 @@
     buildShareSummaryData,
     buildShareSummaryHtml,
     resolveCollabSessionSync,
+    buildAnalysisStatusState,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
