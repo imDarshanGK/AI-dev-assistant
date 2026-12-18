@@ -466,6 +466,38 @@ GET /history/?limit=1&offset=1&sort_by=score&order=desc
 }
 ```
 
+#### Empty search results and missing entries
+
+Searching for a value that does not match any saved entry is successful and
+returns an empty JSON array:
+
+```http
+GET /history/search?q=not-present-1269
+```
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+[]
+```
+
+Requesting or deleting an entry ID that does not exist returns `404` with the
+same detail response:
+
+```http
+GET /history/999999
+```
+
+```http
+HTTP/1.1 404 Not Found
+Content-Type: application/json
+
+{"detail":"History entry not found."}
+```
+
+`DELETE /history/999999` returns the same status and response body.
+
 ---
 
 ### `GET/POST/DELETE /user/history` and `GET/POST/DELETE /user/favorites`
