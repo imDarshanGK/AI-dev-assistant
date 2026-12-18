@@ -28,6 +28,7 @@
 [![Forks](https://img.shields.io/github/forks/imDarshanGK/AI-dev-assistant)](https://github.com/imDarshanGK/AI-dev-assistant/network/members)
 [![Contributors](https://img.shields.io/github/contributors/imDarshanGK/AI-dev-assistant)](https://github.com/imDarshanGK/AI-dev-assistant/graphs/contributors)
 [![Last Commit](https://img.shields.io/github/last-commit/imDarshanGK/AI-dev-assistant)](https://github.com/imDarshanGK/AI-dev-assistant/commits/main)
+[![Discord](https://img.shields.io/badge/Discord-Join%20Community-5865F2?logo=discord&logoColor=white)](https://discord.com/invite/jKft6jyAP)
 
 <br/>
 
@@ -190,29 +191,27 @@ The full endpoint list - including project ZIP analysis, AI chat, and live colla
 
 ### Run the Frontend
 
-```bash
-# Navigate to frontend directory from the root
+The frontend is a static HTML/CSS/JavaScript application. It does not require npm installation or a separate development server.
 
-cd ../frontend
+**Option 1: Open directly in your browser**
 
-# Install dependencies
-npm install
+Open `frontend/index.html` in your browser.
 
-# Start the frontend dev server
-npm run dev
+**Option 2: Serve using Docker Compose**
 
-### 3 - Open the frontend
+If you're running the application using Docker Compose, the frontend is automatically served through Nginx.
 
-```bash
-# No build step required - open directly in your browser
-open frontend/index.html
+Open:
+
+```text
+http://localhost:3000
 ```
 
-Set the API URL field to `http://localhost:8000`, click **Ping** to confirm the green Connected status, then paste any code and click **Analyze Code**.
+Make sure the backend is running at `http://localhost:8000`.
 
-Keyboard shortcuts: press `Ctrl+Enter` (`Cmd+Enter` on macOS) to analyze, `/` to focus the code editor, and `Escape` to leave the editor.
+Set the API URL field to `http://localhost:8000` and click **Ping** to verify the connection.
 
-> `frontend/index.html` is the page actually served. It loads `frontend/security-utils.js` for shared security and keyboard helpers, while its remaining styles and application logic are inline. `frontend/script.js` and `frontend/style.css` are retained as separately testable/reference modules.
+> Note: The `frontend` directory also contains npm-based static and Playwright tests. See the [Running Tests](#running-tests) section for instructions on running them.
 
 ---
 
@@ -359,10 +358,13 @@ Upload a `.zip` (multipart form, field name `file`) and get an aggregated report
 
 ### `WS /ws/{session_id}`
 
-Real-time collaboration room. Connect with `?name=YourName`; the server assigns a short client ID and a colour, then sends a `session_state` message with the room's current code, language, comments, and connected users.
+Real-time collaboration room. Connect to `/collaboration/ws/{session_id}`; `name` is an optional query parameter (up to 40 characters). If omitted, blank, or whitespace-only, the participant is named `Anonymous`. For example, connect to `/collaboration/ws/demo-room?name=Alice`.
 
-Client → server message types: `ping`, `code_update`, `cursor_update`, `comment_added`.
-Server → client message types: `session_state`, `presence_update`, `pong`, plus broadcasts of the above as other users act. The room is held in memory and is deleted automatically once every participant disconnects - there is no persistence between sessions today.
+On connection, the server assigns a short client ID and a colour, then sends the new participant a `session_state` containing `sessionId`, `clientId`, current `code`, `language`, `version`, `comments`, and the room's connected `users` (including the new participant). It then broadcasts `presence_update` with the current users to everyone in that room.
+
+Client ? server message types: `ping`, `code_update`, `cursor_update`, `comment_added`. Server ? client message types: `session_state`, `presence_update`, `pong`, plus broadcasts of the above as other users act. The room is held in memory and is deleted automatically once every participant disconnects - there is no persistence between sessions today.
+
+Each `session_id` has its own in-memory room: code, comments, and presence updates stay within that room. Other participants receive `presence_update` when someone joins or leaves. When the last participant disconnects, the room is removed; a later connection to the same ID starts with empty code, version `0`, no comments, and only the new participant. Room state does not survive a server restart.
 
 #### Presence Sync Edge Cases
 
@@ -574,17 +576,44 @@ pytest -v
 
 Backend tests live in `backend/tests/` (endpoints, every supported language, individual bug patterns, AST analysis, authentication + logout/denylist, file upload validation, security sanitization payloads, history/favorites, share links, ZIP-bomb/DoS handling, health/metrics probes, and the collaboration WebSocket) plus a smaller root-level `tests/` folder for integration checks.
 
+### Frontend security tests
+
+Requires **Node.js 18+ and npm**. Start in the **repository root** (`AI-dev-assistant`, not `backend` or `frontend`):
+
+```bash
+npm --prefix frontend/tests test
+```
+
+On Windows PowerShell, use `npm.cmd` if the execution policy blocks `npm.ps1`; no policy change is needed:
+
+```powershell
+npm.cmd --prefix frontend/tests test
+```
+
+This runs `security-utils.test.mjs` and `render-security.test.mjs` with Node's built-in test runner, covering XSS/injection handling and simulated rendering for `frontend/security-utils.js`. No `npm install`, browser download, running backend, environment file, or API key is required. Test payloads are bundled in `frontend/tests/helpers.mjs`; there are no fixtures to generate or download.
+
+A passing run exits with code **0** and ends with a summary showing **82 tests passed, 0 failed** (the count may grow as tests are added). Output formatting varies by Node version; look for `pass 82` and `fail 0`, or their TAP equivalents. In PowerShell, `$LASTEXITCODE` immediately after the command should be `0`.
+
+### Other frontend checks and Playwright
+
+The static checks are separate. From the repository root:
+
+```bash
+npm --prefix frontend run test:static
+```
+
+The Playwright browser suite requires the frontend dev dependencies, Chromium, and the backend dependencies from the local setup above. Ensure the backend's Python environment is active (or its Python executable is on `PATH`). From the repository root:
+
 ```bash
 cd frontend
 npm install
-npm run test:static   # sample/comment regression check
-npm run test:e2e      # Playwright end-to-end against a running instance
-
-cd tests
-npm test               # Node test runner: XSS/injection regression tests for security-utils.js
+npx playwright install chromium
+npm run test:e2e
 ```
 
-All of this runs automatically via GitHub Actions - see [CI workflows](#tech-stack) below for which workflow covers what.
+In PowerShell, use `npm.cmd` and `npx.cmd` for those commands if script execution is blocked. Playwright uses the checked-in fixtures in `frontend/tests/fixtures/`; no fixture-generation step is needed. Its config starts the backend with `python -m uvicorn` on `127.0.0.1:8000`, or reuses an existing healthy server there for local runs, and loads the frontend at `/app/`. These browser and backend setup steps apply only to Playwright, not the security unit suite above.
+
+The current frontend CI workflow checks HTML and local links; it does not run the security unit suite or Playwright suite. See [CI workflows](#tech-stack) for the configured checks.
 
 ---
 

@@ -132,6 +132,19 @@ The language name that flows between functions is a title-cased key (`"Python"`,
 
 ---
 
+### Suggestions Router (`POST /suggestions/`)
+
+- **Request code is normalized before validation.**
+  - *Behavior:* `CodeRequest.validate_code` strips leading and trailing whitespace (`schemas.py:36-44`). Whitespace-only input is rejected; the 50,000-character limit is checked after stripping.
+
+- **The language hint is optional and not schema-validated.**
+  - *Behavior:* `language` defaults to `None` (`schemas.py:27-34`). The schema description lists five accepted values, but the detector also recognizes Swift, PHP, Rust, Kotlin, and aliases such as `py`, `js`, `ts`, `cpp`, `c++`, `cxx`, `rs`, `kt`, and `kts` (`code_assistant.py:106-124`). Unsupported hints are not rejected by `CodeRequest`; the detector ignores unrecognized hints.
+
+- **The router passes normalized code and the detected language to the suggestion engine.**
+  - *Behavior:* `suggest` calls `detect_language(req.code, req.language)` and then `run_suggestions(req.code, lang)` (`suggestions.py:14-16`). The router does not implement separate language validation or suggestion logic.
+
+---
+
 ### Suggestion Engine (`run_suggestions`)
 
 - **The documentation check counts marker lines, not coverage.**
