@@ -359,6 +359,51 @@ class TestCallLlmErrors:
             patcher.stop()
         assert result is None
 
+    @pytest.mark.asyncio
+    async def test_returns_none_on_invalid_json(self, enabled_env):
+        """Invalid JSON from the provider should return None without retrying."""
+        mod = _reload_module(enabled_env)
+
+        resp = MagicMock()
+        resp.raise_for_status = MagicMock()
+        resp.json.side_effect = ValueError("Invalid JSON")
+
+        patcher, client = _patch_client_sequence([resp])
+        try:
+            result = await mod.call_llm("sys", "usr")
+        finally:
+            patcher.stop()
+
+        assert result is None
+        assert client.post.await_count == 1
+
+    @pytest.mark.parametrize(
+        "response_data",
+        [
+            {"choices": [{"message": {"content": None}}]},
+            {"choices": [{"message": None}]},
+        ],
+    )
+    @pytest.mark.asyncio
+    async def test_returns_none_on_invalid_response_content(
+        self, enabled_env, response_data
+    ):
+        """Invalid message or content types should return None without retrying."""
+        mod = _reload_module(enabled_env)
+
+        resp = MagicMock()
+        resp.raise_for_status = MagicMock()
+        resp.json.return_value = response_data
+
+        patcher, client = _patch_client_sequence([resp])
+        try:
+            result = await mod.call_llm("sys", "usr")
+        finally:
+            patcher.stop()
+
+        assert result is None
+        assert client.post.await_count == 1
+
 
 # ── Retry metric ──────────────────────────────────────────────────────────────
 def _retry_count(provider: str, failure_type: str) -> float:

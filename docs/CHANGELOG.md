@@ -86,6 +86,10 @@ All notable changes to QyverixAI are documented in this file.
   JSON. Share deletions are now recorded through `record_audit` like every
   other audited action, and the listing returns existing non-JSON `details` as
   `{"message": ...}` instead of failing.
+- Hardened AI provider error handling: malformed JSON and invalid
+  OpenAI-compatible response structures now return the existing `None`
+  fallback with structured error logging, while retryable HTTP and network
+  failures retain their retry behavior.
 
 ### Fixed
 - Improved database service error handling: safer idempotent schema migrations,
