@@ -191,29 +191,27 @@ The full endpoint list - including project ZIP analysis, AI chat, and live colla
 
 ### Run the Frontend
 
-```bash
-# Navigate to frontend directory from the root
+The frontend is a static HTML/CSS/JavaScript application. It does not require npm installation or a separate development server.
 
-cd ../frontend
+**Option 1: Open directly in your browser**
 
-# Install dependencies
-npm install
+Open `frontend/index.html` in your browser.
 
-# Start the frontend dev server
-npm run dev
+**Option 2: Serve using Docker Compose**
 
-### 3 - Open the frontend
+If you're running the application using Docker Compose, the frontend is automatically served through Nginx.
 
-```bash
-# No build step required - open directly in your browser
-open frontend/index.html
+Open:
+
+```text
+http://localhost:3000
 ```
 
-Set the API URL field to `http://localhost:8000`, click **Ping** to confirm the green Connected status, then paste any code and click **Analyze Code**.
+Make sure the backend is running at `http://localhost:8000`.
 
-Keyboard shortcuts: press `Ctrl+Enter` (`Cmd+Enter` on macOS) to analyze, `/` to focus the code editor, and `Escape` to leave the editor.
+Set the API URL field to `http://localhost:8000` and click **Ping** to verify the connection.
 
-> `frontend/index.html` is the page actually served. It loads `frontend/security-utils.js` for shared security and keyboard helpers, while its remaining styles and application logic are inline. `frontend/script.js` and `frontend/style.css` are retained as separately testable/reference modules.
+> Note: The `frontend` directory also contains npm-based static and Playwright tests. See the [Running Tests](#running-tests) section for instructions on running them.
 
 ---
 
@@ -452,11 +450,19 @@ Subscribe an email to the weekly digest, or unsubscribe (also available as `GET 
 
 #### Scheduler Service Edge Cases
 
-- If the digest feature is disabled, the scheduled weekly job is skipped.
+- If the digest feature is disabled (`DIGEST_ENABLED=false`), the scheduled weekly job is skipped.
 - If there are no active subscribers, the scheduler exits without sending emails.
 - Subscribers with no available digest data are skipped without affecting other deliveries.
+- Subscribers with invalid email addresses or missing unsubscribe tokens are skipped.
 - If a digest email fails to send, the failure is logged and processing continues for the remaining subscribers.
+- If an unexpected error occurs during a scheduler run, it is logged and recorded in the job metrics. The database session is closed during cleanup.
 - Duplicate scheduler jobs are prevented if the weekly digest job has already been registered.
+- The weekly digest job is scheduled for Sunday at 08:00, using the scheduler's configured timezone.
+- The scheduler updates its last-run timestamp and execution duration when a job finishes.
+- Digest email delivery requires `DIGEST_ENABLED=true` and a configured `SMTP_HOST`.
+- Digest email delivery returns `False` if the digest feature is disabled or the SMTP host is not configured.
+- SMTP connections use a 30-second timeout. STARTTLS is initiated when the configured SMTP port is 587.
+- SMTP delivery failures are logged and recorded in email metrics.
 
 
 ---
