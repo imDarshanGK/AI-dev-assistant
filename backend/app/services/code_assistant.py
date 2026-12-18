@@ -11,7 +11,13 @@ import re
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from functools import wraps
 
+from ..observability import (
+    CODE_ASSISTANT_OPERATION_DURATION_SECONDS,
+    CODE_ASSISTANT_OPERATIONS_TOTAL,
+    metrics_enabled,
+)
 from .ast_analyzer import analyze as ast_analyze
 from .line_utils import (
     find_function_lines,
@@ -22,6 +28,36 @@ from .line_utils import (
 from .llm_analysis import LLMAnalysisError, llm_analysis_client
 
 logger = logging.getLogger("ai_assistant.api")
+
+
+def _observe_operation(operation: str):
+    """Record Prometheus count and duration metrics for a code assistant operation."""
+
+    def decorator(func):
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            if not metrics_enabled():
+                return func(*args, **kwargs)
+            start_time = time.perf_counter()
+            status = "success"
+            try:
+                return func(*args, **kwargs)
+            except Exception:
+                status = "error"
+                raise
+            finally:
+                duration = time.perf_counter() - start_time
+                CODE_ASSISTANT_OPERATION_DURATION_SECONDS.labels(
+                    operation=operation
+                ).observe(duration)
+                CODE_ASSISTANT_OPERATIONS_TOTAL.labels(
+                    operation=operation, status=status
+                ).inc()
+
+        return wrapper
+
+    return decorator
+
 
 # ── Language Detection ─────────────────────────────────────────────────────────
 LANG_SIGNATURES: dict[str, list[str]] = {
@@ -1184,6 +1220,7 @@ def _run_python_analyzer(analyzer, code: str) -> list[dict]:
         return []
 
 
+@_observe_operation("run_bug_detection")
 def run_bug_detection(code: str, language: str) -> list[dict]:
     """Run rule-based bug detection for the provided source code.
 
@@ -1405,6 +1442,7 @@ def _score_to_grade(score: int) -> tuple[str, str]:
     )
 
 
+@_observe_operation("run_suggestions")
 def run_suggestions(code: str, language: str) -> dict:
     """Generate improvement suggestions for the provided source code.
 
@@ -1596,6 +1634,7 @@ def run_suggestions(code: str, language: str) -> dict:
 
 
 # ── Explanation Engine ─────────────────────────────────────────────────────────
+@_observe_operation("run_explanation")
 def run_explanation(code: str, language: str) -> dict:
     """Generate a plain-English explanation of the provided source code.
 
@@ -1842,6 +1881,7 @@ def _build_debugging_report(code: str, raw_issues: list[dict]) -> dict:
     }
 
 
+@_observe_operation("full_analysis")
 def full_analysis(code: str, language_hint: str | None = None) -> dict:
     """Run the complete analysis pipeline for the provided source code.
 
