@@ -11,7 +11,13 @@ import re
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from functools import wraps
 
+from ..observability import (
+    CODE_ASSISTANT_OPERATION_DURATION_SECONDS,
+    CODE_ASSISTANT_OPERATIONS_TOTAL,
+    metrics_enabled,
+)
 from .ast_analyzer import analyze as ast_analyze
 from .line_utils import (
     find_function_lines,
@@ -22,6 +28,36 @@ from .line_utils import (
 from .llm_analysis import LLMAnalysisError, llm_analysis_client
 
 logger = logging.getLogger("ai_assistant.api")
+
+
+def _observe_operation(operation: str):
+    """Record Prometheus count and duration metrics for a code assistant operation."""
+
+    def decorator(func):
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            if not metrics_enabled():
+                return func(*args, **kwargs)
+            start_time = time.perf_counter()
+            status = "success"
+            try:
+                return func(*args, **kwargs)
+            except Exception:
+                status = "error"
+                raise
+            finally:
+                duration = time.perf_counter() - start_time
+                CODE_ASSISTANT_OPERATION_DURATION_SECONDS.labels(
+                    operation=operation
+                ).observe(duration)
+                CODE_ASSISTANT_OPERATIONS_TOTAL.labels(
+                    operation=operation, status=status
+                ).inc()
+
+        return wrapper
+
+    return decorator
+
 
 # ── Language Detection ─────────────────────────────────────────────────────────
 LANG_SIGNATURES: dict[str, list[str]] = {
@@ -120,11 +156,21 @@ _LANGUAGE_ALIASES: dict[str, str] = {
 }
 
 
+def _normalize_language_hint(hint: object) -> str | None:
+    if hint is None:
+        return None
+    if not isinstance(hint, str):
+        raise ValueError("language_hint must be a string or None.")
+    stripped = hint.strip()
+    return stripped or None
+
+
 def _resolve_language_hint(hint: str | None) -> str | None:
     """Normalize a user-provided language alias to its canonical display name."""
-    if not hint:
+    normalized = _normalize_language_hint(hint)
+    if not normalized:
         return None
-    return _LANGUAGE_ALIASES.get(hint.strip().lower())
+    return _LANGUAGE_ALIASES.get(normalized.lower())
 
 
 def detect_language(code: str, hint: str | None = None) -> str:
@@ -134,6 +180,10 @@ def detect_language(code: str, hint: str | None = None) -> str:
     absolute override. The actual code is analyzed first, and the hint is only
     trusted when it agrees with or is not contradicted by the detected syntax.
     """
+    if not isinstance(code, str):
+        raise ValueError("code must be a string.")
+    hint = _normalize_language_hint(hint)
+
     scores: dict[str, int] = {
         lang: sum(1 for pat in patterns if re.search(pat, code, re.MULTILINE))
         for lang, patterns in LANG_SIGNATURES.items()
@@ -1184,6 +1234,7 @@ def _run_python_analyzer(analyzer, code: str) -> list[dict]:
         return []
 
 
+@_observe_operation("run_bug_detection")
 def run_bug_detection(code: str, language: str) -> list[dict]:
     """Run rule-based bug detection for the provided source code.
 
@@ -1405,6 +1456,7 @@ def _score_to_grade(score: int) -> tuple[str, str]:
     )
 
 
+@_observe_operation("run_suggestions")
 def run_suggestions(code: str, language: str) -> dict:
     """Generate improvement suggestions for the provided source code.
 
@@ -1596,6 +1648,7 @@ def run_suggestions(code: str, language: str) -> dict:
 
 
 # ── Explanation Engine ─────────────────────────────────────────────────────────
+@_observe_operation("run_explanation")
 def run_explanation(code: str, language: str) -> dict:
     """Generate a plain-English explanation of the provided source code.
 
@@ -1842,6 +1895,7 @@ def _build_debugging_report(code: str, raw_issues: list[dict]) -> dict:
     }
 
 
+@_observe_operation("full_analysis")
 def full_analysis(code: str, language_hint: str | None = None) -> dict:
     """Run the complete analysis pipeline for the provided source code.
 
@@ -1852,6 +1906,9 @@ def full_analysis(code: str, language_hint: str | None = None) -> dict:
     Returns:
         Combined explanation, debugging, and suggestion analysis results.
     """
+    if not isinstance(code, str):
+        raise ValueError("code must be a string.")
+    language_hint = _normalize_language_hint(language_hint)
     t0 = time.perf_counter()
     language = detect_language(code, language_hint)
     explanation = run_explanation(code, language)
@@ -1984,7 +2041,12 @@ async def hybrid_analysis(code: str, language_hint: str | None = None) -> dict:
         logger.warning("hybrid_analysis_unexpected_error detail=%s", str(exc))
         base["mode"] = "degraded"
         return base
-
+    if not isinstance(llm_result, dict):
+        logger.warning(
+            "hybrid_analysis_invalid_llm_payload type=%s", type(llm_result).__name__
+        )
+        base["mode"] = "degraded"
+        return base
     # Keep rule-based debugging.issues; enrich explanation/suggestions only.
     base["provider"] = llm_analysis_client.provider_name
     base["model"] = llm_analysis_client.model

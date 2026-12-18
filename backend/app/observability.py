@@ -139,6 +139,19 @@ DB_OPERATION_DURATION_SECONDS = Histogram(
     labelnames=("operation",),
 )
 
+CODE_ASSISTANT_OPERATIONS_TOTAL = Counter(
+    "qyverixai_code_assistant_operations_total",
+    "Total number of code assistant operations executed, labelled by operation and status.",
+    labelnames=("operation", "status"),
+)
+
+CODE_ASSISTANT_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_code_assistant_operation_duration_seconds",
+    "Latency of code assistant operations in seconds, labelled by operation.",
+    labelnames=("operation",),
+)
+
+
 SUBSCRIBE_ATTEMPTS_TOTAL = Counter(
     "qyverixai_subscribe_attempts_total",
     "Total number of subscription attempts, labelled by result.",
