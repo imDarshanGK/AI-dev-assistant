@@ -169,3 +169,31 @@ def test_full_analysis_returns_complete_result() -> None:
     assert result["analysis_time_ms"] >= 0
     assert "suggestions" in result
     assert "overall_score" in result["suggestions"]
+
+
+import pytest
+from app.services.code_assistant import detect_language, full_analysis, hybrid_analysis
+
+
+def test_detect_language_rejects_non_string_code():
+    with pytest.raises(ValueError, match="code must be a string"):
+        detect_language(None)  # type: ignore[arg-type]
+
+
+def test_detect_language_rejects_non_string_hint():
+    with pytest.raises(ValueError, match="language_hint must be a string"):
+        detect_language("print('hi')", hint=123)  # type: ignore[arg-type]
+
+
+def test_full_analysis_rejects_non_string_code():
+    with pytest.raises(ValueError, match="code must be a string"):
+        full_analysis(123)  # type: ignore[arg-type]
+
+
+def test_full_analysis_rejects_non_string_language_hint():
+    with pytest.raises(ValueError, match="language_hint must be a string"):
+        full_analysis("x = 1", language_hint=["python"])  # type: ignore[arg-type]
+
+
+def test_detect_language_treats_blank_hint_as_none():
+    assert detect_language("print('hello')", hint="   ") == "Python"

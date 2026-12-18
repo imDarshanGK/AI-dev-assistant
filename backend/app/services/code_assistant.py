@@ -95,6 +95,15 @@ LANG_SIGNATURES: dict[str, list[str]] = {
 }
 
 
+def _normalize_language_hint(hint: object) -> str | None:
+    if hint is None:
+        return None
+    if not isinstance(hint, str):
+        raise ValueError("language_hint must be a string or None.")
+    stripped = hint.strip()
+    return stripped or None
+
+
 def detect_language(code: str, hint: str | None = None) -> str:
     """Detect the programming language of the given code snippet.
 
@@ -102,7 +111,9 @@ def detect_language(code: str, hint: str | None = None) -> str:
     absolute override. The actual code is analyzed first, and the hint is only
     trusted when it agrees with or is not contradicted by the detected syntax.
     """
-
+    if not isinstance(code, str):
+        raise ValueError("code must be a string.")
+    hint = _normalize_language_hint(hint)
     mapping = {
         "python": "Python",
         "py": "Python",
@@ -1879,7 +1890,9 @@ def full_analysis(code: str, language_hint: str | None = None) -> dict:
     Returns:
         Combined explanation, debugging, and suggestion analysis results.
     """
-
+    if not isinstance(code, str):
+        raise ValueError("code must be a string.")
+    language_hint = _normalize_language_hint(language_hint)
     t0 = time.perf_counter()
     language = detect_language(code, language_hint)
 
@@ -2029,7 +2042,12 @@ async def hybrid_analysis(code: str, language_hint: str | None = None) -> dict:
         logger.warning("hybrid_analysis_unexpected_error detail=%s", str(exc))
         base["mode"] = "degraded"
         return base
-
+    if not isinstance(llm_result, dict):
+        logger.warning(
+            "hybrid_analysis_invalid_llm_payload type=%s", type(llm_result).__name__
+        )
+        base["mode"] = "degraded"
+        return base
     # Keep rule-based debugging.issues; enrich explanation/suggestions only.
     base["provider"] = llm_analysis_client.provider_name
     base["model"] = llm_analysis_client.model
