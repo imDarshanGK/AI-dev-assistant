@@ -15,6 +15,7 @@ from fastapi.responses import StreamingResponse
 
 from ..sanitize import sanitize_code_input, sanitize_language_hint
 from ..schemas import AnalyzeResponse, CodeRequest, ZipAnalyzeResponse
+from ..services.ast_analyzer import MAX_SOURCE_CHARS
 from ..services.cache import cache
 from ..services.code_assistant import (
     detect_language,
@@ -398,6 +399,15 @@ async def analyze_zip(request: Request, file: UploadFile = File(...)):
                 _add_skipped(
                     skipped_files,
                     f"{safe_name} (empty file)",
+                )
+                continue
+
+            # Same limit as the API request schema, applied for every language:
+            # full_analysis scans the whole file, and a 2 MB file takes ~25 s.
+            if len(code) > MAX_SOURCE_CHARS:
+                _add_skipped(
+                    skipped_files,
+                    f"{safe_name} (too large for analysis)",
                 )
                 continue
 

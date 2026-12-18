@@ -164,12 +164,53 @@ def test_archive_with_only_unreadable_members_is_a_client_error():
     assert "readable source files" in response.json()["detail"]
 
 
-def test_member_at_the_size_limit_is_still_read(stub_analysis):
+def test_member_at_the_size_limit_is_read_then_skipped(stub_analysis):
+    # The 2 MB member is read (its bytes count in the total) but is too large
+    # for analysis, so it is skipped instead of sent to full_analysis.
     source = "v" * analyze.MAX_PER_FILE_BYTES
 
-    response = post_zip(build_zip({"large.py": source, "ok.py": GOOD_SOURCE}))
+    response = post_zip(build_zip({"large.js": source, "ok.py": GOOD_SOURCE}))
 
     assert response.status_code == 200, response.text
     body = response.json()
-    assert body["file_count"] == 2
+    assert [item["filename"] for item in body["files"]] == ["ok.py"]
+    assert body["skipped_files"] == ["large.js (too large for analysis)"]
     assert body["total_size_bytes"] == len(source) + len(GOOD_SOURCE)
+
+
+@pytest.mark.parametrize(
+    ("name", "line"),
+    [("big.py", "x = 1\n"), ("big.js", "const x = 1;\n")],
+)
+def test_member_over_analysis_limit_is_skipped(monkeypatch, name, line):
+    analyzed: list[int] = []
+    real_full_analysis = analyze.full_analysis
+
+    def recording_full_analysis(code, language=None):
+        analyzed.append(len(code))
+        return real_full_analysis(GOOD_SOURCE, language)
+
+    monkeypatch.setattr(analyze, "full_analysis", recording_full_analysis)
+    oversize = line * (analyze.MAX_SOURCE_CHARS // len(line) + 1)
+    assert len(oversize) > analyze.MAX_SOURCE_CHARS
+    archive = build_zip({name: oversize, "ok.py": GOOD_SOURCE})
+
+    response = post_zip(archive)
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert [item["filename"] for item in body["files"]] == ["ok.py"]
+    assert body["skipped_files"] == [f"{name} (too large for analysis)"]
+    assert analyzed == [len(GOOD_SOURCE)]
+
+
+def test_member_at_analysis_limit_is_analyzed(stub_analysis):
+    source = "x = 1\n" + "#" * (analyze.MAX_SOURCE_CHARS - 6)
+    assert len(source) == analyze.MAX_SOURCE_CHARS
+
+    response = post_zip(build_zip({"limit.py": source}))
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert [item["filename"] for item in body["files"]] == ["limit.py"]
+    assert body["skipped_files"] == []
