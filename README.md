@@ -191,29 +191,27 @@ The full endpoint list - including project ZIP analysis, AI chat, and live colla
 
 ### Run the Frontend
 
-```bash
-# Navigate to frontend directory from the root
+The frontend is a static HTML/CSS/JavaScript application. It does not require npm installation or a separate development server.
 
-cd ../frontend
+**Option 1: Open directly in your browser**
 
-# Install dependencies
-npm install
+Open `frontend/index.html` in your browser.
 
-# Start the frontend dev server
-npm run dev
+**Option 2: Serve using Docker Compose**
 
-### 3 - Open the frontend
+If you're running the application using Docker Compose, the frontend is automatically served through Nginx.
 
-```bash
-# No build step required - open directly in your browser
-open frontend/index.html
+Open:
+
+```text
+http://localhost:3000
 ```
 
-Set the API URL field to `http://localhost:8000`, click **Ping** to confirm the green Connected status, then paste any code and click **Analyze Code**.
+Make sure the backend is running at `http://localhost:8000`.
 
-Keyboard shortcuts: press `Ctrl+Enter` (`Cmd+Enter` on macOS) to analyze, `/` to focus the code editor, and `Escape` to leave the editor.
+Set the API URL field to `http://localhost:8000` and click **Ping** to verify the connection.
 
-> `frontend/index.html` is the page actually served. It loads `frontend/security-utils.js` for shared security and keyboard helpers, while its remaining styles and application logic are inline. `frontend/script.js` and `frontend/style.css` are retained as separately testable/reference modules.
+> Note: The `frontend` directory also contains npm-based static and Playwright tests. See the [Running Tests](#running-tests) section for instructions on running them.
 
 ---
 
