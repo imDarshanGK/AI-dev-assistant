@@ -448,11 +448,19 @@ Subscribe an email to the weekly digest, or unsubscribe (also available as `GET 
 
 #### Scheduler Service Edge Cases
 
-- If the digest feature is disabled, the scheduled weekly job is skipped.
+- If the digest feature is disabled (`DIGEST_ENABLED=false`), the scheduled weekly job is skipped.
 - If there are no active subscribers, the scheduler exits without sending emails.
 - Subscribers with no available digest data are skipped without affecting other deliveries.
+- Subscribers with invalid email addresses or missing unsubscribe tokens are skipped.
 - If a digest email fails to send, the failure is logged and processing continues for the remaining subscribers.
+- If an unexpected error occurs during a scheduler run, it is logged and recorded in the job metrics. The database session is closed during cleanup.
 - Duplicate scheduler jobs are prevented if the weekly digest job has already been registered.
+- The weekly digest job is scheduled for Sunday at 08:00, using the scheduler's configured timezone.
+- The scheduler updates its last-run timestamp and execution duration when a job finishes.
+- Digest email delivery requires `DIGEST_ENABLED=true` and a configured `SMTP_HOST`.
+- Digest email delivery returns `False` if the digest feature is disabled or the SMTP host is not configured.
+- SMTP connections use a 30-second timeout. STARTTLS is initiated when the configured SMTP port is 587.
+- SMTP delivery failures are logged and recorded in email metrics.
 
 
 ---
