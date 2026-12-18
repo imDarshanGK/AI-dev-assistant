@@ -440,6 +440,25 @@ existing rows are preserved. This is a targeted migration, not a general
 schema-upgrade mechanism: other missing or changed columns are not repaired
 automatically.
 
+#### History database troubleshooting
+
+- If startup reports `db_operation_failed` for `init_db` or
+  `init_db_migration`, check the logged SQLite error and the configured
+  `HISTORY_DB_PATH`. Confirm its parent directory already exists, the file is
+  accessible and writable, and the Python SQLite build supports FTS5; startup
+  initialization creates an FTS5 virtual table and re-raises failures.
+- If an existing database fails because a column is missing, inspect
+  `PRAGMA table_info(history)`. Automatic initialization only adds `code` and
+  `result_json`; back up the file before applying any other schema changes.
+- `GET /history/search` requires `q` with 1–200 characters. `limit` defaults
+  to 20 and must be between 1 and 100. The response contains history summary
+  fields; use `GET /history/{entry_id}` to retrieve the stored code and result.
+- Search uses SQLite `LIKE` substring patterns across the preview, full code,
+  language, and timestamp columns. It does not interpret FTS5 query syntax,
+  even though initialization creates an FTS5 table. `%` and `_` in a query
+  keep their SQLite wildcard meanings; whitespace-only input returns no
+  matches.
+
 ---
 
 ### `GET/POST/DELETE /user/history` and `GET/POST/DELETE /user/favorites`
