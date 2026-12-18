@@ -4,6 +4,7 @@ import logging
 
 from fastapi import APIRouter, HTTPException
 
+from ..observability import ENDPOINT_DEBUGGING, observe_analyze_latency
 from ..schemas import CodeRequest, DebuggingResponse
 from ..services.code_assistant import detect_language, run_bug_detection
 
@@ -38,29 +39,30 @@ router = APIRouter()
     },
 )
 async def debug(req: CodeRequest):
-    try:
-        lang = detect_language(req.code, req.language)
-        issues = run_bug_detection(req.code, lang)
-    except Exception:
-        logger.exception("Debugging analysis failed")
-        raise HTTPException(
-            status_code=500,
-            detail="Failed to run code debugging.",
-        )
+    with observe_analyze_latency(ENDPOINT_DEBUGGING):
+        try:
+            lang = detect_language(req.code, req.language)
+            issues = run_bug_detection(req.code, lang)
+        except Exception:
+            logger.exception("Debugging analysis failed")
+            raise HTTPException(
+                status_code=500,
+                detail="Failed to run code debugging.",
+            )
 
-    errors = sum(1 for i in issues if i.get("severity") == "error")
-    warnings = sum(1 for i in issues if i.get("severity") == "warning")
-    infos = sum(1 for i in issues if i.get("severity") == "info")
-    return {
-        "issues": issues,
-        "summary": (
-            f"Found {len(issues)} issue(s): {errors} error(s), {warnings} warning(s), {infos} info."
-            if issues
-            else "✅ No issues detected!"
-        ),
-        "clean": len(issues) == 0,
-        "error_count": errors,
-        "warning_count": warnings,
-        "info_count": infos,
-        "code": req.code,
-    }
+        errors = sum(1 for i in issues if i.get("severity") == "error")
+        warnings = sum(1 for i in issues if i.get("severity") == "warning")
+        infos = sum(1 for i in issues if i.get("severity") == "info")
+        return {
+            "issues": issues,
+            "summary": (
+                f"Found {len(issues)} issue(s): {errors} error(s), {warnings} warning(s), {infos} info."
+                if issues
+                else "✅ No issues detected!"
+            ),
+            "clean": len(issues) == 0,
+            "error_count": errors,
+            "warning_count": warnings,
+            "info_count": infos,
+            "code": req.code,
+        }
