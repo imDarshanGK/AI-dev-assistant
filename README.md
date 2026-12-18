@@ -168,6 +168,7 @@ Update the environment variable values if needed before running the app.
 Important variables:
 - `JWT_SECRET`
 - `DATABASE_URL`
+- `HISTORY_DB_PATH` (optional path for the anonymous SQLite history database)
 - `RATE_LIMIT_PER_MINUTE`
 - `LLM_API_KEY` (optional)
 
@@ -419,6 +420,25 @@ Create a share link for a saved analysis, then load it back by token for seven d
 ### `POST /history/`, `GET /history/`, `GET /history/search`, `DELETE /history/{entry_id}`
 
 Anonymous, server-backed history. No login required - useful for the frontend's "Query History" panel without needing an account.
+
+#### SQLite history database
+
+The anonymous `/history/` endpoints use the SQLite service in
+`backend/app/services/database.py`, configured separately from the SQLAlchemy
+database set by `DATABASE_URL`. Set `HISTORY_DB_PATH` before starting the
+backend; it defaults to `history.db`, relative to the backend process's working
+directory. Use a writable path whose parent directory already exists.
+
+On application startup, `init_db()` creates the history table, its FTS5
+virtual table, and the timestamp index if they are missing. The service also
+checks for a missing database file or history table before its database
+operations and initializes them when needed.
+
+For an existing `history` table, initialization adds the `code` and
+`result_json` columns when absent. Re-running initialization is safe, and the
+existing rows are preserved. This is a targeted migration, not a general
+schema-upgrade mechanism: other missing or changed columns are not repaired
+automatically.
 
 ---
 
@@ -802,7 +822,8 @@ The backend includes built-in resilience for LLM requests:
 | Variable | Default | Description |
 |---|---|---|
 | `JWT_SECRET` | - | Signing secret for auth session tokens. Required for `/auth/*` and `/user/*` endpoints. |
-| `DATABASE_URL` | SQLite file | Connection string for history, favorites, auth, and share storage. Use a PostgreSQL URL in production. |
+| `DATABASE_URL` | SQLite file | Connection string for SQLAlchemy-backed accounts, per-user history/favorites, and share storage. Use a PostgreSQL URL in production. Anonymous `/history/` storage uses `HISTORY_DB_PATH` instead. |
+| `HISTORY_DB_PATH` | `history.db` | Path to the separate SQLite file used by the anonymous `/history/` endpoints. Relative paths use the backend process's working directory. |
 | `RATE_LIMIT_PER_MINUTE` | `30` | Max requests per IP per minute |
 | `LLM_ENABLED` | `false` | Enable LLM provider for `/analyze/` and `/chat` |
 | `LLM_API_KEY` | - | API key for your LLM provider |
