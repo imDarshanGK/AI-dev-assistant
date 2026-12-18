@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import sys
 
+import pytest
 from app.services.code_assistant import (
     chat_fallback_reply,
     debug_code,
@@ -198,10 +199,6 @@ def test_detect_language_respects_alias_hints_when_consistent() -> None:
     assert detect_language("const x = 1;", "js") == "JavaScript"
     assert detect_language("def foo():\n    return 1\n", "js") == "Python"
     assert detect_language("some plain text", "py") == "Python"
-
-
-import pytest
-from app.services.code_assistant import detect_language, full_analysis, hybrid_analysis
 
 
 def test_detect_language_rejects_non_string_code():

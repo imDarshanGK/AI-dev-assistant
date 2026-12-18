@@ -129,37 +129,6 @@ def _normalize_language_hint(hint: object) -> str | None:
     return stripped or None
 
 
-def detect_language(code: str, hint: str | None = None) -> str:
-    """Detect the programming language of the given code snippet.
-
-    If a language hint is provided, it is treated as a preference—not an
-    absolute override. The actual code is analyzed first, and the hint is only
-    trusted when it agrees with or is not contradicted by the detected syntax.
-    """
-    if not isinstance(code, str):
-        raise ValueError("code must be a string.")
-    hint = _normalize_language_hint(hint)
-    mapping = {
-        "python": "Python",
-        "py": "Python",
-        "javascript": "JavaScript",
-        "js": "JavaScript",
-        "typescript": "TypeScript",
-        "ts": "TypeScript",
-        "java": "Java",
-        "cpp": "C++",
-        "c++": "C++",
-        "cxx": "C++",
-        "swift": "Swift",
-        "php": "PHP",
-        "rust": "Rust",
-        "rs": "Rust",
-        "kotlin": "Kotlin",
-        "kt": "Kotlin",
-        "kts": "Kotlin",
-    }
-
-
 def _resolve_language_hint(hint: str | None) -> str | None:
     """Normalize a user-provided language alias to its canonical display name."""
     normalized = _normalize_language_hint(hint)
