@@ -90,6 +90,17 @@ def test_endpoints_do_not_return_500(path, code):
     assert response.status_code == 200, response.text
 
 
+@pytest.mark.parametrize(
+    "code",
+    ["import os\n\x00x = 1\n", "\ufeffimport os\n"],
+    ids=["null byte", "bom"],
+)
+@pytest.mark.parametrize("path", ["/debugging/", "/analyze/"])
+def test_endpoints_accept_null_byte_and_bom_payloads(path, code):
+    response = client.post(path, json={"code": code, "language": "python"})
+    assert response.status_code == 200, response.text
+
+
 def test_stream_completes_for_code_with_global_statement():
     response = client.post(
         "/analyze/stream",

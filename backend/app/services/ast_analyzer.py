@@ -84,6 +84,33 @@ _PYTHON_BUILTINS = frozenset(
 
 _MUTABLE_TYPES = (ast.List, ast.Dict, ast.Set)
 
+# Mirrors CodeRequest.validate_code (app/schemas.py) and the LLM client's
+# _DEFAULT_MAX_CODE_CHARS. Kept local so this service stays dependency-free.
+MAX_SOURCE_CHARS = 50_000
+
+
+def _validate_source(source: object) -> str:
+    """Validate/normalize raw analyzer input before parsing.
+
+    Raises TypeError for non-str input and ValueError for oversize or
+    non-UTF-8-encodable input. Strips a leading BOM and null bytes
+    (matching app.sanitize.sanitize_code_input) so surrounding code
+    remains analyzable; line numbers are unaffected.
+    """
+    if not isinstance(source, str):
+        raise TypeError(f"source must be str, not {type(source).__name__}")
+    if source.startswith("\ufeff"):
+        source = source[1:]
+    if "\x00" in source:
+        source = source.replace("\x00", "")
+    if len(source) > MAX_SOURCE_CHARS:
+        raise ValueError(f"source exceeds {MAX_SOURCE_CHARS} character limit")
+    try:
+        source.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise ValueError("source must be valid UTF-8 text") from exc
+    return source
+
 
 def _issue(
     type_: str,
@@ -213,7 +240,7 @@ def _split_top_level_statements(source: str) -> list[tuple[str, int]]:
     lines = source.splitlines(keepends=True)
     try:
         tokens = list(tokenize.generate_tokens(io.StringIO(source).readline))
-    except (tokenize.TokenError, SyntaxError, IndentationError):
+    except (tokenize.TokenError, SyntaxError, IndentationError, UnicodeEncodeError):
         return []
     continuations = {"elif", "else", "except", "finally"}
     chunks: list[tuple[str, int]] = []
@@ -292,7 +319,26 @@ def analyze_python_ast(code: str) -> list[dict]:
 
     Returns a list of issue dicts. If the code has a syntax error,
     returns a single issue describing it instead of crashing.
+
+    Input validation: ``code`` must be a ``str`` (``bytes`` is rejected with
+    ``TypeError``). A leading BOM and null bytes are stripped. Input over
+    ``MAX_SOURCE_CHARS`` characters or not encodable as UTF-8 returns a single
+    ``Invalid Input`` issue. Empty or whitespace-only input returns ``[]``.
     """
+    try:
+        code = _validate_source(code)
+    except ValueError as exc:
+        return [
+            _issue(
+                "Invalid Input",
+                str(exc),
+                f"Reduce the input to at most {MAX_SOURCE_CHARS} characters "
+                "of valid UTF-8 text and try again.",
+                "error",
+                1,
+            )
+        ]
+    # TypeError intentionally propagates (programmer error).
     try:
         trees = _parse_source(code)
     except SyntaxError as exc:
@@ -499,6 +545,15 @@ def detect_deep_nesting(tree, code):
 
 
 def analyze(source: str) -> list[dict]:
+    """Run the full AST analysis pass over Python source code.
+
+    Input validation: ``source`` must be a ``str`` (``bytes`` is rejected with
+    ``TypeError``). A leading BOM and null bytes are stripped. Input over
+    ``MAX_SOURCE_CHARS`` characters or not encodable as UTF-8 raises
+    ``ValueError``. ``SyntaxError`` propagates by design. Empty or
+    whitespace-only input returns ``[]``.
+    """
+    source = _validate_source(source)
     trees = _parse_source(source)
     issues = []
     for tree in trees:

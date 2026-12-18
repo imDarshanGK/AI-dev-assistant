@@ -34,6 +34,12 @@ All notable changes to QyverixAI are documented in this file.
   parse failures.
 
 ### Fixed
+- The Python AST analyzer now validates input at the service boundary: non-text
+  input raises `TypeError`, a leading BOM and null bytes are stripped, and input
+  over 50,000 characters or not valid UTF-8 returns an `Invalid Input` issue (or
+  `ValueError` from `analyze`) instead of crashing or hanging. `POST /analyze/zip/`
+  now skips source files over 50,000 characters before analysis and lists them in
+  `skipped_files`, because a 2 MB file took 20-30 s to scan.
 - Collaboration sync failures and unexpected WebSocket disconnects in
   `frontend/index.html` now surface a **Retry Sync** button (`#collabRetryBtn`)
   and preserve pending local edits across reconnects instead of overwriting the
