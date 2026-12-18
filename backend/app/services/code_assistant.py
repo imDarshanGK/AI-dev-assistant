@@ -16,6 +16,7 @@ from functools import wraps
 from ..observability import (
     CODE_ASSISTANT_OPERATION_DURATION_SECONDS,
     CODE_ASSISTANT_OPERATIONS_TOTAL,
+    SUGGESTIONS_PER_RESPONSE,
     metrics_enabled,
 )
 from .ast_analyzer import analyze as ast_analyze
@@ -1637,6 +1638,9 @@ def run_suggestions(code: str, language: str) -> dict:
     deductions = sum(_PRIORITY_DEDUCTIONS.get(s["priority"], 5) for s in suggestions)
     score = max(0, min(100, 100 - deductions))
     grade, next_step = _score_to_grade(score)
+
+    if metrics_enabled():
+        SUGGESTIONS_PER_RESPONSE.observe(len(suggestions))
 
     return {
         "suggestions": suggestions,
