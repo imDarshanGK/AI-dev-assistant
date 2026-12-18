@@ -5,6 +5,11 @@ All notable changes to QyverixAI are documented in this file.
 ## [Unreleased]
 
 ### Added
+- Added a responsive, accessible analysis status banner (`#analysisStatusBanner`,
+  plus active button label and `aria-busy` state) in `frontend/index.html`
+  backed by `QyverixSecurity.buildAnalysisStatusState` in
+  `frontend/security-utils.js`, surfacing idle, running, completed, and failed
+  analysis states clearly across desktop and mobile (#1340).
 - Added a responsive, accessible Shared Analysis Summary panel
   (`#shareSummaryPanel`) in `frontend/index.html` backed by share parsing and
   expiry helpers in `frontend/security-utils.js`, letting users inspect shared
