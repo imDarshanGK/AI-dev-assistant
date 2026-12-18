@@ -1,10 +1,13 @@
 """Debugging router — POST /debugging/"""
 
-from fastapi import APIRouter
+import logging
+
+from fastapi import APIRouter, HTTPException
 
 from ..schemas import CodeRequest, DebuggingResponse
 from ..services.code_assistant import detect_language, run_bug_detection
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
@@ -35,11 +38,19 @@ router = APIRouter()
     },
 )
 async def debug(req: CodeRequest):
-    lang = detect_language(req.code, req.language)
-    issues = run_bug_detection(req.code, lang)
-    errors = sum(1 for i in issues if i["severity"] == "error")
-    warnings = sum(1 for i in issues if i["severity"] == "warning")
-    infos = sum(1 for i in issues if i["severity"] == "info")
+    try:
+        lang = detect_language(req.code, req.language)
+        issues = run_bug_detection(req.code, lang)
+    except Exception:
+        logger.exception("Debugging analysis failed")
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to run code debugging.",
+        )
+
+    errors = sum(1 for i in issues if i.get("severity") == "error")
+    warnings = sum(1 for i in issues if i.get("severity") == "warning")
+    infos = sum(1 for i in issues if i.get("severity") == "info")
     return {
         "issues": issues,
         "summary": (
