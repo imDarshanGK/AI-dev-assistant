@@ -16,9 +16,6 @@ from app.services.email_service import (
 )
 
 
-
-
-
 TEST_ENGINE = create_engine(
     "sqlite:///:memory:",
     connect_args={"check_same_thread": False},
@@ -63,7 +60,6 @@ def test_parse_score_missing_overall_score():
     assert _parse_score(result) is None
 
 
-
 def test_most_common_bug_returns_most_frequent_type():
     issues = [
         {"type": "SyntaxError"},
@@ -85,6 +81,7 @@ def test_most_common_bug_without_type():
     ]
 
     assert _most_common_bug(issues) is None
+
 
 def test_build_html_includes_subscriber_details():
     stats = {
@@ -130,6 +127,7 @@ def test_build_html_omits_optional_score_and_bug():
     assert "Average Score" not in html
     assert "Most Common Bug" not in html
 
+
 def test_build_text_includes_subscriber_details():
     stats = {
         "email": "test@example.com",
@@ -147,11 +145,12 @@ def test_build_text_includes_subscriber_details():
 
     text = _build_text(stats, "https://example.com/unsubscribe")
 
-
     assert "Python, Java" in text
     assert "85" in text
     assert "SyntaxError" in text
     assert "https://example.com/unsubscribe" in text
+
+
 def test_build_text_omits_optional_score_and_bug():
     stats = {
         "email": "test@example.com",
@@ -171,9 +170,13 @@ def test_build_text_omits_optional_score_and_bug():
 
     assert "Average Score" not in text
     assert "Most Common Bug" not in text
+
+
 def test_compute_stats_returns_none_for_unknown_user(db):
     result = compute_subscriber_stats(db, "unknown@example.com")
     assert result is None
+
+
 def test_compute_stats_returns_none_without_recent_history(db):
     user = User(
         email="test@example.com",
@@ -184,6 +187,7 @@ def test_compute_stats_returns_none_without_recent_history(db):
 
     result = compute_subscriber_stats(db, "test@example.com")
     assert result is None
+
 
 def test_compute_stats_returns_correct_subscriber_stats(db):
     user = User(
@@ -198,7 +202,7 @@ def test_compute_stats_returns_correct_subscriber_stats(db):
         user_id=user.id,
         action="analyze",
         code="print('hello')",
-        result_json='''{
+        result_json="""{
             "explanation": {"language": "Python"},
             "suggestions": {"overall_score": 90},
             "debugging": {
@@ -208,7 +212,7 @@ def test_compute_stats_returns_correct_subscriber_stats(db):
                     {"type": "TypeError"}
                 ]
             }
-        }''',
+        }""",
         created_at=datetime.now(timezone.utc),
     )
 
