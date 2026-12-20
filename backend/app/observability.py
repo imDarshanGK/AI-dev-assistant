@@ -152,6 +152,12 @@ CODE_ASSISTANT_OPERATION_DURATION_SECONDS = Histogram(
     labelnames=("operation",),
 )
 
+SUGGESTIONS_PER_RESPONSE = Histogram(
+    "qyverixai_suggestions_per_response",
+    "Number of rule-based improvement suggestions generated per successful response.",
+    buckets=(0, 1, 2, 3, 5, 8, 13, 20),
+)
+
 ANALYZE_REQUEST_DURATION_SECONDS = Histogram(
     "qyverixai_analyze_request_duration_seconds",
     (
@@ -169,7 +175,6 @@ ENDPOINT_ANALYZE_ZIP = "/analyze/zip/"
 ENDPOINT_EXPLANATION = "/explanation/"
 ENDPOINT_DEBUGGING = "/debugging/"
 ENDPOINT_SUGGESTIONS = "/suggestions/"
-
 
 SUBSCRIBE_ATTEMPTS_TOTAL = Counter(
     "qyverixai_subscribe_attempts_total",
