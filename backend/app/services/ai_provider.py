@@ -41,17 +41,17 @@ def _get_provider_name(base_url: str) -> str:
     return "unknown"
 
 
-async def call_llm(system: str, user: str) -> str | None:
-    """Return LLM text response or None if disabled/error."""
-    if not LLM_ENABLED or not LLM_API_KEY:
-        return None
-
-    provider_name = _get_provider_name(LLM_BASE_URL)
-    headers = {
+def _build_request_headers() -> dict[str, str]:
+    """Build authorization and content-type headers for chat completions."""
+    return {
         "Authorization": f"Bearer {LLM_API_KEY}",
         "Content-Type": "application/json",
     }
-    payload = {
+
+
+def _build_chat_payload(system: str, user: str) -> dict[str, object]:
+    """Build the OpenAI-compatible chat completions request payload."""
+    return {
         "model": LLM_MODEL,
         "messages": [
             {"role": "system", "content": system},
@@ -60,6 +60,39 @@ async def call_llm(system: str, user: str) -> str | None:
         "temperature": 0.2,
         "max_tokens": 1024,
     }
+
+
+def _build_log_extra(
+    provider_name: str,
+    attempt: int,
+    start_time: float,
+    **fields: object,
+) -> dict[str, object]:
+    """Build structured log metadata with elapsed latency for an LLM attempt."""
+    return {
+        "provider": provider_name,
+        "attempt": attempt + 1,
+        "latency_ms": int((time.time() - start_time) * 1000),
+        **fields,
+    }
+
+
+def _record_retry_metric(provider_name: str, failure_type: str) -> None:
+    """Increment the provider retry metric when metrics are enabled."""
+    if metrics_enabled():
+        LLM_PROVIDER_RETRIES_TOTAL.labels(
+            provider=provider_name, failure_type=failure_type
+        ).inc()
+
+
+async def call_llm(system: str, user: str) -> str | None:
+    """Return LLM text response or None if disabled/error."""
+    if not is_enabled():
+        return None
+
+    provider_name = _get_provider_name(LLM_BASE_URL)
+    headers = _build_request_headers()
+    payload = _build_chat_payload(system, user)
 
     for attempt in range(LLM_MAX_RETRIES + 1):
         start_time = time.time()
@@ -73,47 +106,40 @@ async def call_llm(system: str, user: str) -> str | None:
                 )
                 r.raise_for_status()
                 data = r.json()
-                latency_ms = int((time.time() - start_time) * 1000)
                 logger.info(
                     "LLM request successful",
-                    extra={
-                        "provider": provider_name,
-                        "attempt": attempt + 1,
-                        "latency_ms": latency_ms,
-                    },
+                    extra=_build_log_extra(provider_name, attempt, start_time),
                 )
                 return data["choices"][0]["message"]["content"].strip()
 
         except httpx.HTTPStatusError as e:
-            latency_ms = int((time.time() - start_time) * 1000)
             status_code = e.response.status_code
             if status_code == 429 or status_code >= 500:
                 failure_type = "http_error"
                 logger.warning(
                     f"LLM provider error ({status_code})",
-                    extra={
-                        "provider": provider_name,
-                        "attempt": attempt + 1,
-                        "latency_ms": latency_ms,
-                        "failure_type": failure_type,
-                    },
+                    extra=_build_log_extra(
+                        provider_name,
+                        attempt,
+                        start_time,
+                        failure_type=failure_type,
+                    ),
                 )
             else:
                 # 4xx error (not 429), don't retry
                 logger.error(
                     f"LLM client error ({status_code})",
-                    extra={
-                        "provider": provider_name,
-                        "attempt": attempt + 1,
-                        "latency_ms": latency_ms,
-                        "failure_type": "client_error",
-                        "retry_suggestion": "Check API key and request format. Fallback available.",
-                    },
+                    extra=_build_log_extra(
+                        provider_name,
+                        attempt,
+                        start_time,
+                        failure_type="client_error",
+                        retry_suggestion="Check API key and request format. Fallback available.",
+                    ),
                 )
                 return None
 
         except httpx.RequestError as e:
-            latency_ms = int((time.time() - start_time) * 1000)
             failure_type = (
                 "timeout"
                 if isinstance(e, httpx.TimeoutException)
@@ -121,31 +147,27 @@ async def call_llm(system: str, user: str) -> str | None:
             )
             logger.warning(
                 f"LLM request failed: {e.__class__.__name__}",
-                extra={
-                    "provider": provider_name,
-                    "attempt": attempt + 1,
-                    "latency_ms": latency_ms,
-                    "failure_type": failure_type,
-                },
+                extra=_build_log_extra(
+                    provider_name,
+                    attempt,
+                    start_time,
+                    failure_type=failure_type,
+                ),
             )
         except Exception as e:
-            latency_ms = int((time.time() - start_time) * 1000)
             logger.error(
                 f"LLM unexpected error: {e}",
-                extra={
-                    "provider": provider_name,
-                    "attempt": attempt + 1,
-                    "latency_ms": latency_ms,
-                    "failure_type": "unexpected_error",
-                },
+                extra=_build_log_extra(
+                    provider_name,
+                    attempt,
+                    start_time,
+                    failure_type="unexpected_error",
+                ),
             )
             return None
 
         if attempt < LLM_MAX_RETRIES:
-            if metrics_enabled():
-                LLM_PROVIDER_RETRIES_TOTAL.labels(
-                    provider=provider_name, failure_type=failure_type
-                ).inc()
+            _record_retry_metric(provider_name, failure_type)
             sleep_time = LLM_RETRY_BACKOFF * (2**attempt)
             await asyncio.sleep(sleep_time)
 
