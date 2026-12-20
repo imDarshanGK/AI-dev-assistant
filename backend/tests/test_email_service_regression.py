@@ -1,20 +1,18 @@
-import pytest
-
 from datetime import datetime, timezone
+
+import pytest
+from app.database import Base
+from app.models import QueryHistory, User
+from app.services.email_service import (
+    _build_html,
+    _build_text,
+    _most_common_bug,
+    _parse_score,
+    compute_subscriber_stats,
+)
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
-
-from app.database import Base
-from app.models import User, QueryHistory
-from app.services.email_service import (
-    _parse_score,
-    _most_common_bug,
-    _build_html,
-    _build_text,
-    compute_subscriber_stats,
-)
-
 
 TEST_ENGINE = create_engine(
     "sqlite:///:memory:",
