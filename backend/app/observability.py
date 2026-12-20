@@ -152,6 +152,26 @@ CODE_ASSISTANT_OPERATION_DURATION_SECONDS = Histogram(
 )
 
 
+COLLABORATION_ACTIVE_CONNECTIONS = Gauge(
+    "qyverixai_collaboration_active_connections",
+    "Current number of connected collaboration WebSockets.",
+    multiprocess_mode="livesum",
+)
+COLLABORATION_ACTIVE_ROOMS = Gauge(
+    "qyverixai_collaboration_active_rooms",
+    "Current number of collaboration rooms with connected clients.",
+    multiprocess_mode="livesum",
+)
+PRESENCE_BROADCAST_DURATION_SECONDS = Histogram(
+    "qyverixai_collaboration_presence_broadcast_duration_seconds",
+    "Time to build and broadcast a presence update, including stale client cleanup.",
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+PRESENCE_SEND_FAILURES_TOTAL = Counter(
+    "qyverixai_collaboration_presence_send_failures_total",
+    "Failed presence update deliveries to individual WebSockets.",
+)
+
 SUBSCRIBE_ATTEMPTS_TOTAL = Counter(
     "qyverixai_subscribe_attempts_total",
     "Total number of subscription attempts, labelled by result.",
