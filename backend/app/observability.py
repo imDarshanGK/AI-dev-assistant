@@ -194,6 +194,19 @@ USER_DATA_FAVORITE_OPERATIONS_TOTAL = Counter(
     labelnames=("operation", "result"),
 )
 
+AI_PROVIDER_REQUESTS_TOTAL = Counter(
+    "qyverixai_ai_provider_requests_total",
+    "Total number of AI provider LLM requests processed, labelled by provider and status.",
+    labelnames=("provider", "status"),
+)
+
+AI_PROVIDER_REQUEST_DURATION_SECONDS = Histogram(
+    "qyverixai_ai_provider_request_duration_seconds",
+    "Latency of AI provider LLM requests in seconds, labelled by provider.",
+    labelnames=("provider",),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+
 LLM_PROVIDER_RETRIES_TOTAL = Counter(
     "qyverixai_llm_provider_retries_total",
     "Total number of LLM provider call retries, labelled by provider and failure type.",
