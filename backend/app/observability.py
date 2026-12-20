@@ -151,6 +151,12 @@ CODE_ASSISTANT_OPERATION_DURATION_SECONDS = Histogram(
     labelnames=("operation",),
 )
 
+SUGGESTIONS_PER_RESPONSE = Histogram(
+    "qyverixai_suggestions_per_response",
+    "Number of rule-based improvement suggestions generated per successful response.",
+    buckets=(0, 1, 2, 3, 5, 8, 13, 20),
+)
+
 
 COLLABORATION_ACTIVE_CONNECTIONS = Gauge(
     "qyverixai_collaboration_active_connections",
