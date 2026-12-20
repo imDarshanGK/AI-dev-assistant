@@ -836,6 +836,7 @@ A ready-to-copy Kubernetes manifest with probes wired up lives at [`deploy/k8s/d
 | `qyverixai_http_requests_in_progress` | Gauge | `method`, `endpoint` | Concurrent in-flight requests. |
 | `qyverixai_http_request_exceptions_total` | Counter | `method`, `endpoint`, `exception_type` | Unhandled exceptions raised during request handling. |
 | `qyverixai_app_info` | Gauge | `version`, `ai_provider` | Static identity, always `1`. |
+| `qyverixai_suggestions_per_response` | Histogram | None | Distribution of rule-based improvement suggestion counts generated per successful `run_suggestions` call. |
 
 The `endpoint` label is the matched **route template** (e.g. `/share/{token}`), not the raw URL - this keeps label cardinality bounded as IDs flow through the system. The `/metrics` endpoint itself is excluded from observation to prevent a scrape feedback loop.
 
