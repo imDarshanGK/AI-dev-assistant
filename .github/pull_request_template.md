@@ -22,6 +22,10 @@ Fixes #
 - [ ] I have added tests for new features (Level 2 and 3 issues)
 - [ ] No hardcoded secrets or API keys in my code
 - [ ] This PR is linked to a relevant issue or clearly states the change being made
+- [ ] GSSoC
+- [ ] NSOC
+- [ ] KWoC
+- [ ] SWoC
 
 ## Screenshots (if frontend change)
 <!-- Add before/after screenshots -->
