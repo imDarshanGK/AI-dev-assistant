@@ -157,6 +157,19 @@ SUGGESTIONS_PER_RESPONSE = Histogram(
     buckets=(0, 1, 2, 3, 5, 8, 13, 20),
 )
 
+AST_ANALYZER_OPERATIONS_TOTAL = Counter(
+    "qyverixai_ast_analyzer_operations_total",
+    "Total number of AST analyzer operations executed, labelled by operation and status.",
+    labelnames=("operation", "status"),
+)
+
+AST_ANALYZER_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_ast_analyzer_operation_duration_seconds",
+    "Latency of AST analyzer operations in seconds, labelled by operation.",
+    labelnames=("operation",),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+
 
 SUBSCRIBE_ATTEMPTS_TOTAL = Counter(
     "qyverixai_subscribe_attempts_total",
