@@ -3,6 +3,44 @@
 from __future__ import annotations
 
 import ast
+import time
+from functools import wraps
+
+from ..observability import (
+    AST_ANALYZER_OPERATION_DURATION_SECONDS,
+    AST_ANALYZER_OPERATIONS_TOTAL,
+    metrics_enabled,
+)
+
+
+def _observe_operation(operation: str):
+    """Record Prometheus count and duration metrics for an AST analyzer operation."""
+
+    def decorator(func):
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            if not metrics_enabled():
+                return func(*args, **kwargs)
+            start_time = time.perf_counter()
+            status = "success"
+            try:
+                return func(*args, **kwargs)
+            except Exception:
+                status = "error"
+                raise
+            finally:
+                duration = time.perf_counter() - start_time
+                AST_ANALYZER_OPERATION_DURATION_SECONDS.labels(
+                    operation=operation
+                ).observe(duration)
+                AST_ANALYZER_OPERATIONS_TOTAL.labels(
+                    operation=operation, status=status
+                ).inc()
+
+        return wrapper
+
+    return decorator
+
 
 _PYTHON_BUILTINS = frozenset(
     {
@@ -287,6 +325,7 @@ def _parse_source(source: str) -> list[ast.AST]:
     return trees
 
 
+@_observe_operation("analyze_python_ast")
 def analyze_python_ast(code: str) -> list[dict]:
     """Parse and analyze Python source code using the AST.
 
@@ -498,6 +537,7 @@ def detect_deep_nesting(tree, code):
     return issues
 
 
+@_observe_operation("analyze")
 def analyze(source: str) -> list[dict]:
     trees = _parse_source(source)
     issues = []
