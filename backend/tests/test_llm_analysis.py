@@ -19,6 +19,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 import pytest
+
 from app.services.llm_analysis import LLMAnalysisClient, LLMAnalysisError
 
 
@@ -362,11 +363,13 @@ class TestAnalyzeCodeStructured:
     async def test_invalid_payload_raises(self, enabled_client):
         patcher, _ = _patch_httpx(_make_llm_response("no json here"))
         try:
-            with patch(
-                "app.services.llm_analysis.asyncio.sleep", new_callable=AsyncMock
+            with (
+                patch(
+                    "app.services.llm_analysis.asyncio.sleep", new_callable=AsyncMock
+                ),
+                pytest.raises(LLMAnalysisError),
             ):
-                with pytest.raises(LLMAnalysisError):
-                    await enabled_client.analyze_code_structured("x = 1", "Python")
+                await enabled_client.analyze_code_structured("x = 1", "Python")
         finally:
             patcher.stop()
 
@@ -393,11 +396,13 @@ class TestAnalyzeCodeStructured:
         # max_retries=2 -> 3 attempts
         patcher, mock_client = _patch_httpx_sequence(["bad", "still bad", "also bad"])
         try:
-            with patch(
-                "app.services.llm_analysis.asyncio.sleep", new_callable=AsyncMock
+            with (
+                patch(
+                    "app.services.llm_analysis.asyncio.sleep", new_callable=AsyncMock
+                ),
+                pytest.raises(LLMAnalysisError, match="invalid_json_payload"),
             ):
-                with pytest.raises(LLMAnalysisError, match="invalid_json_payload"):
-                    await enabled_client.analyze_code_structured("x = 1", "Python")
+                await enabled_client.analyze_code_structured("x = 1", "Python")
         finally:
             patcher.stop()
 
@@ -410,11 +415,13 @@ class TestAnalyzeCodeStructured:
             [incomplete, incomplete, incomplete]
         )
         try:
-            with patch(
-                "app.services.llm_analysis.asyncio.sleep", new_callable=AsyncMock
+            with (
+                patch(
+                    "app.services.llm_analysis.asyncio.sleep", new_callable=AsyncMock
+                ),
+                pytest.raises(LLMAnalysisError, match="invalid_json_schema"),
             ):
-                with pytest.raises(LLMAnalysisError, match="invalid_json_schema"):
-                    await enabled_client.analyze_code_structured("x = 1", "Python")
+                await enabled_client.analyze_code_structured("x = 1", "Python")
         finally:
             patcher.stop()
 
@@ -620,21 +627,18 @@ class TestInputValidationHardening:
         finally:
             patcher.stop()
 
+
 class TestErrorHandlingHardening:
     def test_false_when_api_key_whitespace_only(self, monkeypatch):
         client = LLMAnalysisClient()
-        monkeypatch.setattr(
-            "app.services.llm_analysis.settings.llm_enabled", True
-        )
+        monkeypatch.setattr("app.services.llm_analysis.settings.llm_enabled", True)
         client.api_key = "   \t\n  "
         assert client.enabled is False
 
     @pytest.mark.asyncio
     async def test_chat_completion_rejects_invalid_base_url(self, monkeypatch):
         client = LLMAnalysisClient()
-        monkeypatch.setattr(
-            "app.services.llm_analysis.settings.llm_enabled", True
-        )
+        monkeypatch.setattr("app.services.llm_analysis.settings.llm_enabled", True)
         client.api_key = "test-key"
         client.base_url = "not-a-valid-url"
 
@@ -647,9 +651,7 @@ class TestErrorHandlingHardening:
     @pytest.mark.asyncio
     async def test_chat_completion_rejects_non_json_body(self, monkeypatch):
         client = LLMAnalysisClient()
-        monkeypatch.setattr(
-            "app.services.llm_analysis.settings.llm_enabled", True
-        )
+        monkeypatch.setattr("app.services.llm_analysis.settings.llm_enabled", True)
         client.api_key = "test-key"
         client.base_url = "https://api.example.com/v1"
         client.max_retries = 0
@@ -657,7 +659,9 @@ class TestErrorHandlingHardening:
         bad_response = httpx.Response(
             200,
             text="<html>502 Bad Gateway</html>",
-            request=httpx.Request("POST", "https://api.example.com/v1/chat/completions"),
+            request=httpx.Request(
+                "POST", "https://api.example.com/v1/chat/completions"
+            ),
         )
 
         mock_http = AsyncMock()
@@ -666,9 +670,11 @@ class TestErrorHandlingHardening:
         mock_cm.__aenter__.return_value = mock_http
         mock_cm.__aexit__.return_value = False
 
-        with patch("httpx.AsyncClient", return_value=mock_cm):
-            with pytest.raises(LLMAnalysisError) as exc_info:
-                await client._chat_completion([{"role": "user", "content": "hi"}])
+        with (
+            patch("httpx.AsyncClient", return_value=mock_cm),
+            pytest.raises(LLMAnalysisError) as exc_info,
+        ):
+            await client._chat_completion([{"role": "user", "content": "hi"}])
 
         assert exc_info.value.error_code == "invalid_llm_response"
         assert exc_info.value.retryable is True
@@ -676,9 +682,7 @@ class TestErrorHandlingHardening:
     @pytest.mark.asyncio
     async def test_chat_completion_retries_on_timeout_then_succeeds(self, monkeypatch):
         client = LLMAnalysisClient()
-        monkeypatch.setattr(
-            "app.services.llm_analysis.settings.llm_enabled", True
-        )
+        monkeypatch.setattr("app.services.llm_analysis.settings.llm_enabled", True)
         client.api_key = "test-key"
         client.base_url = "https://api.example.com/v1"
         client.max_retries = 2
@@ -687,7 +691,9 @@ class TestErrorHandlingHardening:
         ok_response = httpx.Response(
             200,
             json={"choices": [{"message": {"content": "Recovered reply"}}]},
-            request=httpx.Request("POST", "https://api.example.com/v1/chat/completions"),
+            request=httpx.Request(
+                "POST", "https://api.example.com/v1/chat/completions"
+            ),
         )
 
         mock_http = AsyncMock()
@@ -699,11 +705,11 @@ class TestErrorHandlingHardening:
         mock_cm.__aenter__.return_value = mock_http
         mock_cm.__aexit__.return_value = False
 
-        with patch("httpx.AsyncClient", return_value=mock_cm):
-            with patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
-                result = await client._chat_completion(
-                    [{"role": "user", "content": "hi"}]
-                )
+        with (
+            patch("httpx.AsyncClient", return_value=mock_cm),
+            patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep,
+        ):
+            result = await client._chat_completion([{"role": "user", "content": "hi"}])
 
         assert result == "Recovered reply"
         assert mock_http.post.call_count == 2
@@ -712,9 +718,7 @@ class TestErrorHandlingHardening:
     @pytest.mark.asyncio
     async def test_chat_completion_retries_429_honoring_retry_after(self, monkeypatch):
         client = LLMAnalysisClient()
-        monkeypatch.setattr(
-            "app.services.llm_analysis.settings.llm_enabled", True
-        )
+        monkeypatch.setattr("app.services.llm_analysis.settings.llm_enabled", True)
         client.api_key = "test-key"
         client.base_url = "https://api.example.com/v1"
         client.max_retries = 1
@@ -739,11 +743,11 @@ class TestErrorHandlingHardening:
         mock_cm.__aenter__.return_value = mock_http
         mock_cm.__aexit__.return_value = False
 
-        with patch("httpx.AsyncClient", return_value=mock_cm):
-            with patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
-                result = await client._chat_completion(
-                    [{"role": "user", "content": "hi"}]
-                )
+        with (
+            patch("httpx.AsyncClient", return_value=mock_cm),
+            patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep,
+        ):
+            result = await client._chat_completion([{"role": "user", "content": "hi"}])
 
         assert result == "After rate limit"
         mock_sleep.assert_awaited_once_with(1.5)
@@ -751,9 +755,7 @@ class TestErrorHandlingHardening:
     @pytest.mark.asyncio
     async def test_chat_completion_does_not_retry_non_retryable_4xx(self, monkeypatch):
         client = LLMAnalysisClient()
-        monkeypatch.setattr(
-            "app.services.llm_analysis.settings.llm_enabled", True
-        )
+        monkeypatch.setattr("app.services.llm_analysis.settings.llm_enabled", True)
         client.api_key = "test-key"
         client.base_url = "https://api.example.com/v1"
         client.max_retries = 3
@@ -772,12 +774,12 @@ class TestErrorHandlingHardening:
         mock_cm.__aenter__.return_value = mock_http
         mock_cm.__aexit__.return_value = False
 
-        with patch("httpx.AsyncClient", return_value=mock_cm):
-            with patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
-                with pytest.raises(LLMAnalysisError) as exc_info:
-                    await client._chat_completion(
-                        [{"role": "user", "content": "hi"}]
-                    )
+        with (
+            patch("httpx.AsyncClient", return_value=mock_cm),
+            patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep,
+            pytest.raises(LLMAnalysisError) as exc_info,
+        ):
+            await client._chat_completion([{"role": "user", "content": "hi"}])
 
         assert exc_info.value.error_code == "provider_client_error"
         assert exc_info.value.status_code == 401
@@ -790,9 +792,7 @@ class TestErrorHandlingHardening:
         self, monkeypatch
     ):
         client = LLMAnalysisClient()
-        monkeypatch.setattr(
-            "app.services.llm_analysis.settings.llm_enabled", True
-        )
+        monkeypatch.setattr("app.services.llm_analysis.settings.llm_enabled", True)
         client.api_key = "test-key"
         client.base_url = "https://api.example.com/v1"
         client.max_retries = 3
@@ -810,10 +810,11 @@ class TestErrorHandlingHardening:
         mock_cm.__aenter__.return_value = mock_http
         mock_cm.__aexit__.return_value = False
 
-        with patch("httpx.AsyncClient", return_value=mock_cm):
-            with pytest.raises(LLMAnalysisError) as exc_info:
-                await client.analyze_code_structured("x = 1", "python")
+        with (
+            patch("httpx.AsyncClient", return_value=mock_cm),
+            pytest.raises(LLMAnalysisError) as exc_info,
+        ):
+            await client.analyze_code_structured("x = 1", "python")
 
         assert exc_info.value.error_code == "provider_client_error"
         assert mock_http.post.call_count == 1
-

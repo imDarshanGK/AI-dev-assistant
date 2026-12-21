@@ -100,9 +100,7 @@ class LLMAnalysisClient:
             return None
         return min(seconds, _MAX_RETRY_AFTER_SECONDS)
 
-    def _backoff_delay(
-        self, attempt: int, retry_after: float | None = None
-    ) -> float:
+    def _backoff_delay(self, attempt: int, retry_after: float | None = None) -> float:
         if retry_after is not None:
             return retry_after
         return self.retry_backoff * (2**attempt)
@@ -541,19 +539,6 @@ class LLMAnalysisClient:
                 if not exc.retryable or attempt >= max_attempts - 1:
                     break
                 await asyncio.sleep(self._backoff_delay(attempt))
-            except Exception as exc:
-                last_error = LLMAnalysisError(
-                    f"unexpected_error: {exc.__class__.__name__}",
-                    error_code="unexpected_error",
-                    retryable=False,
-                )
-                logger.warning(
-                    "llm_structured_analysis_unexpected attempt=%s/%s error_type=%s",
-                    attempt + 1,
-                    max_attempts,
-                    exc.__class__.__name__,
-                )
-                break
 
         detail = str(last_error) if last_error else "retries_exhausted"
         logger.warning(
