@@ -58,6 +58,7 @@ def test_stop_scheduler_when_not_running():
 
         mock_scheduler.shutdown.assert_not_called()
 
+
 def test_successful_digest_updates_last_sent_at():
     sub = SimpleNamespace(
         email="test@example.com",
@@ -82,12 +83,13 @@ def test_successful_digest_updates_last_sent_at():
 
     assert sub.last_sent_at is not None
     mock_db.commit.assert_called_once()
-    mock_db.close.assert_called_once()  
+    mock_db.close.assert_called_once()
+
     def test_successful_digest_updates_last_sent_at():
         sub = SimpleNamespace(
-        email="test@example.com",
-        unsubscribe_token="token123",
-        last_sent_at=None,
+            email="test@example.com",
+            unsubscribe_token="token123",
+            last_sent_at=None,
         )
 
     mock_db = MagicMock()
