@@ -91,6 +91,14 @@ All notable changes to QyverixAI are documented in this file.
   JSON. Share deletions are now recorded through `record_audit` like every
   other audited action, and the listing returns existing non-JSON `details` as
   `{"message": ...}` instead of failing.
+- Weekly digest: a stored history record whose result is not shaped like a
+  full analysis (a list, `null` sections from a single-mode run, a non-numeric
+  score) no longer raises and ends the job for every subscriber; such records
+  are read tolerantly and a failure for one subscriber is logged while the
+  rest are still sent. Values taken from stored results are HTML-escaped in
+  the email, the "Open QyverixAI" link follows `DIGEST_BASE_URL` instead of
+  always pointing at the hosted demo, and `SMTP_PORT=465` now connects with
+  implicit TLS instead of hanging until the timeout.
 
 ### Fixed
 - Improved database service error handling: safer idempotent schema migrations,
