@@ -13,6 +13,13 @@ from typing import Any
 
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
 
+from ..observability import (
+    COLLABORATION_ACTIVE_CONNECTIONS,
+    COLLABORATION_ACTIVE_ROOMS,
+    PRESENCE_BROADCAST_DURATION_SECONDS,
+    PRESENCE_SEND_FAILURES_TOTAL,
+)
+
 router = APIRouter()
 logger = logging.getLogger("app.routers.collaboration")
 
@@ -154,6 +161,12 @@ class CollaborationManager:
         self.rooms: dict[str, CollaborationRoom] = {}
 
     def reset(self) -> None:
+        COLLABORATION_ACTIVE_CONNECTIONS.dec(
+            sum(len(room.sockets) for room in self.rooms.values())
+        )
+        COLLABORATION_ACTIVE_ROOMS.dec(
+            sum(bool(room.sockets) for room in self.rooms.values())
+        )
         self.rooms.clear()
 
     def _get_room(self, session_id: str) -> CollaborationRoom:
@@ -204,11 +217,12 @@ class CollaborationManager:
     async def _broadcast_presence(
         self, session_id: str, room: CollaborationRoom
     ) -> None:
-        users = self._users_payload(room)
-        await self.broadcast(
-            session_id,
-            {"type": "presence_update", "users": users},
-        )
+        with PRESENCE_BROADCAST_DURATION_SECONDS.time():
+            users = self._users_payload(room)
+            await self.broadcast(
+                session_id,
+                {"type": "presence_update", "users": users},
+            )
 
     async def connect(
         self,
@@ -224,7 +238,10 @@ class CollaborationManager:
 
         async with room.lock:
             color = COLORS[len(room.users) % len(COLORS)]
+            if not room.sockets:
+                COLLABORATION_ACTIVE_ROOMS.inc()
             room.sockets[client_id] = websocket
+            COLLABORATION_ACTIVE_CONNECTIONS.inc()
             room.users[client_id] = {
                 "id": client_id,
                 "name": safe_name,
@@ -249,7 +266,10 @@ class CollaborationManager:
             return
 
         async with room.lock:
-            room.sockets.pop(client_id, None)
+            if room.sockets.pop(client_id, None) is not None:
+                COLLABORATION_ACTIVE_CONNECTIONS.dec()
+                if not room.sockets:
+                    COLLABORATION_ACTIVE_ROOMS.dec()
             room.users.pop(client_id, None)
             should_delete = not room.sockets
 
@@ -287,6 +307,8 @@ class CollaborationManager:
                     client_id,
                     type(exc).__name__,
                 )
+                if message.get("type") == "presence_update":
+                    PRESENCE_SEND_FAILURES_TOTAL.inc()
                 stale_clients.append(client_id)
 
         for client_id in stale_clients:

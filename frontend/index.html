@@ -2217,6 +2217,38 @@ details.issue-card[open] {
       }
     }
 
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .loading-label {
+      font-size: 0.82rem;
+      color: var(--text3);
+      margin-bottom: 10px;
+    }
+
+    .history-list .shimmer-card {
+      height: 40px;
+      margin: 8px 12px;
+    }
+
+    .history-list[aria-busy="true"] .history-item,
+    .item-load-btn[aria-busy="true"] {
+      opacity: 0.5;
+      cursor: progress;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .shimmer-card {
+        animation: none;
+      }
+    }
+
     /* ═══════════════════════════════════════════════════════════════
    FOOTER
 ═══════════════════════════════════════════════════════════════ */
@@ -3434,6 +3466,9 @@ cursor:pointer;
       ═══════════════════════════════════════════════════════════════ */
       const TRANSLATIONS = {
         en: {
+          loading_results: "Analyzing your code…",
+          loading_history: "Loading history…",
+          empty_history_filtered: "No entries match your search or filters.",
           lang_select_label: "Select language",
           lang_option_en: "English",
           lang_option_ta: "தமிழ் (Tamil)",
@@ -3544,6 +3579,9 @@ cursor:pointer;
           favorite_entry_label: "Load favorite entry for {lang} at {time}"
         },
         ta: {
+          loading_results: "உங்கள் குறியீடு பகுப்பாய்வு செய்யப்படுகிறது…",
+          loading_history: "வரலாறு ஏற்றப்படுகிறது…",
+          empty_history_filtered: "உங்கள் தேடல் அல்லது வடிகட்டிகளுக்குப் பொருந்தும் பதிவுகள் இல்லை.",
           lang_select_label: "மொழியைத் தேர்ந்தெடுக்கவும்",
           lang_option_en: "English",
           lang_option_ta: "தமிழ் (Tamil)",
@@ -3654,6 +3692,9 @@ cursor:pointer;
           favorite_entry_label: "{lang} இல் {time} நேரத்தில் உள்ள பிடித்த பதிவை ஏற்று"
         },
         hi: {
+          loading_results: "आपके कोड का विश्लेषण हो रहा है…",
+          loading_history: "इतिहास लोड हो रहा है…",
+          empty_history_filtered: "आपकी खोज या फ़िल्टर से कोई प्रविष्टि मेल नहीं खाती।",
           lang_select_label: "भाषा चुनें",
           lang_option_en: "English",
           lang_option_ta: "தமிழ் (Tamil)",
@@ -3764,6 +3805,9 @@ cursor:pointer;
           favorite_entry_label: "{time} पर {lang} के लिए पसंदीदा प्रविष्टि लोड करें"
         },
         fr: {
+          loading_results: "Analyse de votre code…",
+          loading_history: "Chargement de l'historique…",
+          empty_history_filtered: "Aucune entrée ne correspond à votre recherche ou à vos filtres.",
           lang_select_label: "Choisir la langue",
           lang_option_en: "English",
           lang_option_ta: "தமிழ் (Tamil)",
@@ -3883,11 +3927,15 @@ cursor:pointer;
       let historyLanguageFilter = "";
       let historyIssueFilter = "";
       let currentResult = null;
-      let selectedLang = 'python';
+      const VALID_LANGUAGES = ['python', 'javascript', 'typescript', 'java', 'cpp'];
+      const savedLang = localStorage.getItem('qyx_selected_lang');
+      let selectedLang = VALID_LANGUAGES.includes(savedLang) ? savedLang : 'python';
       const LOCAL_API_BASE = 'http://localhost:8000';
       const REMOTE_API_BASE = 'https://qyverixai.onrender.com';
 
-      let selectedMode = 'analyze';
+      const VALID_MODES = ['analyze', 'explain', 'debug', 'suggest'];
+      const savedMode = localStorage.getItem('qyx_selected_mode');
+      let selectedMode = VALID_MODES.includes(savedMode) ? savedMode : 'analyze';
       let selectedZipFile = null;
       let appLang = localStorage.getItem('qyx_lang') || 'en';
 
@@ -4325,6 +4373,7 @@ cursor:pointer;
       ═══════════════════════════════════════════════════════════════ */
       function setLanguage(lang) {
         selectedLang = lang;
+        localStorage.setItem('qyx_selected_lang', lang);
 
         // 1. Update the visual tabs
         document.querySelectorAll('.lang-tab').forEach(t => {
@@ -4359,6 +4408,7 @@ cursor:pointer;
         if (!button) return;
 
         selectedMode = mode;
+        localStorage.setItem('qyx_selected_mode', mode);
         document.querySelectorAll('.mode-btn').forEach(x => {
           x.classList.remove('active');
           x.setAttribute('aria-pressed', 'false');
@@ -4370,7 +4420,6 @@ cursor:pointer;
       document.querySelectorAll('.mode-btn').forEach(b => {
         b.addEventListener('click', () => setMode(b.dataset.mode));
       });
-
       document.addEventListener('keydown', e => {
         if (!(e.ctrlKey || e.metaKey) || !e.altKey) return;
 
@@ -4592,6 +4641,9 @@ cursor:pointer;
          RENDER RESULTS
       ═══════════════════════════════════════════════════════════════ */
       function renderResults(result, code) {
+        ['explainResult', 'debugResult', 'suggestResult'].forEach(id => {
+          document.getElementById(id).removeAttribute('aria-busy');
+        });
         if (result.files) {
           renderZipResults(result);
           return;
@@ -4602,6 +4654,14 @@ cursor:pointer;
   renderIssueSummaryCard(result.debugging);
 }
         if (result.suggestions) renderSuggest(result.suggestions);
+
+        // Single-mode runs fill one pane; clear placeholders from the others.
+        if (!result.explanation) showPaneEmpty('Explain');
+        if (!result.debugging) {
+          showPaneEmpty('Debug');
+          document.getElementById('issue-summary-card').style.display = 'none';
+        }
+        if (!result.suggestions) showPaneEmpty('Suggest');
 
         // Auto-switch to relevant tab
         const tabOrder = { analyze: 'explain', explain: 'explain', debug: 'debug', suggest: 'suggest' };
@@ -4658,6 +4718,9 @@ cursor:pointer;
   `;
 }
       function renderZipResults(project) {
+        ['explainResult', 'debugResult', 'suggestResult'].forEach(id => {
+          document.getElementById(id).removeAttribute('aria-busy');
+        });
         ['emptyExplain', 'emptyDebug', 'emptySuggest'].forEach(id => {
           document.getElementById(id).style.display = 'none';
         });
@@ -5218,11 +5281,30 @@ cursor:pointer;
         ['explainResult', 'debugResult', 'suggestResult'].forEach(id => {
           const el = document.getElementById(id);
           el.style.display = 'block';
-          el.innerHTML = shims;
+          el.setAttribute('aria-busy', 'true');
+          el.innerHTML = `<p class="loading-label" role="status" data-i18n="loading_results">${getTranslation('loading_results')}</p>${shims}`;
         });
         ['emptyExplain', 'emptyDebug', 'emptySuggest'].forEach(id => {
           document.getElementById(id).style.display = 'none';
         });
+        // Don't leave the previous run's counts and actions next to placeholders.
+        ['explainBadge', 'debugBadge', 'suggestBadge'].forEach(id => {
+          document.getElementById(id).textContent = '';
+        });
+        resultActions.style.display = 'none';
+        document.getElementById('engineBar').style.display = 'none';
+        timeInfo.textContent = '';
+        document.getElementById('issue-summary-card').style.display = 'none';
+      }
+
+      // Return one pane to its empty state (nothing was produced for it).
+      function showPaneEmpty(name) {
+        const result = document.getElementById(`${name.toLowerCase()}Result`);
+        result.style.display = 'none';
+        result.innerHTML = '';
+        result.removeAttribute('aria-busy');
+        document.getElementById(`empty${name}`).style.display = 'flex';
+        document.getElementById(`${name.toLowerCase()}Badge`).textContent = '';
       }
 
       function resetResults() {
@@ -5230,6 +5312,7 @@ cursor:pointer;
           const el = document.getElementById(id);
           el.style.display = 'none';
           el.innerHTML = '';
+          el.removeAttribute('aria-busy');
         });
         ['emptyExplain', 'emptyDebug', 'emptySuggest'].forEach(id => {
           document.getElementById(id).style.display = 'flex';
@@ -5366,14 +5449,27 @@ cursor:pointer;
         }
       }
 
+      function showHistoryLoading() {
+        const list = document.getElementById('historyList');
+        if (!list) return;
+        list.setAttribute('aria-busy', 'true');
+        // Keep existing rows (dimmed) to avoid flicker while paging or searching.
+        if (!list.querySelector('.history-item')) {
+          list.innerHTML = `<span class="sr-only" data-i18n="loading_history">${getTranslation('loading_history')}</span>`
+            + '<div class="shimmer-card" aria-hidden="true"></div>'.repeat(3);
+        }
+      }
+
       async function fetchHistory() {
         const apiBase = getApiBase();
+        showHistoryLoading();
         try {
           const endpoint = historySearchTerm
             ? `${apiBase}/history/search?q=${encodeURIComponent(historySearchTerm)}&limit=100`
             : `${apiBase}/history/?limit=${historyLimit}&offset=${historyOffset}&sort_by=${historySortBy}&order=${historyOrder}`;
 
-          const res = await fetch(endpoint);
+          // Time out so an unresponsive backend can't leave the placeholder up.
+          const res = await fetch(endpoint, { signal: AbortSignal.timeout(8000) });
           if (res.ok) {
             const data = await res.json();
 
@@ -5492,6 +5588,7 @@ cursor:pointer;
       function renderHistory() {
         const listContainer = document.getElementById('historyList');
         if (!listContainer) return;
+        listContainer.removeAttribute('aria-busy');
          
         let filteredHistory = history;
 
@@ -5536,8 +5633,10 @@ else if (historyIssueFilter === "5+") {
   });
 }
         if (!filteredHistory || !filteredHistory.length) {
-          listContainer.innerHTML = `<div class="list-empty" data-i18n="empty_history">${getTranslation('empty_history')}</div>`;
-          if (!historySearchTerm && !historyLanguageFilter && !historyIssueFilter) {
+          const filtered = historySearchTerm || historyLanguageFilter || historyIssueFilter;
+          const key = filtered ? 'empty_history_filtered' : 'empty_history';
+          listContainer.innerHTML = `<div class="list-empty" data-i18n="${key}">${getTranslation(key)}</div>`;
+          if (!filtered) {
             appendEditorLink(listContainer);
           }
           return;
@@ -5786,8 +5885,14 @@ document.getElementById('historyIssueFilter')
         if (normalizedId === null) return;
 
         const apiBase = getApiBase();
+        const button = document.querySelector(`.item-load-btn[onclick="loadEntry('${id}')"]`);
+        if (button?.disabled) return;
+        if (button) {
+          button.disabled = true;
+          button.setAttribute('aria-busy', 'true');
+        }
         try {
-          const res = await fetch(`${apiBase}/history/${normalizedId}`);
+          const res = await fetch(`${apiBase}/history/${normalizedId}`, { signal: AbortSignal.timeout(8000) });
           if (res.ok) {
             const entry = await res.json();
             const hydrated = {
@@ -5798,7 +5903,13 @@ document.getElementById('historyIssueFilter')
             restoreSavedEntry(hydrated);
             return;
           }
-        } catch (err) {}
+        } catch (err) {
+        } finally {
+          if (button) {
+            button.disabled = false;
+            button.removeAttribute('aria-busy');
+          }
+        }
 
         // Fallback to local
         const history = JSON.parse(localStorage.getItem('qyx_history') || '[]');
@@ -6419,6 +6530,9 @@ int main() {
       // Initialize language
       setAppLanguage(appLang);
       syncApiStatusText();
+
+      setLanguage(selectedLang);
+      setMode(selectedMode);
 
       loadTheme();
       fetchHistory();

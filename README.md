@@ -421,6 +421,84 @@ Create a share link for a saved analysis, then load it back by token for seven d
 
 Anonymous, server-backed history. No login required - useful for the frontend's "Query History" panel without needing an account.
 
+#### List history, pagination, and sorting
+
+`GET /history/` returns a page of history summaries in `items`. The `meta`
+object reports the total number of entries before pagination and the
+applied pagination and sort parameters.
+
+| Query parameter | Default | Accepted values |
+|---|---:|---|
+| `limit` | `20` | Integer from `1` to `100` |
+| `offset` | `0` | Integer greater than or equal to `0` |
+| `sort_by` | `timestamp` | `timestamp`, `score`, `issue_count`, or `id` |
+| `order` | `desc` | `asc` or `desc` |
+
+Invalid values return `422`. Entries with equal sort values are ordered by
+`id` descending.
+
+For example, with three saved entries scored 95, 80, and 40, this request
+selects the second entry in descending score order:
+
+```http
+GET /history/?limit=1&offset=1&sort_by=score&order=desc
+```
+
+```json
+{
+  "items": [
+    {
+      "id": 2,
+      "code_hash": "d0d81208cd840c655a51ecdbfaa9871ea9487f77d7e458a5c111f6dbb769fddb",
+      "language": "Python",
+      "score": 80,
+      "issue_count": 0,
+      "timestamp": "2026-12-18 16:55:57",
+      "code_preview": "def rank(): return 'middle'"
+    }
+  ],
+  "meta": {
+    "total": 3,
+    "limit": 1,
+    "offset": 1,
+    "sort_by": "score",
+    "order": "desc"
+  }
+}
+```
+
+#### Empty search results and missing entries
+
+Searching for a value that does not match any saved entry is successful and
+returns an empty JSON array:
+
+```http
+GET /history/search?q=not-present-1269
+```
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+[]
+```
+
+Requesting or deleting an entry ID that does not exist returns `404` with the
+same detail response:
+
+```http
+GET /history/999999
+```
+
+```http
+HTTP/1.1 404 Not Found
+Content-Type: application/json
+
+{"detail":"History entry not found."}
+```
+
+`DELETE /history/999999` returns the same status and response body.
+
 #### SQLite history database
 
 The anonymous `/history/` endpoints use the SQLite service in
@@ -797,6 +875,7 @@ A ready-to-copy Kubernetes manifest with probes wired up lives at [`deploy/k8s/d
 | `qyverixai_http_requests_in_progress` | Gauge | `method`, `endpoint` | Concurrent in-flight requests. |
 | `qyverixai_http_request_exceptions_total` | Counter | `method`, `endpoint`, `exception_type` | Unhandled exceptions raised during request handling. |
 | `qyverixai_app_info` | Gauge | `version`, `ai_provider` | Static identity, always `1`. |
+| `qyverixai_suggestions_per_response` | Histogram | None | Distribution of rule-based improvement suggestion counts generated per successful `run_suggestions` call. |
 
 The `endpoint` label is the matched **route template** (e.g. `/share/{token}`), not the raw URL - this keeps label cardinality bounded as IDs flow through the system. The `/metrics` endpoint itself is excluded from observation to prevent a scrape feedback loop.
 
