@@ -12,6 +12,7 @@ from pathlib import PurePosixPath
 
 from fastapi import APIRouter, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import StreamingResponse
+from pydantic import ValidationError
 
 from ..observability import (
     ENDPOINT_ANALYZE,
@@ -215,17 +216,19 @@ async def analyze_stream(req: CodeRequest):
     response_class=StreamingResponse,
 )
 async def analyze_stream_get(
-    code: str = Query(
-        ..., min_length=1, max_length=50000, description="Source code to analyze"
-    ),
+    code: str = Query(..., description="Source code to analyze"),
     language: str | None = Query(None, description="Optional language hint"),
 ):
-    if not code.strip():
-        raise HTTPException(
-            status_code=400, detail="code must not be empty or whitespace"
-        )
+    try:
+        validated = CodeRequest(code=code, language=language)
+    except ValidationError as exc:
+        detail = exc.errors()[0].get("msg", "Invalid code input")
+        if detail.startswith("Value error, "):
+            detail = detail.removeprefix("Value error, ")
+        status_code = 400 if "whitespace" in detail.lower() else 422
+        raise HTTPException(status_code=status_code, detail=detail) from exc
     return StreamingResponse(
-        _stream_analysis(code.strip(), language),
+        _stream_analysis(validated.code, validated.language),
         media_type="text/event-stream",
         headers=_SSE_HEADERS,
     )
