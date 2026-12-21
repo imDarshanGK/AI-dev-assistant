@@ -619,3 +619,201 @@ class TestInputValidationHardening:
                 )
         finally:
             patcher.stop()
+
+class TestErrorHandlingHardening:
+    def test_false_when_api_key_whitespace_only(self, monkeypatch):
+        client = LLMAnalysisClient()
+        monkeypatch.setattr(
+            "app.services.llm_analysis.settings.llm_enabled", True
+        )
+        client.api_key = "   \t\n  "
+        assert client.enabled is False
+
+    @pytest.mark.asyncio
+    async def test_chat_completion_rejects_invalid_base_url(self, monkeypatch):
+        client = LLMAnalysisClient()
+        monkeypatch.setattr(
+            "app.services.llm_analysis.settings.llm_enabled", True
+        )
+        client.api_key = "test-key"
+        client.base_url = "not-a-valid-url"
+
+        with pytest.raises(LLMAnalysisError) as exc_info:
+            await client._chat_completion([{"role": "user", "content": "hi"}])
+
+        assert exc_info.value.error_code == "invalid_configuration"
+        assert exc_info.value.retryable is False
+
+    @pytest.mark.asyncio
+    async def test_chat_completion_rejects_non_json_body(self, monkeypatch):
+        client = LLMAnalysisClient()
+        monkeypatch.setattr(
+            "app.services.llm_analysis.settings.llm_enabled", True
+        )
+        client.api_key = "test-key"
+        client.base_url = "https://api.example.com/v1"
+        client.max_retries = 0
+
+        bad_response = httpx.Response(
+            200,
+            text="<html>502 Bad Gateway</html>",
+            request=httpx.Request("POST", "https://api.example.com/v1/chat/completions"),
+        )
+
+        mock_http = AsyncMock()
+        mock_http.post.return_value = bad_response
+        mock_cm = AsyncMock()
+        mock_cm.__aenter__.return_value = mock_http
+        mock_cm.__aexit__.return_value = False
+
+        with patch("httpx.AsyncClient", return_value=mock_cm):
+            with pytest.raises(LLMAnalysisError) as exc_info:
+                await client._chat_completion([{"role": "user", "content": "hi"}])
+
+        assert exc_info.value.error_code == "invalid_llm_response"
+        assert exc_info.value.retryable is True
+
+    @pytest.mark.asyncio
+    async def test_chat_completion_retries_on_timeout_then_succeeds(self, monkeypatch):
+        client = LLMAnalysisClient()
+        monkeypatch.setattr(
+            "app.services.llm_analysis.settings.llm_enabled", True
+        )
+        client.api_key = "test-key"
+        client.base_url = "https://api.example.com/v1"
+        client.max_retries = 2
+        client.retry_backoff = 0.01
+
+        ok_response = httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": "Recovered reply"}}]},
+            request=httpx.Request("POST", "https://api.example.com/v1/chat/completions"),
+        )
+
+        mock_http = AsyncMock()
+        mock_http.post.side_effect = [
+            httpx.ReadTimeout("timed out"),
+            ok_response,
+        ]
+        mock_cm = AsyncMock()
+        mock_cm.__aenter__.return_value = mock_http
+        mock_cm.__aexit__.return_value = False
+
+        with patch("httpx.AsyncClient", return_value=mock_cm):
+            with patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
+                result = await client._chat_completion(
+                    [{"role": "user", "content": "hi"}]
+                )
+
+        assert result == "Recovered reply"
+        assert mock_http.post.call_count == 2
+        mock_sleep.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_chat_completion_retries_429_honoring_retry_after(self, monkeypatch):
+        client = LLMAnalysisClient()
+        monkeypatch.setattr(
+            "app.services.llm_analysis.settings.llm_enabled", True
+        )
+        client.api_key = "test-key"
+        client.base_url = "https://api.example.com/v1"
+        client.max_retries = 1
+        client.retry_backoff = 0.5
+
+        req = httpx.Request("POST", "https://api.example.com/v1/chat/completions")
+        rate_limited_resp = httpx.Response(
+            429,
+            headers={"Retry-After": "1.5"},
+            json={"error": "rate limit"},
+            request=req,
+        )
+        ok_response = httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": "After rate limit"}}]},
+            request=req,
+        )
+
+        mock_http = AsyncMock()
+        mock_http.post.side_effect = [rate_limited_resp, ok_response]
+        mock_cm = AsyncMock()
+        mock_cm.__aenter__.return_value = mock_http
+        mock_cm.__aexit__.return_value = False
+
+        with patch("httpx.AsyncClient", return_value=mock_cm):
+            with patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
+                result = await client._chat_completion(
+                    [{"role": "user", "content": "hi"}]
+                )
+
+        assert result == "After rate limit"
+        mock_sleep.assert_awaited_once_with(1.5)
+
+    @pytest.mark.asyncio
+    async def test_chat_completion_does_not_retry_non_retryable_4xx(self, monkeypatch):
+        client = LLMAnalysisClient()
+        monkeypatch.setattr(
+            "app.services.llm_analysis.settings.llm_enabled", True
+        )
+        client.api_key = "test-key"
+        client.base_url = "https://api.example.com/v1"
+        client.max_retries = 3
+        client.retry_backoff = 0.5
+
+        req = httpx.Request("POST", "https://api.example.com/v1/chat/completions")
+        unauthorized_resp = httpx.Response(
+            401,
+            json={"error": "invalid api key"},
+            request=req,
+        )
+
+        mock_http = AsyncMock()
+        mock_http.post.return_value = unauthorized_resp
+        mock_cm = AsyncMock()
+        mock_cm.__aenter__.return_value = mock_http
+        mock_cm.__aexit__.return_value = False
+
+        with patch("httpx.AsyncClient", return_value=mock_cm):
+            with patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
+                with pytest.raises(LLMAnalysisError) as exc_info:
+                    await client._chat_completion(
+                        [{"role": "user", "content": "hi"}]
+                    )
+
+        assert exc_info.value.error_code == "provider_client_error"
+        assert exc_info.value.status_code == 401
+        assert exc_info.value.retryable is False
+        assert mock_http.post.call_count == 1
+        mock_sleep.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_analyze_structured_does_not_retry_non_retryable_auth_error(
+        self, monkeypatch
+    ):
+        client = LLMAnalysisClient()
+        monkeypatch.setattr(
+            "app.services.llm_analysis.settings.llm_enabled", True
+        )
+        client.api_key = "test-key"
+        client.base_url = "https://api.example.com/v1"
+        client.max_retries = 3
+
+        req = httpx.Request("POST", "https://api.example.com/v1/chat/completions")
+        unauthorized_resp = httpx.Response(
+            401,
+            json={"error": "invalid api key"},
+            request=req,
+        )
+
+        mock_http = AsyncMock()
+        mock_http.post.return_value = unauthorized_resp
+        mock_cm = AsyncMock()
+        mock_cm.__aenter__.return_value = mock_http
+        mock_cm.__aexit__.return_value = False
+
+        with patch("httpx.AsyncClient", return_value=mock_cm):
+            with pytest.raises(LLMAnalysisError) as exc_info:
+                await client.analyze_code_structured("x = 1", "python")
+
+        assert exc_info.value.error_code == "provider_client_error"
+        assert mock_http.post.call_count == 1
+
