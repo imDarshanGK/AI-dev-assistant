@@ -39,6 +39,10 @@ All notable changes to QyverixAI are documented in this file.
   parse failures.
 
 ### Fixed
+- Consolidated responsive CSS breakpoints (`1024px`, `900px`, `640px`,
+  `480px`, and short-height landscape mobile) in `frontend/index.html` and
+  fixed `601px–900px` workspace/panel grid stacking and control wrapping across
+  tablet and mobile viewports (#1348).
 - Collaboration sync failures and unexpected WebSocket disconnects in
   `frontend/index.html` now surface a **Retry Sync** button (`#collabRetryBtn`)
   and preserve pending local edits across reconnects instead of overwriting the
