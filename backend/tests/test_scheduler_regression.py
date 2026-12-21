@@ -1,13 +1,13 @@
 """Regression tests for the scheduler service."""
 
-from unittest.mock import MagicMock, patch
 from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 from app.services.scheduler import (
     JOB_ID,
+    _send_weekly_digests,
     start_scheduler,
     stop_scheduler,
-    _send_weekly_digests,
 )
 
 
