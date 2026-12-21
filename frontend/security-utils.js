@@ -6,6 +6,10 @@
   const ALLOWED_PRIORITIES = new Set(['high', 'medium', 'low']);
   const ALLOWED_SEVERITIES = new Set(['error', 'warning', 'info']);
   const STORED_ENTRY_LIMITS = { lang: 64, ts: 64, preview: 120 };
+  const API_ERROR_MAX_LEN = 180;
+  const HTTP_RATE_LIMIT = 429;
+  const HTTP_SERVER_ERROR = 500;
+  const INTERNAL_ERROR_RE = /traceback \(most recent call|file "[^"]+", line \d+|sqlalchemy|psycopg|sqlite3|^\s*at\s+\S+\s+\(/i;
 
   const FAV_HEART_SVG =
     '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">' +
@@ -550,6 +554,160 @@
     };
   }
 
+  function _warnSafely(context, err) {
+    if (typeof console !== 'undefined' && typeof console.warn === 'function') {
+      console.warn(`[QyverixSecurity] ${context}:`, err);
+    }
+  }
+
+  /**
+   * Parse JSON without throwing on malformed payloads.
+   */
+  function parseJsonSafely(rawText, fallback = null) {
+    if (typeof rawText !== 'string' || !rawText.trim()) return fallback;
+    try {
+      return JSON.parse(rawText);
+    } catch (err) {
+      _warnSafely('Invalid JSON payload ignored', err?.message || err);
+      return fallback;
+    }
+  }
+
+  /**
+   * Read and parse a JSON value from Web Storage safely, falling back on
+   * corrupted data or blocked storage contexts.
+   */
+  function safeStorageGetJson(storageKey, fallbackValue = [], storage = null) {
+    const store = storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
+    if (!store || typeof store.getItem !== 'function') return fallbackValue;
+    try {
+      const raw = store.getItem(storageKey);
+      if (raw === null || raw === '') return fallbackValue;
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(fallbackValue)) {
+        return Array.isArray(parsed) ? parsed : fallbackValue;
+      }
+      if (fallbackValue && typeof fallbackValue === 'object') {
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : fallbackValue;
+      }
+      return parsed ?? fallbackValue;
+    } catch (err) {
+      _warnSafely(`Failed to read storage key "${storageKey}"`, err?.message || err);
+      return fallbackValue;
+    }
+  }
+
+  /**
+   * Serialize and write a JSON value to Web Storage without throwing on quota
+   * exhaustion or privacy-mode storage restrictions.
+   */
+  function safeStorageSetJson(storageKey, value, storage = null) {
+    const store = storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
+    if (!store || typeof store.setItem !== 'function') {
+      return { ok: false, error: 'Storage unavailable' };
+    }
+    try {
+      store.setItem(storageKey, JSON.stringify(value));
+      return { ok: true, error: null };
+    } catch (err) {
+      const reason = err?.message || 'Storage write failed';
+      _warnSafely(`Failed to persist storage key "${storageKey}"`, reason);
+      return { ok: false, error: reason };
+    }
+  }
+
+  /**
+   * Strip HTML/stack traces from API error strings so internals never reach UI.
+   */
+  function sanitizeApiErrorDetail(rawDetail, fallbackMessage = 'Request failed.') {
+    const text = String(rawDetail ?? '')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!text || INTERNAL_ERROR_RE.test(text)) {
+      return fallbackMessage;
+    }
+    return text.slice(0, API_ERROR_MAX_LEN);
+  }
+
+  /**
+   * Normalize thrown fetch/provider errors into consistent UI-safe error shapes.
+   */
+  function classifyApiError(error, options = {}) {
+    const fallbackMessage = options.fallbackMessage || 'Request failed. Please try again.';
+    const timeoutMessage = options.timeoutMessage || 'Request timed out. Please try again.';
+    const networkMessage = options.networkMessage || 'Could not reach the API server.';
+    const name = String(error?.name || '');
+    const rawMsg = String(error?.message || error || '');
+
+    if (name === 'TimeoutError' || name === 'AbortError' || /\btimed?\s*out\b/i.test(rawMsg)) {
+      return { kind: 'timeout', message: timeoutMessage };
+    }
+    if (
+      name === 'TypeError' ||
+      (error instanceof TypeError) ||
+      /failed to fetch|networkerror|load failed|network request failed/i.test(rawMsg)
+    ) {
+      return { kind: 'network', message: networkMessage };
+    }
+    return {
+      kind: error?.kind || 'http',
+      message: sanitizeApiErrorDetail(rawMsg, fallbackMessage),
+    };
+  }
+
+  /**
+   * Extract a safe, uniform error summary from a failed Fetch Response without
+   * throwing if the upstream returns HTML or malformed JSON.
+   */
+  async function readApiErrorPayload(response, fallbackMessage = 'Request failed.') {
+    const status = Number(response?.status || 0);
+    const kind = status === HTTP_RATE_LIMIT
+      ? 'rate_limit'
+      : (status >= HTTP_SERVER_ERROR ? 'provider' : 'http');
+    const statusFallback = status > 0 ? `${fallbackMessage} (HTTP ${status})` : fallbackMessage;
+    if (!response) {
+      return { status, kind, message: fallbackMessage };
+    }
+
+    let rawDetail = '';
+    try {
+      const contentType = typeof response.headers?.get === 'function'
+        ? String(response.headers.get('content-type') || '').toLowerCase()
+        : '';
+      if (contentType.includes('application/json') || typeof response.text !== 'function') {
+        const body = await response.json();
+        if (typeof body?.detail === 'string') {
+          rawDetail = body.detail;
+        } else if (Array.isArray(body?.detail)) {
+          rawDetail = body.detail.map((item) => item?.msg).filter(Boolean).join('; ');
+        } else if (typeof body?.message === 'string') {
+          rawDetail = body.message;
+        } else if (typeof body?.error === 'string') {
+          rawDetail = body.error;
+        }
+      } else {
+        const text = await response.text();
+        const parsed = parseJsonSafely(text, null);
+        if (parsed && typeof parsed === 'object') {
+          rawDetail = typeof parsed.detail === 'string'
+            ? parsed.detail
+            : (typeof parsed.message === 'string' ? parsed.message : '');
+        } else if (!/<\s*!doctype|<\s*html/i.test(text)) {
+          rawDetail = text;
+        }
+      }
+    } catch (err) {
+      _warnSafely(`Unable to parse error response (HTTP ${status})`, err?.message || err);
+    }
+
+    return {
+      status,
+      kind,
+      message: sanitizeApiErrorDetail(rawDetail, statusFallback),
+    };
+  }
+
   global.QyverixSecurity = {
     ALLOWED_PRIORITIES,
     ALLOWED_SEVERITIES,
@@ -579,5 +737,11 @@
     buildShareSummaryData,
     buildShareSummaryHtml,
     resolveCollabSessionSync,
+    parseJsonSafely,
+    safeStorageGetJson,
+    safeStorageSetJson,
+    sanitizeApiErrorDetail,
+    classifyApiError,
+    readApiErrorPayload,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
