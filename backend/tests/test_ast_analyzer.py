@@ -1,6 +1,7 @@
 """Tests for the AST-based Python analyzer."""
 
-from app.services.ast_analyzer import analyze, analyze_python_ast
+import pytest
+from app.services.ast_analyzer import MAX_SOURCE_CHARS, analyze, analyze_python_ast
 
 
 def _types(code: str) -> list[str]:
@@ -358,3 +359,86 @@ def test_issue_shape_snippet_only_from_analyze():
     assert all("snippet" not in i and "code_context" not in i for i in ast_issues)
     full = [i for i in analyze(_UNREACHABLE_SNIPPET) if i["type"] == "Unreachable Code"]
     assert full and all(i["snippet"] and i["code_context"] == "" for i in full)
+
+
+# ── Input validation ──────────────────────────────────────────────────────────
+
+_NON_STRING_INPUTS = [
+    None,
+    42,
+    3.14,
+    True,
+    b"eval(x)",
+    bytearray(b"x=1"),
+    ["x=1"],
+    {"x": 1},
+    object(),
+]
+
+
+@pytest.mark.parametrize("value", _NON_STRING_INPUTS)
+def test_analyze_rejects_non_string_input(value):
+    with pytest.raises(TypeError, match="source must be str"):
+        analyze(value)
+
+
+@pytest.mark.parametrize("value", _NON_STRING_INPUTS)
+def test_analyze_python_ast_rejects_non_string_input(value):
+    with pytest.raises(TypeError, match="source must be str"):
+        analyze_python_ast(value)
+
+
+@pytest.mark.parametrize("code", ["", "   \n\t"])
+def test_empty_and_whitespace_return_no_issues(code):
+    assert analyze_python_ast(code) == []
+    assert analyze(code) == []
+
+
+def test_max_size_boundary():
+    code = "x = 1\n"
+    padding = "#" * (MAX_SOURCE_CHARS - len(code) - 1)
+    at_limit = code + padding + "\n"
+    assert len(at_limit) == MAX_SOURCE_CHARS
+    assert analyze_python_ast(at_limit) == []
+    assert analyze(at_limit) == []
+
+    over_limit = at_limit + "#"
+    assert len(over_limit) == MAX_SOURCE_CHARS + 1
+    issues = analyze_python_ast(over_limit)
+    assert len(issues) == 1
+    assert issues[0]["type"] == "Invalid Input"
+    assert issues[0]["severity"] == "error"
+    assert issues[0]["line"] == 1
+    with pytest.raises(ValueError, match="character limit"):
+        analyze(over_limit)
+
+
+def test_null_bytes_are_stripped_and_findings_survive():
+    ast_issues = analyze_python_ast("x = 1\n\x00y = eval('1')\n")
+    assert [(i["type"], i["line"]) for i in ast_issues] == [("Eval Usage", 2)]
+    full_issues = analyze("import os\n\x00x = 1\n")
+    assert [(i["type"], i["line"]) for i in full_issues] == [("Unused Import", 1)]
+
+
+def test_leading_bom_is_stripped():
+    ast_issues = analyze_python_ast("\ufefflist = []\n")
+    assert [(i["type"], i["line"]) for i in ast_issues] == [("Builtin Shadowing", 1)]
+    full_issues = analyze("\ufeffimport os\n")
+    assert [(i["type"], i["line"]) for i in full_issues] == [("Unused Import", 1)]
+
+
+def test_surrogate_input_is_invalid_input():
+    code = 'x = "\ud800"'
+    issues = analyze_python_ast(code)
+    assert len(issues) == 1
+    assert issues[0]["type"] == "Invalid Input"
+    assert issues[0]["severity"] == "error"
+    assert issues[0]["line"] == 1
+    with pytest.raises(ValueError) as exc_info:
+        analyze(code)
+    assert not isinstance(exc_info.value, UnicodeEncodeError)
+
+
+def test_analyze_still_raises_syntax_error():
+    with pytest.raises(SyntaxError):
+        analyze("def f(:\n pass")

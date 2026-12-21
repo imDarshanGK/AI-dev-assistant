@@ -48,3 +48,6 @@ vscode-extension/extension.js
 *.db
 assistant.db
 backend/assistant.db
+
+# Local implementation notes
+docs/AST_ANALYZER_VALIDATION_IMPLEMENTATION_PLAN.md
