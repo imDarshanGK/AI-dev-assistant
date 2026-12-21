@@ -4084,11 +4084,15 @@ cursor:pointer;
       let historyLanguageFilter = "";
       let historyIssueFilter = "";
       let currentResult = null;
-      let selectedLang = 'python';
+      const VALID_LANGUAGES = ['python', 'javascript', 'typescript', 'java', 'cpp'];
+      const savedLang = localStorage.getItem('qyx_selected_lang');
+      let selectedLang = VALID_LANGUAGES.includes(savedLang) ? savedLang : 'python';
       const LOCAL_API_BASE = 'http://localhost:8000';
       const REMOTE_API_BASE = 'https://qyverixai.onrender.com';
 
-      let selectedMode = 'analyze';
+      const VALID_MODES = ['analyze', 'explain', 'debug', 'suggest'];
+      const savedMode = localStorage.getItem('qyx_selected_mode');
+      let selectedMode = VALID_MODES.includes(savedMode) ? savedMode : 'analyze';
       let selectedZipFile = null;
       let appLang = localStorage.getItem('qyx_lang') || 'en';
 
@@ -4561,6 +4565,7 @@ cursor:pointer;
       ═══════════════════════════════════════════════════════════════ */
       function setLanguage(lang) {
         selectedLang = lang;
+        localStorage.setItem('qyx_selected_lang', lang);
 
         // 1. Update the visual tabs
         document.querySelectorAll('.lang-tab').forEach(t => {
@@ -4595,6 +4600,7 @@ cursor:pointer;
         if (!button) return;
 
         selectedMode = mode;
+        localStorage.setItem('qyx_selected_mode', mode);
         document.querySelectorAll('.mode-btn').forEach(x => {
           x.classList.remove('active');
           x.setAttribute('aria-pressed', 'false');
@@ -4606,7 +4612,6 @@ cursor:pointer;
       document.querySelectorAll('.mode-btn').forEach(b => {
         b.addEventListener('click', () => setMode(b.dataset.mode));
       });
-
       document.addEventListener('keydown', e => {
         if (!(e.ctrlKey || e.metaKey) || !e.altKey) return;
 
@@ -6739,6 +6744,9 @@ int main() {
       // Initialize language
       setAppLanguage(appLang);
       syncApiStatusText();
+
+      setLanguage(selectedLang);
+      setMode(selectedMode);
 
       loadTheme();
       fetchHistory();
