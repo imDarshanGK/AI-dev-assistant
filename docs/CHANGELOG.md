@@ -41,14 +41,6 @@ All notable changes to QyverixAI are documented in this file.
 - Tightened the `Missing __init__` regex (`[^:]*` → `[^:\n]*`) so the class
   header stays on a single line and classes that do define `__init__` are not
   flagged once multi-line matching is enabled.
-- Cross-origin browsers now see rate-limit responses. The rate limiter ran
-  outside the CORS middleware, so its `429` had no
-  `Access-Control-Allow-Origin` header and the frontend reported a network
-  failure instead of "Rate limit exceeded"; each preflight `OPTIONS` request
-  also used up one unit of quota, halving the limit for browser clients. CORS
-  is now the outermost middleware, and `Retry-After`, `X-RateLimit-*`,
-  `X-Process-Time-Ms`, `X-Cache` and `X-QyverixAI-Version` are listed in
-  `Access-Control-Expose-Headers` so scripts can read them.
 - `/debugging/` and `/analyze/` no longer answer 500 for ordinary Python. Any
   function containing `global` / `nonlocal`, a `{**mapping}` dict display, a
   keyword-only lambda or a `match` statement crashed the AST analyzer with
@@ -74,6 +66,14 @@ All notable changes to QyverixAI are documented in this file.
   JSON. Share deletions are now recorded through `record_audit` like every
   other audited action, and the listing returns existing non-JSON `details` as
   `{"message": ...}` instead of failing.
+- Cross-origin browsers now see rate-limit responses. The rate limiter ran
+  outside the CORS middleware, so its `429` had no
+  `Access-Control-Allow-Origin` header and the frontend reported a network
+  failure instead of "Rate limit exceeded"; each preflight `OPTIONS` request
+  also used up one unit of quota, halving the limit for browser clients. CORS
+  is now the outermost middleware, and `Retry-After`, `X-RateLimit-*`,
+  `X-Process-Time-Ms`, `X-Cache` and `X-QyverixAI-Version` are listed in
+  `Access-Control-Expose-Headers` so scripts can read them.
 
 ### Fixed
 - Improved database service error handling: safer idempotent schema migrations,
