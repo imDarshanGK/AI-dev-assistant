@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 import re
+from urllib.parse import urlparse
 
 import httpx
 
@@ -26,6 +27,7 @@ _MAX_MESSAGE_CHARS = 4_000
 _MAX_HISTORY_ITEM_CHARS = 4_000
 _MAX_HISTORY_TURNS = 8
 _DEFAULT_MAX_CODE_CHARS = 50_000
+_MAX_RETRY_AFTER_SECONDS = 30.0
 
 _FENCE_OPEN = re.compile(r"^```(?:json)?\s*\n?", re.IGNORECASE)
 _FENCE_CLOSE = re.compile(r"\n?```\s*$")
@@ -35,13 +37,24 @@ _CLOSING_TAG_RE = re.compile(
 
 
 class LLMAnalysisError(Exception):
-    pass
+    def __init__(
+        self,
+        message: str,
+        *,
+        error_code: str | None = None,
+        retryable: bool = False,
+        status_code: int | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.error_code = error_code or message.split(":", 1)[0].strip()
+        self.retryable = retryable
+        self.status_code = status_code
 
 
 class LLMAnalysisClient:
     def __init__(self) -> None:
         self.api_key = settings.llm_api_key
-        self.base_url = settings.llm_base_url.rstrip("/")
+        self.base_url = (settings.llm_base_url or "").strip().rstrip("/")
         self.model = settings.llm_model
         self.timeout_seconds = settings.llm_timeout_seconds
         self.max_retries = settings.llm_max_retries
@@ -49,12 +62,48 @@ class LLMAnalysisClient:
 
     @property
     def enabled(self) -> bool:
-        return bool(settings.llm_enabled and self.api_key)
+        return bool(
+            settings.llm_enabled
+            and isinstance(self.api_key, str)
+            and self.api_key.strip()
+        )
 
     @property
     def provider_name(self) -> str:
         """Stable provider label for API responses (matches chat endpoints)."""
         return "openai-compatible"
+
+    def _validate_base_url(self) -> str:
+        base_url = (self.base_url or "").strip().rstrip("/")
+        parsed = urlparse(base_url)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            raise LLMAnalysisError(
+                "invalid_configuration: invalid llm_base_url",
+                error_code="invalid_configuration",
+                retryable=False,
+            )
+        return base_url
+
+    @staticmethod
+    def _parse_retry_after(response: httpx.Response) -> float | None:
+        headers = getattr(response, "headers", None)
+        if not headers or not hasattr(headers, "get"):
+            return None
+        raw = headers.get("Retry-After")
+        if raw is None:
+            return None
+        try:
+            seconds = float(str(raw).strip())
+        except (TypeError, ValueError):
+            return None
+        if seconds <= 0:
+            return None
+        return min(seconds, _MAX_RETRY_AFTER_SECONDS)
+
+    def _backoff_delay(self, attempt: int, retry_after: float | None = None) -> float:
+        if retry_after is not None:
+            return retry_after
+        return self.retry_backoff * (2**attempt)
 
     @staticmethod
     def _max_code_limit() -> int:
@@ -152,12 +201,76 @@ class LLMAnalysisClient:
                     "invalid_input: message content must be a non-empty string"
                 )
 
+    @staticmethod
+    def _parse_completion_response(response: httpx.Response) -> str:
+        try:
+            data = response.json()
+        except ValueError as exc:
+            raise LLMAnalysisError(
+                "invalid_llm_response: malformed JSON body",
+                error_code="invalid_llm_response",
+                retryable=True,
+            ) from exc
+
+        if not isinstance(data, dict):
+            raise LLMAnalysisError(
+                "invalid_llm_response: response root must be a JSON object",
+                error_code="invalid_llm_response",
+                retryable=True,
+            )
+
+        choices = data.get("choices")
+        if not isinstance(choices, list) or not choices:
+            raise LLMAnalysisError(
+                "invalid_llm_response: missing choices",
+                error_code="invalid_llm_response",
+                retryable=True,
+            )
+
+        first_choice = choices[0]
+        if not isinstance(first_choice, dict):
+            raise LLMAnalysisError(
+                "invalid_llm_response: invalid choice entry",
+                error_code="invalid_llm_response",
+                retryable=True,
+            )
+
+        msg_obj = first_choice.get("message")
+        if not isinstance(msg_obj, dict):
+            raise LLMAnalysisError(
+                "invalid_llm_response: missing message object",
+                error_code="invalid_llm_response",
+                retryable=True,
+            )
+
+        raw_content = msg_obj.get("content")
+        if not isinstance(raw_content, str):
+            raise LLMAnalysisError(
+                "invalid_llm_response: missing message content",
+                error_code="invalid_llm_response",
+                retryable=True,
+            )
+
+        message = raw_content.strip()
+        if not message:
+            raise LLMAnalysisError(
+                "empty_llm_response",
+                error_code="empty_llm_response",
+                retryable=True,
+            )
+        return message
+
     async def _chat_completion(
-        self, messages: list[dict], temperature: float = 0.2
+        self,
+        messages: list[dict],
+        temperature: float = 0.2,
+        *,
+        retry_transient: bool = True,
     ) -> str:
         if not self.enabled:
-            raise LLMAnalysisError("llm_disabled")
+            raise LLMAnalysisError("llm_disabled", error_code="llm_disabled")
 
+        base_url = self._validate_base_url()
         self._validate_messages(messages)
         if not isinstance(temperature, (int, float)) or not (0.0 <= temperature <= 2.0):
             raise LLMAnalysisError("invalid_input: temperature out of range")
@@ -168,39 +281,108 @@ class LLMAnalysisClient:
             "temperature": temperature,
         }
 
+        api_key = (self.api_key or "").strip()
         headers = {
-            "Authorization": f"Bearer {self.api_key}",
+            "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
         }
 
-        url = f"{self.base_url}/chat/completions"
-        try:
-            async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
-                response = await client.post(url, headers=headers, json=payload)
-            response.raise_for_status()
-            data = response.json()
-            if not isinstance(data, dict):
-                raise LLMAnalysisError("invalid_llm_response")
-            choices = data.get("choices")
-            if not isinstance(choices, list) or not choices:
-                raise LLMAnalysisError("invalid_llm_response")
-            first_choice = choices[0] if isinstance(choices[0], dict) else {}
-            msg_obj = (
-                first_choice.get("message")
-                if isinstance(first_choice.get("message"), dict)
-                else {}
-            )
-            raw_content = msg_obj.get("content")
-            if not isinstance(raw_content, str):
-                raise LLMAnalysisError("invalid_llm_response")
-            message = raw_content.strip()
-            if not message:
-                raise LLMAnalysisError("empty_llm_response")
-            return message
-        except LLMAnalysisError:
-            raise
-        except Exception as exc:
-            raise LLMAnalysisError(str(exc)) from exc
+        url = f"{base_url}/chat/completions"
+        max_attempts = (self.max_retries + 1) if retry_transient else 1
+        last_error: LLMAnalysisError | None = None
+
+        for attempt in range(max_attempts):
+            retry_after: float | None = None
+            try:
+                async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
+                    response = await client.post(url, headers=headers, json=payload)
+                response.raise_for_status()
+                return self._parse_completion_response(response)
+            except LLMAnalysisError as exc:
+                last_error = exc
+                logger.warning(
+                    "llm_completion_invalid_response attempt=%s/%s code=%s",
+                    attempt + 1,
+                    max_attempts,
+                    exc.error_code,
+                )
+            except httpx.HTTPStatusError as exc:
+                status_code = exc.response.status_code
+                is_retryable = status_code == 429 or status_code >= 500
+                if status_code == 429:
+                    retry_after = self._parse_retry_after(exc.response)
+                error_code = (
+                    "rate_limited"
+                    if status_code == 429
+                    else (
+                        "provider_server_error"
+                        if status_code >= 500
+                        else "provider_client_error"
+                    )
+                )
+                last_error = LLMAnalysisError(
+                    f"http_error: status={status_code}",
+                    error_code=error_code,
+                    retryable=is_retryable,
+                    status_code=status_code,
+                )
+                logger.warning(
+                    "llm_completion_http_error attempt=%s/%s status=%s code=%s retryable=%s",
+                    attempt + 1,
+                    max_attempts,
+                    status_code,
+                    error_code,
+                    is_retryable,
+                )
+                if not is_retryable:
+                    raise last_error from exc
+            except httpx.TimeoutException as exc:
+                last_error = LLMAnalysisError(
+                    "timeout: llm request timed out",
+                    error_code="timeout",
+                    retryable=True,
+                )
+                logger.warning(
+                    "llm_completion_timeout attempt=%s/%s",
+                    attempt + 1,
+                    max_attempts,
+                )
+                if attempt >= max_attempts - 1:
+                    raise last_error from exc
+            except httpx.RequestError as exc:
+                last_error = LLMAnalysisError(
+                    f"connection_error: {exc.__class__.__name__}",
+                    error_code="connection_error",
+                    retryable=True,
+                )
+                logger.warning(
+                    "llm_completion_connection_error attempt=%s/%s error_type=%s",
+                    attempt + 1,
+                    max_attempts,
+                    exc.__class__.__name__,
+                )
+                if attempt >= max_attempts - 1:
+                    raise last_error from exc
+            except Exception as exc:
+                logger.warning(
+                    "llm_completion_unexpected_error attempt=%s/%s error_type=%s",
+                    attempt + 1,
+                    max_attempts,
+                    exc.__class__.__name__,
+                )
+                raise LLMAnalysisError(
+                    f"unexpected_error: {exc.__class__.__name__}",
+                    error_code="unexpected_error",
+                    retryable=False,
+                ) from exc
+
+            if last_error and last_error.retryable and attempt < max_attempts - 1:
+                await asyncio.sleep(self._backoff_delay(attempt, retry_after))
+                continue
+            break
+
+        assert last_error is not None
+        raise last_error
 
     @staticmethod
     def _strip_markdown_fences(raw_text: str) -> str:
@@ -216,28 +398,46 @@ class LLMAnalysisClient:
         missing = sorted(_STRUCTURED_REQUIRED_KEYS - set(data.keys()))
         if missing:
             raise LLMAnalysisError(
-                f"invalid_json_schema missing_keys={','.join(missing)}"
+                f"invalid_json_schema missing_keys={','.join(missing)}",
+                error_code="invalid_json_schema",
+                retryable=True,
             )
         return data
 
     @staticmethod
     def _extract_json(raw_text: str, *, require_structured_keys: bool = False) -> dict:
         if not isinstance(raw_text, str):
-            raise LLMAnalysisError("invalid_json_payload")
+            raise LLMAnalysisError(
+                "invalid_json_payload",
+                error_code="invalid_json_payload",
+                retryable=True,
+            )
         candidate = LLMAnalysisClient._strip_markdown_fences(raw_text)
 
         start = candidate.find("{")
         end = candidate.rfind("}")
         if start == -1 or end == -1 or end <= start:
-            raise LLMAnalysisError("invalid_json_payload")
+            raise LLMAnalysisError(
+                "invalid_json_payload",
+                error_code="invalid_json_payload",
+                retryable=True,
+            )
 
         try:
             parsed = json.loads(candidate[start : end + 1])
         except json.JSONDecodeError as exc:
-            raise LLMAnalysisError("invalid_json_payload") from exc
+            raise LLMAnalysisError(
+                "invalid_json_payload",
+                error_code="invalid_json_payload",
+                retryable=True,
+            ) from exc
 
         if not isinstance(parsed, dict):
-            raise LLMAnalysisError("invalid_json_payload")
+            raise LLMAnalysisError(
+                "invalid_json_payload",
+                error_code="invalid_json_payload",
+                retryable=True,
+            )
 
         if require_structured_keys:
             return LLMAnalysisClient._validate_structured_payload(parsed)
@@ -245,7 +445,7 @@ class LLMAnalysisClient:
 
     async def summarize_code(self, code: str, language_guess: str) -> str:
         if not self.enabled:
-            raise LLMAnalysisError("llm_disabled")
+            raise LLMAnalysisError("llm_disabled", error_code="llm_disabled")
 
         safe_code = self._escape_xml_delimiters(
             self._validate_code(code, required=True)
@@ -272,15 +472,20 @@ class LLMAnalysisClient:
                 ],
                 temperature=0.2,
             )
-        except LLMAnalysisError:
+        except LLMAnalysisError as exc:
+            logger.warning("llm_summary_failed code=%s", exc.error_code)
             raise
         except Exception as exc:
-            logger.warning("llm_summary_failed detail=%s", str(exc))
-            raise LLMAnalysisError(str(exc)) from exc
+            logger.warning("llm_summary_failed error_type=%s", exc.__class__.__name__)
+            raise LLMAnalysisError(
+                f"unexpected_error: {exc.__class__.__name__}",
+                error_code="unexpected_error",
+                retryable=False,
+            ) from exc
 
     async def analyze_code_structured(self, code: str, language_guess: str) -> dict:
         if not self.enabled:
-            raise LLMAnalysisError("llm_disabled")
+            raise LLMAnalysisError("llm_disabled", error_code="llm_disabled")
 
         safe_code = self._escape_xml_delimiters(
             self._validate_code(code, required=True)
@@ -314,38 +519,26 @@ class LLMAnalysisClient:
         ]
 
         max_attempts = self.max_retries + 1
-        last_error: Exception | None = None
+        last_error: LLMAnalysisError | None = None
 
         for attempt in range(max_attempts):
             try:
-                raw = await self._chat_completion(messages, temperature=0.1)
+                raw = await self._chat_completion(
+                    messages, temperature=0.1, retry_transient=False
+                )
                 return self._extract_json(raw, require_structured_keys=True)
             except LLMAnalysisError as exc:
-                if str(exc) == "llm_disabled":
-                    raise
                 last_error = exc
                 logger.warning(
-                    "llm_structured_parse_failed attempt=%s detail=%s",
+                    "llm_structured_analysis_failed attempt=%s/%s code=%s retryable=%s",
                     attempt + 1,
-                    str(exc),
+                    max_attempts,
+                    exc.error_code,
+                    exc.retryable,
                 )
-                if attempt < max_attempts - 1:
-                    sleep_time = self.retry_backoff * (2**attempt)
-                    await asyncio.sleep(sleep_time)
-                    continue
-                break
-            except Exception as exc:
-                last_error = exc
-                logger.warning(
-                    "llm_structured_analysis_failed attempt=%s detail=%s",
-                    attempt + 1,
-                    str(exc),
-                )
-                if attempt < max_attempts - 1:
-                    sleep_time = self.retry_backoff * (2**attempt)
-                    await asyncio.sleep(sleep_time)
-                    continue
-                break
+                if not exc.retryable or attempt >= max_attempts - 1:
+                    break
+                await asyncio.sleep(self._backoff_delay(attempt))
 
         detail = str(last_error) if last_error else "retries_exhausted"
         logger.warning(
@@ -353,13 +546,15 @@ class LLMAnalysisClient:
             max_attempts,
             detail,
         )
-        raise LLMAnalysisError(detail) from last_error
+        if last_error is not None:
+            raise last_error
+        raise LLMAnalysisError(detail)
 
     async def chat_reply(
         self, message: str, code: str | None, history: list[str], level: str
     ) -> str:
         if not self.enabled:
-            raise LLMAnalysisError("llm_disabled")
+            raise LLMAnalysisError("llm_disabled", error_code="llm_disabled")
 
         safe_level = self._validate_level(level)
         safe_message = self._escape_xml_delimiters(self._validate_message(message))
@@ -381,21 +576,34 @@ class LLMAnalysisClient:
 
         history_text = "\n".join(safe_history)
 
-        return await self._chat_completion(
-            [
-                {"role": "system", "content": prompt},
-                {
-                    "role": "user",
-                    # SECURITY FIX: Isolate user input with XML delimiters
-                    "content": (
-                        f"<chat_history>\n{history_text}\n</chat_history>\n\n"
-                        f"<user_code>\n{safe_code}\n</user_code>\n\n"
-                        f"<user_question>\n{safe_message}\n</user_question>"
-                    ),
-                },
-            ],
-            temperature=0.2,
-        )
+        try:
+            return await self._chat_completion(
+                [
+                    {"role": "system", "content": prompt},
+                    {
+                        "role": "user",
+                        # SECURITY FIX: Isolate user input with XML delimiters
+                        "content": (
+                            f"<chat_history>\n{history_text}\n</chat_history>\n\n"
+                            f"<user_code>\n{safe_code}\n</user_code>\n\n"
+                            f"<user_question>\n{safe_message}\n</user_question>"
+                        ),
+                    },
+                ],
+                temperature=0.2,
+            )
+        except LLMAnalysisError as exc:
+            logger.warning("llm_chat_reply_failed code=%s", exc.error_code)
+            raise
+        except Exception as exc:
+            logger.warning(
+                "llm_chat_reply_failed error_type=%s", exc.__class__.__name__
+            )
+            raise LLMAnalysisError(
+                f"unexpected_error: {exc.__class__.__name__}",
+                error_code="unexpected_error",
+                retryable=False,
+            ) from exc
 
 
 llm_analysis_client = LLMAnalysisClient()
