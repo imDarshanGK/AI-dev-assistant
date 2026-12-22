@@ -5,6 +5,20 @@ All notable changes to QyverixAI are documented in this file.
 ## [Unreleased]
 
 ### Added
+- Added a bucketed Prometheus request latency histogram
+  (`qyverixai_analyze_request_duration_seconds`, labelled by `endpoint`,
+  `cache_status`, and `outcome`) across core analysis endpoints (`/analyze/`,
+  `/analyze/stream`, `/analyze/zip/`, `/explanation/`, `/debugging/`, and
+  `/suggestions/`) (#1404).
+- Added a responsive, accessible Shared Analysis Summary panel
+  (`#shareSummaryPanel`) in `frontend/index.html` backed by share parsing and
+  expiry helpers in `frontend/security-utils.js`, letting users inspect shared
+  link metadata, 7-day expiry status, and a summary overview via token/URL or
+  `?share=` query parameter before loading the full report (#1409).
+- Added a quick plain-text summary copy/export action (`#export-txt-btn`) in
+  `frontend/index.html` backed by `QyverixSecurity.buildPlainTextSummary` in
+  `frontend/security-utils.js`, formatting key findings and quality scores
+  consistently across single-file and ZIP project analyses (#1402).
 - Added hybrid rule+LLM analysis to `POST /analyze/`: LLM enrichment
   (explanation insight, suggestions, `optimized_version`) layered on top of
   deterministic rule-based debugging, with graceful `degraded` fallback on LLM
@@ -25,6 +39,15 @@ All notable changes to QyverixAI are documented in this file.
   parse failures.
 
 ### Fixed
+- Hardened API, timeout, provider, and `localStorage` persistence error handling
+  in `frontend/index.html` and `frontend/security-utils.js` (`parseJsonSafely`,
+  `safeStorageGetJson`, `safeStorageSetJson`, `classifyApiError`,
+  `readApiErrorPayload`) so failures log actionable warnings, produce consistent
+  UI-safe messages, and never crash or leak raw internals (#1343).
+- Collaboration sync failures and unexpected WebSocket disconnects in
+  `frontend/index.html` now surface a **Retry Sync** button (`#collabRetryBtn`)
+  and preserve pending local edits across reconnects instead of overwriting the
+  editor on `session_state` (#1406).
 - History entries now encode the stored language label before it is inserted
   into the dashboard list. A crafted `language` value sent to `POST /history/`
   could previously run script in the page on load (#1842).
@@ -73,6 +96,13 @@ All notable changes to QyverixAI are documented in this file.
   JSON. Share deletions are now recorded through `record_audit` like every
   other audited action, and the listing returns existing non-JSON `details` as
   `{"message": ...}` instead of failing.
+- Accounts scheduled for deletion are now actually erased. `POST
+  /user/data-purge` marks the account as pending deletion and promises erasure
+  after 30 days, but nothing ever called `erase_expired_user_data`; the
+  scheduler now runs it every hour. The user's share links are deleted with
+  the account, both by that job and by `DELETE /admin/users/{id}`: they used
+  to stay publicly readable, and on a database that enforces foreign keys
+  (PostgreSQL) the leftover rows made the deletion fail.
 
 ### Fixed
 - Improved database service error handling: safer idempotent schema migrations,

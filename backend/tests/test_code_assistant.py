@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import sys
 
+import pytest
 from app.services.code_assistant import (
     chat_fallback_reply,
     debug_code,
@@ -198,3 +199,27 @@ def test_detect_language_respects_alias_hints_when_consistent() -> None:
     assert detect_language("const x = 1;", "js") == "JavaScript"
     assert detect_language("def foo():\n    return 1\n", "js") == "Python"
     assert detect_language("some plain text", "py") == "Python"
+
+
+def test_detect_language_rejects_non_string_code():
+    with pytest.raises(ValueError, match="code must be a string"):
+        detect_language(None)  # type: ignore[arg-type]
+
+
+def test_detect_language_rejects_non_string_hint():
+    with pytest.raises(ValueError, match="language_hint must be a string"):
+        detect_language("print('hi')", hint=123)  # type: ignore[arg-type]
+
+
+def test_full_analysis_rejects_non_string_code():
+    with pytest.raises(ValueError, match="code must be a string"):
+        full_analysis(123)  # type: ignore[arg-type]
+
+
+def test_full_analysis_rejects_non_string_language_hint():
+    with pytest.raises(ValueError, match="language_hint must be a string"):
+        full_analysis("x = 1", language_hint=["python"])  # type: ignore[arg-type]
+
+
+def test_detect_language_treats_blank_hint_as_none():
+    assert detect_language("print('hello')", hint="   ") == "Python"

@@ -132,6 +132,94 @@ The language name that flows between functions is a title-cased key (`"Python"`,
 
 ---
 
+### Suggestions Router (`POST /suggestions/`)
+
+- **Request code is normalized before validation.**
+  - *Behavior:* `CodeRequest.validate_code` strips leading and trailing whitespace (`schemas.py:36-44`). Whitespace-only input is rejected; the 50,000-character limit is checked after stripping.
+
+- **The language hint is optional and not schema-validated.**
+  - *Behavior:* `language` defaults to `None` (`schemas.py:27-34`). The schema description lists five accepted values, but the detector also recognizes Swift, PHP, Rust, Kotlin, and aliases such as `py`, `js`, `ts`, `cpp`, `c++`, `cxx`, `rs`, `kt`, and `kts` (`code_assistant.py:106-124`). Unsupported hints are not rejected by `CodeRequest`; the detector ignores unrecognized hints.
+
+- **The router passes normalized code and the detected language to the suggestion engine.**
+  - *Behavior:* `suggest` calls `detect_language(req.code, req.language)` and then `run_suggestions(req.code, lang)` (`suggestions.py:14-16`). The router does not implement separate language validation or suggestion logic.
+
+---
+#### API Request and Response Reference
+
+**Endpoint:** `POST /suggestions/`
+
+**Example request:**
+
+```json
+{
+  "code": "def divide(a, b):\n    return a / b",
+  "language": "python"
+}
+```
+
+**Example response:**
+
+```json
+{
+  "suggestions": [
+    {
+      "category": "error_handling",
+      "description": "Consider handling division by zero.",
+      "priority": "high"
+    }
+  ],
+  "overall_score": 75,
+  "grade": "B",
+  "next_step": "Add input validation.",
+  "dependencies": []
+}
+```
+
+**Request constraints:**
+
+- `code` is required.
+- Empty or whitespace-only code is rejected.
+- Leading and trailing whitespace is removed before validation.
+- Maximum code length is 50,000 characters after trimming.
+- `language` is optional. If omitted, the backend attempts automatic language detection.
+- The language hint is not strictly validated against the values listed in the schema. Additional languages and aliases are supported by the detector.
+- The request does not accept per-request configuration settings.
+
+**Response structure:**
+
+The endpoint returns a `SuggestionsResponse` containing:
+
+- `suggestions`: List of code improvement suggestions.
+- `overall_score`: Code quality score from 0 to 100.
+- `grade`: Quality grade (A, B, C, D, or F).
+- `next_step`: Recommended next action.
+- `dependencies`: Detected dependencies; defaults to an empty list.
+
+Each suggestion contains a category, description, and priority. Line number, line range, code context, and example are optional fields and may be null.
+
+**Grade ranges:**
+
+- A: 90-100
+- B: 75-89
+- C: 60-74
+- D: 45-59
+- F: Below 45
+
+**Configuration note:**
+
+Language detection and suggestion generation are handled internally by the backend. The suggestions endpoint does not expose configuration options in its request body.
+
+**Rate limiting:**
+
+- The `/explanation/`, `/debugging/`, `/suggestions/`, and `/analyze/` endpoints are rate-limited per client IP.
+- The default limit is 30 requests per 60 seconds.
+- `RATE_LIMIT_PER_MINUTE` controls the request limit. Its default value is `30`.
+- The rate-limit window is fixed at 60 seconds.
+- Exceeding the limit returns HTTP 429 with a rate-limit error message.
+
+
+
+
 ### Suggestion Engine (`run_suggestions`)
 
 - **The documentation check counts marker lines, not coverage.**

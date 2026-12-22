@@ -17,8 +17,13 @@
 <link rel="stylesheet" href="css/syntax.css">  <script>
     (function() {
       const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      const savedTheme = localStorage.getItem('qyx_theme') || (systemDark ? 'dark' : 'light');
-      document.documentElement.setAttribute('data-theme', savedTheme);
+      let savedTheme = '';
+      try {
+        savedTheme = localStorage.getItem('qyx_theme') || '';
+      } catch (err) {
+        console.warn('[QyverixAI theme] Unable to read saved theme:', err?.message || err);
+      }
+      document.documentElement.setAttribute('data-theme', savedTheme || (systemDark ? 'dark' : 'light'));
     })();
   </script>
   <style>
@@ -2066,6 +2071,15 @@ details.issue-card[open] {
       color: var(--red)
     }
 
+    .list-empty + .editor-link {
+      display: block;
+      width: fit-content;
+      margin: 0 auto 16px;
+      color: var(--text);
+      font-size: 0.82rem;
+      text-decoration: underline;
+    }
+
     .list-empty {
       display: flex;
       align-items: center;
@@ -2205,6 +2219,38 @@ details.issue-card[open] {
 
       100% {
         background-position: -200% 0
+      }
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .loading-label {
+      font-size: 0.82rem;
+      color: var(--text3);
+      margin-bottom: 10px;
+    }
+
+    .history-list .shimmer-card {
+      height: 40px;
+      margin: 8px 12px;
+    }
+
+    .history-list[aria-busy="true"] .history-item,
+    .item-load-btn[aria-busy="true"] {
+      opacity: 0.5;
+      cursor: progress;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .shimmer-card {
+        animation: none;
       }
     }
 
@@ -2549,6 +2595,22 @@ details.issue-card[open] {
   color: var(--text2);
 }
 
+.collab-status.is-error {
+  color: var(--red);
+  font-weight: 600;
+}
+
+.collab-drawer button.collab-retry-btn {
+  border-color: var(--orange);
+  background: rgba(245, 146, 62, 0.16);
+  color: var(--text);
+}
+
+.collab-drawer button.collab-retry-btn:hover:not(:disabled) {
+  border-color: var(--orange);
+  background: rgba(245, 146, 62, 0.24);
+}
+
 .collab-notice {
   margin-top: 14px;
   padding: 10px 12px;
@@ -2651,6 +2713,232 @@ details.issue-card[open] {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   SHARE SUMMARY PANEL (#1409)
+═══════════════════════════════════════════════════════════════ */
+.share-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.share-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border2);
+  background: var(--bg3);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color var(--transition), background var(--transition);
+}
+
+.share-toggle-btn:hover,
+.share-toggle-btn[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.share-summary-panel {
+  margin: 12px 16px 0;
+  padding: 14px;
+  border-radius: var(--r2);
+  background: var(--bg3);
+  border: 1px solid var(--border2);
+}
+
+.share-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.share-panel-title {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.share-lookup-form {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.share-lookup-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border2);
+  background: var(--bg2);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+}
+
+.share-btn-primary,
+.share-btn-secondary {
+  padding: 7px 12px;
+  border-radius: 6px;
+  font-family: var(--font-ui);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity var(--transition), border-color var(--transition);
+}
+
+.share-btn-primary {
+  border: 1px solid #1d4ed8;
+  background: #1d4ed8;
+  color: #ffffff;
+}
+
+.share-btn-primary:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+.share-btn-secondary {
+  border: 1px solid var(--border2);
+  background: var(--bg2);
+  color: var(--text);
+}
+
+.share-btn-secondary:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.share-btn-primary:disabled,
+.share-btn-secondary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.share-status-msg {
+  margin-top: 8px;
+  font-size: 0.76rem;
+  color: var(--text2);
+}
+
+.share-status-msg.is-error {
+  color: var(--red);
+  font-weight: 600;
+}
+
+.share-summary-card {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: var(--r2);
+  background: var(--bg2);
+  border: 1px solid var(--border);
+}
+
+.share-summary-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.share-meta-row,
+.share-stats-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.share-meta-chip,
+.share-stat-pill {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  font-size: 0.72rem;
+  color: var(--text2);
+}
+
+.share-expiry-badge {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  border: 1px solid var(--border2);
+}
+
+.share-expiry-active {
+  color: var(--green);
+  background: rgba(34, 212, 123, 0.12);
+}
+
+.share-expiry-expiring {
+  color: var(--yellow);
+  background: rgba(245, 200, 66, 0.14);
+}
+
+.share-expiry-expired {
+  color: var(--red);
+  background: rgba(242, 87, 87, 0.12);
+}
+
+.share-overview-text {
+  font-size: 0.82rem;
+  color: var(--text);
+  margin-bottom: 8px;
+  line-height: 1.45;
+}
+
+.share-preview-code {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 0.73rem;
+  color: var(--text2);
+  overflow-x: auto;
+  max-height: 92px;
+}
+
+.share-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+@media (max-width: 640px) {
+  .share-summary-panel {
+    margin: 10px 12px 0;
+    padding: 12px;
+  }
+
+  .share-lookup-form {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .share-panel-actions {
+    flex-direction: column;
+  }
 }
 
 </style>
@@ -2895,6 +3183,7 @@ details.issue-card[open] {
           <button class="icon-btn" id="downloadBtn" title="Download results" aria-label="Download analysis results">⬇</button>
           <button class="icon-btn" id="export-pdf-btn" title="Export as PDF"  aria-label="Export analysis results as PDF">📄</button>
           <button class="icon-btn" id="export-md-btn" title="Export as Markdown" aria-label="Export analysis results as Markdown">📝</button>
+          <button class="icon-btn" id="export-txt-btn" type="button" title="Copy plain text summary" aria-label="Copy plain text summary">📋</button>
         </div>
 
       </div>
@@ -2903,8 +3192,38 @@ details.issue-card[open] {
       <div class="panel" style="grid-column:2">
         <div class="panel-header">
           <div class="panel-title" data-i18n="results_title">Analysis Results</div>
-          <div class="panel-actions"></div>
+          <div class="panel-actions">
+            <button class="share-toggle-btn" id="shareInspectorBtn" type="button" aria-expanded="false" aria-controls="shareSummaryPanel">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="18" cy="5" r="3"/>
+                <circle cx="6" cy="12" r="3"/>
+                <circle cx="18" cy="19" r="3"/>
+                <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/>
+                <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+              </svg>
+              <span>Shared Link</span>
+            </button>
+          </div>
         </div>
+        <section id="shareSummaryPanel" class="share-summary-panel" aria-labelledby="sharePanelTitle" hidden>
+          <div class="share-panel-header">
+            <h2 id="sharePanelTitle" class="share-panel-title">Shared Analysis Summary</h2>
+            <button class="icon-btn" id="sharePanelCloseBtn" type="button" aria-label="Close shared link summary panel">✕</button>
+          </div>
+          <form id="shareLookupForm" class="share-lookup-form">
+            <label for="shareTokenInput" class="share-sr-only">Share token or URL</label>
+            <input id="shareTokenInput" type="text" placeholder="Paste share token or ?share= link..." autocomplete="off">
+            <button id="shareInspectBtn" class="share-btn-primary" type="submit">Inspect</button>
+          </form>
+          <div id="shareStatusMsg" class="share-status-msg" role="status" aria-live="polite">Enter a share token or open a link with ?share= to preview metadata and expiry before loading.</div>
+          <div id="shareSummaryBody" hidden>
+            <div id="shareSummaryCard"></div>
+            <div class="share-panel-actions">
+              <button id="openSharedReportBtn" class="share-btn-primary" type="button">Open Full Report</button>
+              <button id="copyShareLinkBtn" class="share-btn-secondary" type="button">Copy Share Link</button>
+            </div>
+          </div>
+        </section>
 <div id="issue-summary-card" style="display:none; margin:14px 18px 0;"></div>
         <div class="result-tabs" role="tablist" aria-label="Result Tabs" style="margin-bottom:12px">
           <button class="result-tab active" id="tab-explain" data-rtab="explain" role="tab" aria-selected="true" aria-controls="pane-explain">
@@ -3094,6 +3413,7 @@ cursor:pointer;
         </div>
         <div class="history-list" id="historyList" aria-live="polite">
           <div class="list-empty" data-i18n="empty_history">No history yet. Run your first analysis.</div>
+          <a class="editor-link" href="#codeEditor" data-i18n="shortcut_focus">Focus editor</a>
         </div>
         <div class="history-pagination-row" id="historyPagination" style="display:flex; justify-content:space-between; align-items:center; padding:8px 16px; border-top:1px solid var(--border); font-size:0.75rem;">
           <button id="btnPrevHistory" class="btn-clear" style="padding:4px 10px; font-size:0.7rem;" disabled>&laquo; Prev</button>
@@ -3107,7 +3427,8 @@ cursor:pointer;
           <button class="btn-clear" id="clearFavsBtn" aria-label="Clear saved favorites" data-i18n-aria-label="btn_clear" data-i18n="btn_clear">Clear</button>
         </div>
         <div class="fav-list" id="favList" aria-live="polite">
-          <div class="list-empty" data-i18n="empty_favorites">No favorites saved yet.</div>
+          <div class="list-empty" data-i18n="empty_favorites">Analyze code, then select the star to save a favorite.</div>
+          <a class="editor-link" href="#codeEditor" data-i18n="shortcut_focus">Focus editor</a>
         </div>
       </div>
     </div>
@@ -3150,6 +3471,9 @@ cursor:pointer;
       ═══════════════════════════════════════════════════════════════ */
       const TRANSLATIONS = {
         en: {
+          loading_results: "Analyzing your code…",
+          loading_history: "Loading history…",
+          empty_history_filtered: "No entries match your search or filters.",
           lang_select_label: "Select language",
           lang_option_en: "English",
           lang_option_ta: "தமிழ் (Tamil)",
@@ -3217,7 +3541,7 @@ cursor:pointer;
           history_order_label: "Order:",
           history_order_desc: "Desc",
           history_order_asc: "Asc",
-          empty_favorites: "No favorites saved yet.",
+          empty_favorites: "Analyze code, then select the star to save a favorite.",
           btn_clear: "Clear",
           footer_license: "MIT License",
           footer_built_for: "Built for the open source community",
@@ -3229,6 +3553,8 @@ cursor:pointer;
           toast_please_paste: "Please paste some code first.",
           toast_saved_favorites: "Saved to favorites",
           toast_report_downloaded: "Report downloaded",
+          toast_summary_copied: "Plain text summary copied!",
+          toast_summary_copy_failed: "Unable to copy plain text summary.",
           toast_sample_loaded: "Sample code loaded — click Analyze!",
           toast_history_cleared: "History cleared",
           toast_favorites_cleared: "Favorites cleared",
@@ -3258,6 +3584,9 @@ cursor:pointer;
           favorite_entry_label: "Load favorite entry for {lang} at {time}"
         },
         ta: {
+          loading_results: "உங்கள் குறியீடு பகுப்பாய்வு செய்யப்படுகிறது…",
+          loading_history: "வரலாறு ஏற்றப்படுகிறது…",
+          empty_history_filtered: "உங்கள் தேடல் அல்லது வடிகட்டிகளுக்குப் பொருந்தும் பதிவுகள் இல்லை.",
           lang_select_label: "மொழியைத் தேர்ந்தெடுக்கவும்",
           lang_option_en: "English",
           lang_option_ta: "தமிழ் (Tamil)",
@@ -3325,7 +3654,7 @@ cursor:pointer;
           history_order_label: "வரிசை:",
           history_order_desc: "இறங்குவரிசை",
           history_order_asc: "ஏறுவரிசை",
-          empty_favorites: "இன்னும் பிடித்தவை எதுவும் சேமிக்கப்படவில்லை.",
+          empty_favorites: "குறியீட்டைப் பகுப்பாய்வு செய்து, பிடித்தவையாகச் சேமிக்க நட்சத்திரத்தைத் தேர்ந்தெடுக்கவும்.",
           btn_clear: "அழி",
           footer_license: "எம்ஐடி உரிமம் (MIT License)",
           footer_built_for: "திறந்த மூல சமூகத்திற்காக உருவாக்கப்பட்டது",
@@ -3337,6 +3666,8 @@ cursor:pointer;
           toast_please_paste: "தயவுசெய்து முதலில் குறியீட்டை ஒட்டவும்.",
           toast_saved_favorites: "பிடித்தவற்றில் சேமிக்கப்பட்டது",
           toast_report_downloaded: "அறிக்கை பதிவிறக்கம் செய்யப்பட்டது",
+          toast_summary_copied: "எளிய உரை சுருக்கம் நகலெடுக்கப்பட்டது!",
+          toast_summary_copy_failed: "எளிய உரை சுருக்கத்தை நகலெடுக்க முடியவில்லை.",
           toast_sample_loaded: "மாதிரிக் குறியீடு ஏற்றப்பட்டது — பகுப்பாய் என்பதைக் கிளிக் செய்க!",
           toast_history_cleared: "வரலாறு அழிக்கப்பட்டது",
           toast_favorites_cleared: "பிடித்தவை அழிக்கப்பட்டன",
@@ -3366,6 +3697,9 @@ cursor:pointer;
           favorite_entry_label: "{lang} இல் {time} நேரத்தில் உள்ள பிடித்த பதிவை ஏற்று"
         },
         hi: {
+          loading_results: "आपके कोड का विश्लेषण हो रहा है…",
+          loading_history: "इतिहास लोड हो रहा है…",
+          empty_history_filtered: "आपकी खोज या फ़िल्टर से कोई प्रविष्टि मेल नहीं खाती।",
           lang_select_label: "भाषा चुनें",
           lang_option_en: "English",
           lang_option_ta: "தமிழ் (Tamil)",
@@ -3433,7 +3767,7 @@ cursor:pointer;
           history_order_label: "क्रम:",
           history_order_desc: "अवरोही",
           history_order_asc: "आरोही",
-          empty_favorites: "अभी तक कोई पसंदीदा सहेजा नहीं गया है।",
+          empty_favorites: "कोड का विश्लेषण करें, फिर पसंदीदा में सहेजने के लिए तारा चुनें।",
           btn_clear: "साफ करें",
           footer_license: "एमआईटी लाइसेंस (MIT License)",
           footer_built_for: "ओपन सोर्स समुदाय के लिए निर्मित",
@@ -3445,6 +3779,8 @@ cursor:pointer;
           toast_please_paste: "कृपया पहले कुछ कोड पेस्ट करें।",
           toast_saved_favorites: "पसंदीदा में सहेजा गया",
           toast_report_downloaded: "रिपोर्ट डाउनलोड हो गई",
+          toast_summary_copied: "सादा पाठ सारांश कॉपी किया गया!",
+          toast_summary_copy_failed: "सादा पाठ सारांश कॉपी नहीं हो सका।",
           toast_sample_loaded: "सैंपल कोड लोड हो गया — विश्लेषण पर क्लिक करें!",
           toast_history_cleared: "इतिहास साफ कर दिया गया",
           toast_favorites_cleared: "पसंदीदा साफ कर दिए गए",
@@ -3474,6 +3810,9 @@ cursor:pointer;
           favorite_entry_label: "{time} पर {lang} के लिए पसंदीदा प्रविष्टि लोड करें"
         },
         fr: {
+          loading_results: "Analyse de votre code…",
+          loading_history: "Chargement de l'historique…",
+          empty_history_filtered: "Aucune entrée ne correspond à votre recherche ou à vos filtres.",
           lang_select_label: "Choisir la langue",
           lang_option_en: "English",
           lang_option_ta: "தமிழ் (Tamil)",
@@ -3541,7 +3880,7 @@ cursor:pointer;
           history_order_label: "Ordre :",
           history_order_desc: "Décroissant",
           history_order_asc: "Croissant",
-          empty_favorites: "Aucun favori enregistré pour le moment.",
+          empty_favorites: "Analysez le code, puis sélectionnez l’étoile pour l’ajouter aux favoris.",
           btn_clear: "Effacer",
           footer_license: "Licence MIT",
           footer_built_for: "Conçu pour la communauté open source",
@@ -3553,6 +3892,8 @@ cursor:pointer;
           toast_please_paste: "Veuillez d'abord coller du code.",
           toast_saved_favorites: "Enregistré dans les favoris",
           toast_report_downloaded: "Rapport téléchargé",
+          toast_summary_copied: "Résumé en texte brut copié !",
+          toast_summary_copy_failed: "Impossible de copier le résumé en texte brut.",
           toast_sample_loaded: "Exemple de code chargé — cliquez sur Analyser !",
           toast_history_cleared: "Historique effacé",
           toast_favorites_cleared: "Favoris effacés",
@@ -3584,20 +3925,71 @@ cursor:pointer;
       };
 
       const MAX_HISTORY = 50;
-      let history = JSON.parse(localStorage.getItem('qyx_history') || '[]');
+      const DEFAULT_API_TIMEOUT_MS = 8000;
+      const ANALYZE_TIMEOUT_MS = 30000;
+      const ZIP_ANALYZE_TIMEOUT_MS = 60000;
+
+      function readStorageValue(key, fallback = '') {
+        try {
+          return localStorage.getItem(key) || fallback;
+        } catch (err) {
+          console.warn(`[QyverixAI storage] Unable to read "${key}":`, err?.message || err);
+          return fallback;
+        }
+      }
+
+      function writeStorageValue(key, value) {
+        try {
+          localStorage.setItem(key, value);
+          return true;
+        } catch (err) {
+          console.warn(`[QyverixAI storage] Unable to write "${key}":`, err?.message || err);
+          return false;
+        }
+      }
+
+      function removeStorageValue(key) {
+        try {
+          localStorage.removeItem(key);
+        } catch (err) {
+          console.warn(`[QyverixAI storage] Unable to remove "${key}":`, err?.message || err);
+        }
+      }
+
+      function readStorageList(key) {
+        return window.QyverixSecurity?.safeStorageGetJson
+          ? window.QyverixSecurity.safeStorageGetJson(key, [])
+          : [];
+      }
+
+      function writeStorageList(key, items) {
+        const res = window.QyverixSecurity?.safeStorageSetJson
+          ? window.QyverixSecurity.safeStorageSetJson(key, items)
+          : { ok: writeStorageValue(key, JSON.stringify(items)), error: null };
+        if (!res.ok) {
+          console.warn(`[QyverixAI persistence] Failed saving "${key}":`, res.error);
+        }
+        return res.ok;
+      }
+
+      let history = readStorageList('qyx_history');
       let analyticsHistory = [];
-      let favorites = JSON.parse(localStorage.getItem('qyx_favorites') || '[]');
+      let favorites = readStorageList('qyx_favorites');
       let historySearchTerm = "";
       let historyLanguageFilter = "";
       let historyIssueFilter = "";
       let currentResult = null;
-      let selectedLang = 'python';
+      const VALID_LANGUAGES = ['python', 'javascript', 'typescript', 'java', 'cpp'];
+      const savedLang = readStorageValue('qyx_selected_lang');
+      let selectedLang = VALID_LANGUAGES.includes(savedLang) ? savedLang : 'python';
       const LOCAL_API_BASE = 'http://localhost:8000';
       const REMOTE_API_BASE = 'https://qyverixai.onrender.com';
 
-      let selectedMode = 'analyze';
+      const VALID_MODES = ['analyze', 'explain', 'debug', 'suggest'];
+      const savedMode = readStorageValue('qyx_selected_mode');
+      let selectedMode = VALID_MODES.includes(savedMode) ? savedMode : 'analyze';
       let selectedZipFile = null;
-      let appLang = localStorage.getItem('qyx_lang') || 'en';
+      let appLang = readStorageValue('qyx_lang', 'en');
 
       /* ═══════════════════════════════════════════════════════════════
          DOM REFS
@@ -3620,7 +4012,8 @@ cursor:pointer;
         favBtn: 'Save current analysis to favorites',
         downloadBtn: 'Download analysis results',
         'export-pdf-btn': 'Export analysis as PDF',
-        'export-md-btn': 'Export analysis as Markdown'
+        'export-md-btn': 'Export analysis as Markdown',
+        'export-txt-btn': 'Copy plain text summary'
       };
 
       Object.entries(resultActionLabels).forEach(([id, label]) => {
@@ -3646,16 +4039,20 @@ cursor:pointer;
       }
 
       const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      const initialTheme = localStorage.getItem('qyx_theme') || (systemDark ? 'dark' : 'light');
 
-      document.documentElement.setAttribute('data-theme', initialTheme);
-      setThemeIcon(initialTheme);
+      function loadTheme() {
+        const theme = readStorageValue('qyx_theme') || (systemDark ? 'dark' : 'light');
+        document.documentElement.setAttribute('data-theme', theme);
+        setThemeIcon(theme);
+      }
+
+      loadTheme();
 
       document.getElementById('themeToggle').addEventListener('click', () => {
         const cur = document.documentElement.getAttribute('data-theme');
         const next = cur === 'dark' ? 'light' : 'dark';
         document.documentElement.setAttribute('data-theme', next);
-        localStorage.setItem('qyx_theme', next);
+        writeStorageValue('qyx_theme', next);
         setThemeIcon(next);
       });
 
@@ -3668,7 +4065,7 @@ cursor:pointer;
 
       function setAppLanguage(lang) {
         appLang = lang;
-        localStorage.setItem('qyx_lang', lang);
+        writeStorageValue('qyx_lang', lang);
         document.documentElement.setAttribute('lang', lang);
 
         // Sync select dropdown
@@ -3755,7 +4152,7 @@ cursor:pointer;
       }
 
       function getApiBase() {
-        const configuredBase = ((apiUrlInput && apiUrlInput.value) || localStorage.getItem('qyx_apiUrl') || '').trim();
+        const configuredBase = ((apiUrlInput && apiUrlInput.value) || readStorageValue('qyx_apiUrl')).trim();
         if (configuredBase) return configuredBase.replace(/\/$/, '');
         return getDefaultApiBase(window.location);
       }
@@ -3775,20 +4172,41 @@ cursor:pointer;
       function persistApiBase(base) {
         const normalized = String(base || '').replace(/\/$/, '');
         if (!normalized) return;
-        localStorage.setItem('qyx_apiUrl', normalized);
+        writeStorageValue('qyx_apiUrl', normalized);
         if (apiUrlInput) apiUrlInput.value = normalized;
       }
 
-      async function fetchWithApiFallback(base, path, options) {
+      async function parseResponseError(response, fallbackMessage) {
+        if (window.QyverixSecurity?.readApiErrorPayload) {
+          return window.QyverixSecurity.readApiErrorPayload(response, fallbackMessage);
+        }
+        return { status: response?.status || 0, kind: 'http', message: fallbackMessage };
+      }
+
+      function formatUiError(error, fallbackMessage) {
+        if (window.QyverixSecurity?.classifyApiError) {
+          return window.QyverixSecurity.classifyApiError(error, { fallbackMessage });
+        }
+        return { kind: 'unknown', message: fallbackMessage };
+      }
+
+      async function fetchWithApiFallback(base, path, options = {}) {
         const normalizedBase = String(base || '').replace(/\/$/, '');
+        const { timeoutMs, signal, ...restOptions } = options;
+        const buildFetchOptions = () => (
+          signal
+            ? { ...restOptions, signal }
+            : (timeoutMs ? { ...restOptions, signal: AbortSignal.timeout(timeoutMs) } : { ...restOptions })
+        );
+
         try {
-          const response = await fetch(`${normalizedBase}${path}`, options);
+          const response = await fetch(`${normalizedBase}${path}`, buildFetchOptions());
           return { response, baseUsed: normalizedBase, fallbackUsed: false };
         } catch (err) {
           const fallbackBase = getApiFallbackBase(normalizedBase);
-
           if (!fallbackBase) throw err;
-          const response = await fetch(`${fallbackBase}${path}`, options);
+          console.warn(`[QyverixAI API] Primary base "${normalizedBase}" failed for ${path}; trying fallback:`, err?.message || err);
+          const response = await fetch(`${fallbackBase}${path}`, buildFetchOptions());
           return { response, baseUsed: fallbackBase, fallbackUsed: true };
         }
       }
@@ -4032,6 +4450,7 @@ cursor:pointer;
       ═══════════════════════════════════════════════════════════════ */
       function setLanguage(lang) {
         selectedLang = lang;
+        writeStorageValue('qyx_selected_lang', lang);
 
         // 1. Update the visual tabs
         document.querySelectorAll('.lang-tab').forEach(t => {
@@ -4066,6 +4485,7 @@ cursor:pointer;
         if (!button) return;
 
         selectedMode = mode;
+        writeStorageValue('qyx_selected_mode', mode);
         document.querySelectorAll('.mode-btn').forEach(x => {
           x.classList.remove('active');
           x.setAttribute('aria-pressed', 'false');
@@ -4077,7 +4497,6 @@ cursor:pointer;
       document.querySelectorAll('.mode-btn').forEach(b => {
         b.addEventListener('click', () => setMode(b.dataset.mode));
       });
-
       document.addEventListener('keydown', e => {
         if (!(e.ctrlKey || e.metaKey) || !e.altKey) return;
 
@@ -4134,7 +4553,7 @@ cursor:pointer;
         if (!apiUrlInput || !apiStatusText) return;
         const base = getApiBase();
         try {
-          const { response: r, baseUsed, fallbackUsed } = await fetchWithApiFallback(base, '/health', { signal: AbortSignal.timeout(5000) });
+          const { response: r, baseUsed, fallbackUsed } = await fetchWithApiFallback(base, '/health', { timeoutMs: 5000 });
           if (fallbackUsed) persistApiBase(baseUsed);
           if (r.ok) {
             apiDot?.classList.add('connected');
@@ -4145,18 +4564,29 @@ cursor:pointer;
               toast(getTranslation('toast_api_reachable'), 'success');
             }
           } else {
+            const errInfo = await parseResponseError(r, 'Health check failed');
+            console.warn('[QyverixAI ping] API health check returned error:', errInfo);
             apiDot?.classList.remove('connected');
             apiStatusText.dataset.status = 'error';
             apiStatusText.dataset.statusCode = String(r.status);
             syncApiStatusText();
+            if (notify) {
+              toast(errInfo.message, 'error');
+            }
           }
-        } catch {
+        } catch (err) {
+          const classified = formatUiError(err, getTranslation('toast_api_unreachable'));
+          console.warn(`[QyverixAI ping] API check (${classified.kind}) failed:`, err?.message || err);
           apiDot?.classList.remove('connected');
           apiStatusText.dataset.status = 'unreachable';
           delete apiStatusText.dataset.statusCode;
           syncApiStatusText();
           if (notify) {
-            toast(getTranslation('toast_api_unreachable'), 'error');
+            if (classified.kind === 'timeout') {
+              toast(classified.message, 'error');
+            } else {
+              toast(getTranslation('toast_api_unreachable'), 'error');
+            }
           }
         }
       }
@@ -4224,14 +4654,16 @@ cursor:pointer;
             const { response: res, baseUsed, fallbackUsed } = await fetchWithApiFallback(base, '/analyze/zip/', {
               method: 'POST',
               body: formData,
-              signal: AbortSignal.timeout(60000),
+              timeoutMs: ZIP_ANALYZE_TIMEOUT_MS,
             });
             if (fallbackUsed) {
               persistApiBase(baseUsed);
             }
             if (!res.ok) {
-              const err = await res.json().catch(() => ({}));
-              throw new Error(err.detail || `HTTP ${res.status}`);
+              const errInfo = await parseResponseError(res, 'ZIP analysis failed');
+              const apiErr = new Error(errInfo.message);
+              apiErr.kind = errInfo.kind;
+              throw apiErr;
             }
             const data = await res.json();
             currentResult = data;
@@ -4250,14 +4682,16 @@ cursor:pointer;
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ code, language: selectedLang }),
-            signal: AbortSignal.timeout(30000),
+            timeoutMs: ANALYZE_TIMEOUT_MS,
           });
           if (fallbackUsed) {
             persistApiBase(baseUsed);
           }
           if (!res.ok) {
-            const err = await res.json().catch(() => ({}));
-            throw new Error(err.detail || `HTTP ${res.status}`);
+            const errInfo = await parseResponseError(res, 'Analysis request failed');
+            const apiErr = new Error(errInfo.message);
+            apiErr.kind = errInfo.kind;
+            throw apiErr;
           }
           const data = await res.json();
           const elapsed = res.headers.get('X-Process-Time-Ms');
@@ -4286,8 +4720,10 @@ cursor:pointer;
           resultActions.style.display = 'flex';
 
         } catch (err) {
-          toast(getTranslation('toast_analysis_failed').replace('{message}', err.message), 'error');
-         
+          const classified = formatUiError(err, 'Analysis failed');
+          console.error(`[QyverixAI analyze] Request (${classified.kind}) failed:`, err?.message || err);
+          toast(getTranslation('toast_analysis_failed').replace('{message}', classified.message), 'error');
+
           resetResults();
         } finally {
           analyzeBtn.classList.remove('loading');
@@ -4299,6 +4735,9 @@ cursor:pointer;
          RENDER RESULTS
       ═══════════════════════════════════════════════════════════════ */
       function renderResults(result, code) {
+        ['explainResult', 'debugResult', 'suggestResult'].forEach(id => {
+          document.getElementById(id).removeAttribute('aria-busy');
+        });
         if (result.files) {
           renderZipResults(result);
           return;
@@ -4309,6 +4748,14 @@ cursor:pointer;
   renderIssueSummaryCard(result.debugging);
 }
         if (result.suggestions) renderSuggest(result.suggestions);
+
+        // Single-mode runs fill one pane; clear placeholders from the others.
+        if (!result.explanation) showPaneEmpty('Explain');
+        if (!result.debugging) {
+          showPaneEmpty('Debug');
+          document.getElementById('issue-summary-card').style.display = 'none';
+        }
+        if (!result.suggestions) showPaneEmpty('Suggest');
 
         // Auto-switch to relevant tab
         const tabOrder = { analyze: 'explain', explain: 'explain', debug: 'debug', suggest: 'suggest' };
@@ -4365,6 +4812,9 @@ cursor:pointer;
   `;
 }
       function renderZipResults(project) {
+        ['explainResult', 'debugResult', 'suggestResult'].forEach(id => {
+          document.getElementById(id).removeAttribute('aria-busy');
+        });
         ['emptyExplain', 'emptyDebug', 'emptySuggest'].forEach(id => {
           document.getElementById(id).style.display = 'none';
         });
@@ -4925,11 +5375,30 @@ cursor:pointer;
         ['explainResult', 'debugResult', 'suggestResult'].forEach(id => {
           const el = document.getElementById(id);
           el.style.display = 'block';
-          el.innerHTML = shims;
+          el.setAttribute('aria-busy', 'true');
+          el.innerHTML = `<p class="loading-label" role="status" data-i18n="loading_results">${getTranslation('loading_results')}</p>${shims}`;
         });
         ['emptyExplain', 'emptyDebug', 'emptySuggest'].forEach(id => {
           document.getElementById(id).style.display = 'none';
         });
+        // Don't leave the previous run's counts and actions next to placeholders.
+        ['explainBadge', 'debugBadge', 'suggestBadge'].forEach(id => {
+          document.getElementById(id).textContent = '';
+        });
+        resultActions.style.display = 'none';
+        document.getElementById('engineBar').style.display = 'none';
+        timeInfo.textContent = '';
+        document.getElementById('issue-summary-card').style.display = 'none';
+      }
+
+      // Return one pane to its empty state (nothing was produced for it).
+      function showPaneEmpty(name) {
+        const result = document.getElementById(`${name.toLowerCase()}Result`);
+        result.style.display = 'none';
+        result.innerHTML = '';
+        result.removeAttribute('aria-busy');
+        document.getElementById(`empty${name}`).style.display = 'flex';
+        document.getElementById(`${name.toLowerCase()}Badge`).textContent = '';
       }
 
       function resetResults() {
@@ -4937,6 +5406,7 @@ cursor:pointer;
           const el = document.getElementById(id);
           el.style.display = 'none';
           el.innerHTML = '';
+          el.removeAttribute('aria-busy');
         });
         ['emptyExplain', 'emptyDebug', 'emptySuggest'].forEach(id => {
           document.getElementById(id).style.display = 'flex';
@@ -5043,16 +5513,16 @@ cursor:pointer;
           score: result.suggestions?.overall_score ?? result.overall_project_score ?? null,
           issue_count: issue_count
         };
-        let localHistory = JSON.parse(localStorage.getItem('qyx_history') || '[]');
+        let localHistory = readStorageList('qyx_history');
         localHistory.unshift(localEntry);
         if (localHistory.length > MAX_HISTORY) localHistory = localHistory.slice(0, MAX_HISTORY);
-        localStorage.setItem('qyx_history', JSON.stringify(localHistory));
+        writeStorageList('qyx_history', localHistory);
 
         // 2. Save to backend if connected
         const apiBase = getApiBase();
         try {
           const score = result.suggestions?.overall_score ?? result.overall_project_score ?? null;
-          await fetch(`${apiBase}/history/`, {
+          const res = await fetch(`${apiBase}/history/`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -5061,45 +5531,65 @@ cursor:pointer;
               score,
               issue_count,
               result_json: JSON.stringify(result)
-            })
+            }),
+            signal: AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS),
           });
+          if (!res.ok) {
+            const errInfo = await parseResponseError(res, 'Failed to save history entry');
+            throw new Error(errInfo.message);
+          }
           historyOffset = 0;
           await fetchHistory();
           await fetchAnalyticsHistory();
         } catch (err) {
+          console.warn('[QyverixAI history] Remote save failed; keeping local entry:', err?.message || err);
           loadLocalHistory();
           renderHistory();
           renderAnalytics();
         }
       }
 
+      function showHistoryLoading() {
+        const list = document.getElementById('historyList');
+        if (!list) return;
+        list.setAttribute('aria-busy', 'true');
+        // Keep existing rows (dimmed) to avoid flicker while paging or searching.
+        if (!list.querySelector('.history-item')) {
+          list.innerHTML = `<span class="sr-only" data-i18n="loading_history">${getTranslation('loading_history')}</span>`
+            + '<div class="shimmer-card" aria-hidden="true"></div>'.repeat(3);
+        }
+      }
+
       async function fetchHistory() {
         const apiBase = getApiBase();
+        showHistoryLoading();
         try {
           const endpoint = historySearchTerm
             ? `${apiBase}/history/search?q=${encodeURIComponent(historySearchTerm)}&limit=100`
             : `${apiBase}/history/?limit=${historyLimit}&offset=${historyOffset}&sort_by=${historySortBy}&order=${historyOrder}`;
 
-          const res = await fetch(endpoint);
-          if (res.ok) {
-            const data = await res.json();
+          // Time out so an unresponsive backend can't leave the placeholder up.
+          const res = await fetch(endpoint, { signal: AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS) });
+          if (!res.ok) {
+            const errInfo = await parseResponseError(res, 'Failed to load history');
+            throw new Error(errInfo.message);
+          }
+          const data = await res.json();
 
-            if (historySearchTerm) {
-              history = Array.isArray(data) ? data : [];
-              historyTotal = history.length;
-            } else {
-              history = data.items;
-              historyTotal = data.meta.total;
-            }
+          if (historySearchTerm) {
+            history = Array.isArray(data) ? data : [];
+            historyTotal = history.length;
+          } else {
+            history = Array.isArray(data?.items) ? data.items : [];
+            historyTotal = Number(data?.meta?.total ?? history.length);
+          }
 
-            renderHistory();
-            renderAnalytics();
-            updatePaginationUI();
-
-            return;
-        }
+          renderHistory();
+          renderAnalytics();
+          updatePaginationUI();
+          return;
         } catch (err) {
-          // Fallback to local storage on fetch error
+          console.warn('[QyverixAI history] Fetch failed; using local fallback:', err?.message || err);
         }
         loadLocalHistory();
         renderHistory();
@@ -5111,19 +5601,21 @@ cursor:pointer;
 
         try {
             const res = await fetch(
-                `${apiBase}/history/?limit=100&offset=0&sort_by=timestamp&order=desc`
+                `${apiBase}/history/?limit=100&offset=0&sort_by=timestamp&order=desc`,
+                { signal: AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS) }
             );
 
-            if (!res.ok) return;
+            if (!res.ok) {
+              const errInfo = await parseResponseError(res, 'Failed to load analytics history');
+              throw new Error(errInfo.message);
+            }
 
             const data = await res.json();
-
-            analyticsHistory = data.items;
-
+            analyticsHistory = Array.isArray(data?.items) ? data.items : [];
             renderAnalytics();
-
         } catch (err) {
-            analyticsHistory = JSON.parse(localStorage.getItem("qyx_history") || "[]");
+            console.warn('[QyverixAI analytics] Fetch failed; using local fallback:', err?.message || err);
+            analyticsHistory = readStorageList("qyx_history");
             renderAnalytics();
         }
     }
@@ -5132,19 +5624,28 @@ cursor:pointer;
         if(!confirm("Delete this history entry?")) return;
         const apiBase = getApiBase();
 
-        const res = await fetch(`${apiBase}/history/${id}`,{
-          method: "DELETE"
-        });
+        try {
+          const res = await fetch(`${apiBase}/history/${encodeURIComponent(id)}`, {
+            method: "DELETE",
+            signal: AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS),
+          });
 
-        if(res.ok) {
-          fetchHistory();
-        } else {
-          toast("Failed to delete entry","error");
+          if(res.ok) {
+            fetchHistory();
+          } else {
+            const errInfo = await parseResponseError(res, 'Failed to delete entry');
+            console.warn('[QyverixAI history] Delete failed:', errInfo);
+            toast(errInfo.message, 'error');
+          }
+        } catch (err) {
+          const classified = formatUiError(err, 'Failed to delete entry');
+          console.warn('[QyverixAI history] Delete request failed:', err?.message || err);
+          toast(classified.message, 'error');
         }
       }
 
       function loadLocalHistory() {
-        let localHistory = JSON.parse(localStorage.getItem('qyx_history') || '[]');
+        let localHistory = readStorageList('qyx_history');
         
         // Sort local history
         localHistory.sort((a, b) => {
@@ -5187,9 +5688,19 @@ cursor:pointer;
         updatePaginationUI();
       }
 
+      function appendEditorLink(list) {
+        const link = document.createElement('a');
+        link.className = 'editor-link';
+        link.href = '#codeEditor';
+        link.dataset.i18n = 'shortcut_focus';
+        link.textContent = getTranslation('shortcut_focus');
+        list.append(link);
+      }
+
       function renderHistory() {
         const listContainer = document.getElementById('historyList');
         if (!listContainer) return;
+        listContainer.removeAttribute('aria-busy');
          
         let filteredHistory = history;
 
@@ -5234,7 +5745,12 @@ else if (historyIssueFilter === "5+") {
   });
 }
         if (!filteredHistory || !filteredHistory.length) {
-          listContainer.innerHTML = `<div class="list-empty" data-i18n="empty_history">${getTranslation('empty_history')}</div>`;
+          const filtered = historySearchTerm || historyLanguageFilter || historyIssueFilter;
+          const key = filtered ? 'empty_history_filtered' : 'empty_history';
+          listContainer.innerHTML = `<div class="list-empty" data-i18n="${key}">${getTranslation(key)}</div>`;
+          if (!filtered) {
+            appendEditorLink(listContainer);
+          }
           return;
         }
 
@@ -5389,10 +5905,19 @@ document.getElementById('historyIssueFilter')
 
         const apiBase = getApiBase();
         try {
-          await fetch(`${apiBase}/history/`, { method: 'DELETE' });
-        } catch (err) {}
+          const res = await fetch(`${apiBase}/history/`, {
+            method: 'DELETE',
+            signal: AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS),
+          });
+          if (!res.ok) {
+            const errInfo = await parseResponseError(res, 'Failed to clear remote history');
+            console.warn('[QyverixAI history] Remote clear failed:', errInfo);
+          }
+        } catch (err) {
+          console.warn('[QyverixAI history] Remote clear request failed:', err?.message || err);
+        }
 
-        localStorage.removeItem('qyx_history');
+        removeStorageValue('qyx_history');
         renderHistory();
         renderAnalytics();
         historyOffset = 0;
@@ -5404,13 +5929,19 @@ document.getElementById('historyIssueFilter')
       async function getHistoryForDownload() {
         const apiBase = getApiBase();
         try {
-          const res = await fetch(`${apiBase}/history/?limit=1000`);
-          if (res.ok) {
-            const data = await res.json();
-            return data.items;
+          const res = await fetch(`${apiBase}/history/?limit=1000`, {
+            signal: AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS),
+          });
+          if (!res.ok) {
+            const errInfo = await parseResponseError(res, 'Failed to fetch history export');
+            throw new Error(errInfo.message);
           }
-        } catch (e) {}
-        return JSON.parse(localStorage.getItem('qyx_history') || '[]');
+          const data = await res.json();
+          if (Array.isArray(data?.items)) return data.items;
+        } catch (err) {
+          console.warn('[QyverixAI history] Export fetch failed; exporting local history:', err?.message || err);
+        }
+        return readStorageList('qyx_history');
       }
 
       document.getElementById('downloadJsonBtn').addEventListener('click', async () => {
@@ -5481,22 +6012,40 @@ document.getElementById('historyIssueFilter')
         if (normalizedId === null) return;
 
         const apiBase = getApiBase();
+        const button = document.querySelector(`.item-load-btn[onclick="loadEntry('${id}')"]`);
+        if (button?.disabled) return;
+        if (button) {
+          button.disabled = true;
+          button.setAttribute('aria-busy', 'true');
+        }
         try {
-          const res = await fetch(`${apiBase}/history/${normalizedId}`);
-          if (res.ok) {
-            const entry = await res.json();
-            const hydrated = {
-              code: entry.code || '',
-              lang: entry.language || 'python',
-              result: entry.result_json ? JSON.parse(entry.result_json) : null
-            };
-            restoreSavedEntry(hydrated);
-            return;
+          const res = await fetch(`${apiBase}/history/${normalizedId}`, { signal: AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS) });
+          if (!res.ok) {
+            const errInfo = await parseResponseError(res, 'Unable to load history entry');
+            throw new Error(errInfo.message);
           }
-        } catch (err) {}
+          const entry = await res.json();
+          const parsedResult = window.QyverixSecurity?.parseJsonSafely
+            ? window.QyverixSecurity.parseJsonSafely(entry.result_json, null)
+            : null;
+          const hydrated = {
+            code: entry.code || '',
+            lang: entry.language || 'python',
+            result: parsedResult
+          };
+          restoreSavedEntry(hydrated);
+          return;
+        } catch (err) {
+          console.warn(`[QyverixAI history] Load entry ${normalizedId} failed; trying local fallback:`, err?.message || err);
+        } finally {
+          if (button) {
+            button.disabled = false;
+            button.removeAttribute('aria-busy');
+          }
+        }
 
         // Fallback to local
-        const history = JSON.parse(localStorage.getItem('qyx_history') || '[]');
+        const history = readStorageList('qyx_history');
         const entry = history.find(h => h.id === normalizedId);
         restoreSavedEntry(entry);
       }
@@ -5518,7 +6067,7 @@ document.getElementById('historyIssueFilter')
         };
         favorites.unshift(entry);
         if (favorites.length > 30) favorites = favorites.slice(0, 30);
-        localStorage.setItem('qyx_favorites', JSON.stringify(favorites));
+        writeStorageList('qyx_favorites', favorites);
         renderFavorites();
         toast(getTranslation('toast_saved_favorites'), 'success');
       });
@@ -5526,6 +6075,7 @@ document.getElementById('historyIssueFilter')
       function renderFavorites() {
         if (!favorites.length) {
           favList.innerHTML = `<div class="list-empty" data-i18n="empty_favorites">${getTranslation('empty_favorites')}</div>`;
+          appendEditorLink(favList);
           return;
         }
         favList.innerHTML = favorites.map(f => {
@@ -5613,8 +6163,7 @@ document.getElementById('historyIssueFilter')
         const normalizedId = Number(id);
 
         favorites = favorites.filter(f => f.id !== normalizedId);
-        localStorage.setItem("qyx_favorites",
-        JSON.stringify(favorites));
+        writeStorageList('qyx_favorites', favorites);
 
         renderFavorites();
 
@@ -5624,7 +6173,7 @@ document.getElementById('clearFavsBtn').addEventListener('click', () => {
   if (!confirm(getTranslation('confirm_clear_favs'))) return;
 
   favorites = [];
-  localStorage.removeItem('qyx_favorites');
+  removeStorageValue('qyx_favorites');
   renderFavorites();
   toast(getTranslation('toast_favorites_cleared'), 'info');
 });
@@ -5653,6 +6202,40 @@ document.getElementById('clearFavsBtn').addEventListener('click', () => {
           URL.revokeObjectURL(url);
         }, 1000);
         toast(getTranslation('toast_report_downloaded'), 'success');
+      });
+
+      async function copyPlainTextToClipboard(text) {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          await navigator.clipboard.writeText(text);
+          return;
+        }
+        const helper = document.createElement('textarea');
+        helper.value = text;
+        helper.setAttribute('readonly', '');
+        helper.style.position = 'fixed';
+        helper.style.opacity = '0';
+        document.body.appendChild(helper);
+        helper.select();
+        const copied = document.execCommand && document.execCommand('copy');
+        document.body.removeChild(helper);
+        if (!copied) {
+          throw new Error('Clipboard unavailable');
+        }
+      }
+
+      document.getElementById('export-txt-btn').addEventListener('click', async () => {
+        if (!currentResult) return;
+        const formatSummary = window.QyverixSecurity?.buildPlainTextSummary;
+        const summaryText = typeof formatSummary === 'function'
+          ? formatSummary(currentResult)
+          : buildReport(currentResult, '');
+        if (!summaryText) return;
+        try {
+          await copyPlainTextToClipboard(summaryText);
+          toast(getTranslation('toast_summary_copied'), 'success');
+        } catch {
+          toast(getTranslation('toast_summary_copy_failed'), 'error');
+        }
       });
 
       // 1. Export as Markdown
@@ -5911,6 +6494,161 @@ int main() {
       window.loadSample = loadSample;
 
       /* ═══════════════════════════════════════════════════════════════
+         SHARED LINK SUMMARY PANEL (#1409)
+      ═══════════════════════════════════════════════════════════════ */
+      const shareInspectorBtn = document.getElementById('shareInspectorBtn');
+      const shareSummaryPanel = document.getElementById('shareSummaryPanel');
+      const sharePanelCloseBtn = document.getElementById('sharePanelCloseBtn');
+      const shareLookupForm = document.getElementById('shareLookupForm');
+      const shareTokenInput = document.getElementById('shareTokenInput');
+      const shareInspectBtn = document.getElementById('shareInspectBtn');
+      const shareStatusMsg = document.getElementById('shareStatusMsg');
+      const shareSummaryBody = document.getElementById('shareSummaryBody');
+      const shareSummaryCard = document.getElementById('shareSummaryCard');
+      const openSharedReportBtn = document.getElementById('openSharedReportBtn');
+      const copyShareLinkBtn = document.getElementById('copyShareLinkBtn');
+      let loadedShareRecord = null;
+
+      function setSharePanelOpen(isOpen) {
+        if (!shareSummaryPanel || !shareInspectorBtn) return;
+        shareSummaryPanel.hidden = !isOpen;
+        shareInspectorBtn.setAttribute('aria-expanded', String(isOpen));
+        if (isOpen && shareTokenInput) {
+          shareTokenInput.focus();
+        }
+      }
+
+      function setShareStatus(message, isError = false) {
+        if (!shareStatusMsg) return;
+        shareStatusMsg.textContent = message;
+        shareStatusMsg.classList.toggle('is-error', isError);
+      }
+
+      function renderSharedSummary(record) {
+        const sec = window.QyverixSecurity;
+        if (!sec || typeof sec.buildShareSummaryData !== 'function' || typeof sec.buildShareSummaryHtml !== 'function') {
+          return;
+        }
+        const summaryData = sec.buildShareSummaryData(record);
+        if (!summaryData) return;
+        shareSummaryCard.innerHTML = sec.buildShareSummaryHtml(summaryData);
+        shareSummaryBody.hidden = false;
+      }
+
+      async function inspectShareToken(rawValue) {
+        const sec = window.QyverixSecurity;
+        const token = sec && typeof sec.extractShareToken === 'function'
+          ? sec.extractShareToken(rawValue)
+          : String(rawValue || '').trim();
+
+        if (!token) {
+          loadedShareRecord = null;
+          if (shareSummaryBody) shareSummaryBody.hidden = true;
+          setShareStatus('Enter a valid share token or ?share= URL.', true);
+          return;
+        }
+
+        if (shareTokenInput) shareTokenInput.value = token;
+        if (shareInspectBtn) shareInspectBtn.disabled = true;
+        setShareStatus('Loading shared analysis summary...', false);
+
+        try {
+          const base = getApiBase();
+          const { response: res, baseUsed, fallbackUsed } = await fetchWithApiFallback(
+            base,
+            `/share/${encodeURIComponent(token)}`,
+            { method: 'GET', timeoutMs: 15000 },
+          );
+          if (fallbackUsed) persistApiBase(baseUsed);
+
+          if (!res.ok) {
+            const errInfo = await parseResponseError(res, 'Shared link unavailable');
+            const apiErr = new Error(errInfo.message);
+            apiErr.kind = errInfo.kind;
+            throw apiErr;
+          }
+
+          const record = await res.json();
+          loadedShareRecord = record;
+          renderSharedSummary(record);
+          setShareStatus('Shared analysis summary loaded. Review details or open the full report.', false);
+        } catch (err) {
+          const classified = formatUiError(err, 'Unable to load shared analysis link.');
+          console.warn(`[QyverixAI share] Inspection (${classified.kind}) failed:`, err?.message || err);
+          loadedShareRecord = null;
+          if (shareSummaryBody) shareSummaryBody.hidden = true;
+          setShareStatus(classified.message, true);
+        } finally {
+          if (shareInspectBtn) shareInspectBtn.disabled = false;
+        }
+      }
+
+      function openLoadedShareReport() {
+        if (!loadedShareRecord) return;
+        const result = loadedShareRecord.result && typeof loadedShareRecord.result === 'object'
+          ? loadedShareRecord.result
+          : {};
+        const detectedLang = String(result.explanation?.language || '').toLowerCase();
+        const matchedTab = detectedLang
+          ? document.querySelector(`.lang-tab[data-lang="${detectedLang}"]`)
+          : null;
+        if (matchedTab) setLanguage(detectedLang);
+
+        const code = typeof loadedShareRecord.code === 'string' ? loadedShareRecord.code : '';
+        editor.value = code;
+        updateEditor();
+        currentResult = result;
+        renderResults(result, code);
+
+        document.getElementById('engineBar').style.display = 'flex';
+        engineInfo.textContent = [result.provider || 'rule-based', result.model || ''].filter(Boolean).join(' · ');
+        timeInfo.textContent = result.analysis_time_ms ? `${result.analysis_time_ms}ms` : '';
+        resultActions.style.display = 'flex';
+        toast('Loaded shared analysis report.', 'success');
+      }
+
+      if (shareInspectorBtn) {
+        shareInspectorBtn.addEventListener('click', () => {
+          setSharePanelOpen(shareSummaryPanel.hidden);
+        });
+      }
+
+      if (sharePanelCloseBtn) {
+        sharePanelCloseBtn.addEventListener('click', () => {
+          setSharePanelOpen(false);
+          shareInspectorBtn?.focus();
+        });
+      }
+
+      if (shareLookupForm) {
+        shareLookupForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          inspectShareToken(shareTokenInput?.value || '');
+        });
+      }
+
+      if (openSharedReportBtn) {
+        openSharedReportBtn.addEventListener('click', openLoadedShareReport);
+      }
+
+      if (copyShareLinkBtn) {
+        copyShareLinkBtn.addEventListener('click', async () => {
+          if (!loadedShareRecord?.id) return;
+          const shareUrl = window.location.protocol === 'file:'
+            ? `?share=${encodeURIComponent(loadedShareRecord.id)}`
+            : `${window.location.origin}${window.location.pathname}?share=${encodeURIComponent(loadedShareRecord.id)}`;
+          try {
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+              await navigator.clipboard.writeText(shareUrl);
+              toast('Share link copied!', 'success');
+            }
+          } catch {
+            toast('Unable to copy share link.', 'error');
+          }
+        });
+      }
+
+      /* ═══════════════════════════════════════════════════════════════
          INIT
       ═══════════════════════════════════════════════════════════════ */
       // Wire up language selector
@@ -5929,6 +6667,9 @@ int main() {
       setAppLanguage(appLang);
       syncApiStatusText();
 
+      setLanguage(selectedLang);
+      setMode(selectedMode);
+
       loadTheme();
       fetchHistory();
       renderFavorites();
@@ -5936,12 +6677,18 @@ int main() {
       fetchAnalyticsHistory();
       updateEditor();
 
+      const initialShareParam = new URLSearchParams(window.location.search).get('share');
+      if (initialShareParam && window.QyverixSecurity?.extractShareToken(initialShareParam)) {
+        setSharePanelOpen(true);
+        inspectShareToken(initialShareParam);
+      }
+
       // Save API URL
       if (apiUrlInput) {
         apiUrlInput.addEventListener('change', () => {
-          localStorage.setItem('qyx_apiUrl', apiUrlInput.value);
+          writeStorageValue('qyx_apiUrl', apiUrlInput.value);
         });
-        const savedUrl = localStorage.getItem('qyx_apiUrl');
+        const savedUrl = readStorageValue('qyx_apiUrl');
         if (savedUrl) apiUrlInput.value = savedUrl;
       }
 
@@ -5960,16 +6707,21 @@ int main() {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ email }),
+            signal: AbortSignal.timeout(10000),
           });
-          const data = await r.json();
           if (r.ok) {
-            toast(data.message, 'success');
+            const data = await r.json().catch(() => ({}));
+            toast(data.message || 'Subscribed successfully.', 'success');
             document.getElementById('digestEmail').value = '';
           } else {
-            toast(data.detail || 'Subscription failed', 'error');
+            const errInfo = await parseResponseError(r, 'Subscription failed');
+            console.warn('[QyverixAI subscribe] Request failed:', errInfo);
+            toast(errInfo.message, 'error');
           }
-        } catch {
-          toast('Could not reach the server.', 'error');
+        } catch (err) {
+          const classified = formatUiError(err, 'Could not reach the server.');
+          console.warn(`[QyverixAI subscribe] Request (${classified.kind}) failed:`, err?.message || err);
+          toast(classified.message, 'error');
         } finally {
           btn.disabled = false;
           btn.textContent = 'Subscribe';
@@ -5986,9 +6738,14 @@ int main() {
   let currentSessionId = '';
   let clientId = '';
   let version = 0;
- let collaborators = [];
+  let collaborators = [];
   let suppressNextInput = false;
   let debounceTimer = null;
+  let manualDisconnect = false;
+  let syncFailed = false;
+  let hasPendingLocalEdits = false;
+  let preserveLocalOnConnect = false;
+  let lastSyncedCode = '';
 
     const editorPanel = editor.closest('.panel') || editor.parentElement;
 
@@ -6053,8 +6810,9 @@ int main() {
         <input id="collabSession" placeholder="Session ID e.g. review-676" aria-label="Session ID"/>
         <button id="collabJoinBtn" type="button">Join Live</button>
         <button id="collabLeaveBtn" type="button" disabled>Leave</button>
+        <button id="collabRetryBtn" class="collab-retry-btn" type="button" hidden>Retry Sync</button>
       </div>
-      <div id="collabStatus" class="collab-status">Live collaboration is not connected.</div>
+      <div id="collabStatus" class="collab-status" role="status" aria-live="polite">Live collaboration is not connected.</div>
     </div>
 
     <section class="collab-drawer-section">
@@ -6083,6 +6841,7 @@ int main() {
   const sessionInput = panel.querySelector('#collabSession');
   const joinBtn = panel.querySelector('#collabJoinBtn');
   const leaveBtn = panel.querySelector('#collabLeaveBtn');
+  const retryBtn = panel.querySelector('#collabRetryBtn');
   const statusEl = panel.querySelector('#collabStatus');
   const usersEl = panel.querySelector('#collabUsers');
   const lineInput = panel.querySelector('#collabLine');
@@ -6152,8 +6911,29 @@ int main() {
     return getApiBase().replace(/^http/, 'ws');
   }
 
-  function setStatus(text) {
+  function setStatus(text, isError = false) {
     statusEl.textContent = text;
+    statusEl.classList.toggle('is-error', Boolean(isError));
+  }
+
+  function setSyncFailed(failed, message) {
+    syncFailed = Boolean(failed);
+    if (retryBtn) {
+      retryBtn.hidden = !syncFailed;
+      retryBtn.disabled = false;
+    }
+    if (message) {
+      setStatus(message, syncFailed);
+    }
+  }
+
+  function clearSyncError() {
+    syncFailed = false;
+    if (retryBtn) {
+      retryBtn.hidden = true;
+      retryBtn.disabled = false;
+    }
+    statusEl.classList.remove('is-error');
   }
 
   function selectedLanguage() {
@@ -6176,8 +6956,14 @@ int main() {
   }
 
   function send(payload) {
-    if (!socket || socket.readyState !== WebSocket.OPEN) return;
-    socket.send(JSON.stringify(payload));
+    if (!socket || socket.readyState !== WebSocket.OPEN) return false;
+    try {
+      socket.send(JSON.stringify(payload));
+      return true;
+    } catch {
+      setSyncFailed(true, 'Failed to sync collaboration update. Click Retry Sync.');
+      return false;
+    }
   }
 
   function updateConnectionUi(isConnected) {
@@ -6347,6 +7133,8 @@ int main() {
     suppressNextInput = true;
     editor.value = message.code || '';
     version = message.version || version;
+    lastSyncedCode = editor.value;
+    hasPendingLocalEdits = false;
 
     editor.dispatchEvent(new Event('input', { bubbles: true }));
 
@@ -6357,40 +7145,81 @@ int main() {
 
   function handleMessage(message) {
     if (message.type === 'session_state') {
-  clientId = message.clientId;
-  version = message.version || 0;
-  collaborators = message.users || [];
+      clientId = message.clientId;
+      version = message.version || 0;
+      collaborators = message.users || [];
 
-  if (message.code) {
-    applyRemoteCode(message);
-  }
+      const localCode = editor.value || '';
+      const resolver = window.QyverixSecurity?.resolveCollabSessionSync;
+      const decision = typeof resolver === 'function'
+        ? resolver({
+          sessionCode: message.code || '',
+          localCode,
+          hasPendingLocalEdits,
+          preserveLocalEdits: preserveLocalOnConnect,
+        })
+        : {
+          applyRemote: Boolean(message.code) && !hasPendingLocalEdits && !preserveLocalOnConnect,
+          pushLocalCode: Boolean(localCode) && (hasPendingLocalEdits || preserveLocalOnConnect || !message.code),
+        };
 
-  renderUsers(collaborators);
-  renderComments(message.comments || []);
-  updateConnectionUi(true);
-  setStatus(`Connected to session "${message.sessionId}" as ${clientId}.`);
-  return;
-}
+      preserveLocalOnConnect = false;
+      renderUsers(collaborators);
+      renderComments(message.comments || []);
+      updateConnectionUi(true);
+
+      if (decision.applyRemote) {
+        applyRemoteCode(message);
+        clearSyncError();
+        setStatus(`Connected to session "${message.sessionId}" as ${clientId}.`);
+        return;
+      }
+
+      if (decision.pushLocalCode) {
+        const pushed = send({
+          type: 'code_update',
+          code: localCode,
+          language: selectedLanguage(),
+          version,
+        });
+        if (!pushed) {
+          setSyncFailed(true, 'Reconnected, but failed to upload local edits. Click Retry Sync.');
+          return;
+        }
+        setStatus(`Syncing preserved local edits to "${message.sessionId}"...`);
+        return;
+      }
+
+      lastSyncedCode = localCode;
+      hasPendingLocalEdits = false;
+      clearSyncError();
+      setStatus(`Connected to session "${message.sessionId}" as ${clientId}.`);
+      return;
+    }
 
     if (message.type === 'presence_update') {
-  collaborators = message.users || [];
-  renderUsers(collaborators);
-  return;
-}
+      collaborators = message.users || [];
+      renderUsers(collaborators);
+      return;
+    }
 
     if (message.type === 'code_update') {
-  version = message.version || version;
+      version = message.version || version;
 
-  if (message.senderId === clientId) {
-    setStatus(`Your edit was synced as v${version}.`);
-    return;
-  }
+      if (message.senderId === clientId) {
+        lastSyncedCode = editor.value || '';
+        hasPendingLocalEdits = false;
+        clearSyncError();
+        setStatus(`Your edit was synced as v${version}.`);
+        return;
+      }
 
-  applyRemoteCode(message);
-  renderRemoteCursors();
-  setStatus(`Synced live update v${version}.`);
-  return;
-}
+      applyRemoteCode(message);
+      renderRemoteCursors();
+      clearSyncError();
+      setStatus(`Synced live update v${version}.`);
+      return;
+    }
 
     if (message.type === 'cursor_update') {
       if (!message.user) {
@@ -6417,20 +7246,21 @@ int main() {
     }
 
     if (message.type === 'sync_required') {
-  applyRemoteCode(message);
-  collaborators = message.users || [];
-  renderUsers(collaborators);
-  renderComments(message.comments || []);
-  renderRemoteCursors();
-  const conflictMessage =
-    'Conflict detected: your local edit was behind the room version, so the latest room state was restored.';
+      applyRemoteCode(message);
+      collaborators = message.users || [];
+      renderUsers(collaborators);
+      renderComments(message.comments || []);
+      renderRemoteCursors();
+      clearSyncError();
+      const conflictMessage =
+        'Conflict detected: your local edit was behind the room version, so the latest room state was restored.';
 
-  setStatus(conflictMessage);
-  showNotice(conflictMessage);
-  setDrawerOpen(true);
+      setStatus(conflictMessage);
+      showNotice(conflictMessage);
+      setDrawerOpen(true);
 
-  return;
-}
+      return;
+    }
 
     if (message.type === 'pong') {
       setStatus(`Connected to session "${currentSessionId}".`);
@@ -6438,77 +7268,155 @@ int main() {
     }
 
     if (message.type === 'error') {
-      setStatus(`Collaboration error: ${message.detail}`);
+      hasPendingLocalEdits = true;
+      setSyncFailed(true, `Collaboration sync error: ${message.detail} — click Retry Sync.`);
     }
   }
 
-  function connect() {
-    const session = sessionInput.value.trim();
+  function connect({ preserveLocalEdits = false } = {}) {
+    const session = (sessionInput.value || currentSessionId).trim();
     const name = nameInput.value.trim() || 'Anonymous';
 
     if (!session) {
-      setStatus('Enter a session ID before joining.');
+      setStatus('Enter a session ID before joining.', true);
       return;
     }
 
+    sessionInput.value = session;
+    currentSessionId = session;
+    manualDisconnect = false;
+    preserveLocalOnConnect = Boolean(preserveLocalEdits) || hasPendingLocalEdits;
+
     if (socket) {
-      socket.close();
+      const staleSocket = socket;
+      socket = null;
+      staleSocket.close();
     }
 
-    currentSessionId = session;
+    if (retryBtn && !retryBtn.hidden) {
+      retryBtn.disabled = true;
+    }
+    setStatus(`Connecting to "${session}"...`);
 
     const url = `${getWsBase()}/collaboration/ws/${encodeURIComponent(session)}?name=${encodeURIComponent(name)}`;
-    socket = new WebSocket(url);
+    const ws = new WebSocket(url);
+    socket = ws;
 
-    socket.addEventListener('open', () => {
+    ws.addEventListener('open', () => {
+      if (ws !== socket) return;
       joinBtn.disabled = true;
       leaveBtn.disabled = false;
       commentBtn.disabled = false;
       setStatus(`Connected to "${session}".`);
       updateConnectionUi(true);
-
-      send({
-        type: 'code_update',
-        code: editor.value || '',
-        language: selectedLanguage(),
-        version
-      });
     });
 
-    socket.addEventListener('message', (event) => {
+    ws.addEventListener('message', (event) => {
+      if (ws !== socket) return;
       try {
         handleMessage(JSON.parse(event.data));
       } catch {
-        setStatus('Received an invalid collaboration message.');
+        setSyncFailed(true, 'Received an invalid collaboration message. Click Retry Sync.');
       }
     });
 
-    socket.addEventListener('close', () => {
+    ws.addEventListener('close', () => {
+      if (ws !== socket) return;
+      socket = null;
       joinBtn.disabled = false;
       leaveBtn.disabled = true;
       commentBtn.disabled = true;
-      setStatus('Live collaboration disconnected.');
       updateConnectionUi(false);
       collaborators = [];
       renderUsers(collaborators);
       renderRemoteCursors();
+
+      if (manualDisconnect) {
+        manualDisconnect = false;
+        clearSyncError();
+        setStatus('Live collaboration disconnected.');
+        return;
+      }
+
+      if ((editor.value || '') !== lastSyncedCode) {
+        hasPendingLocalEdits = true;
+      }
+      setSyncFailed(
+        true,
+        'Collaboration sync failed or disconnected — local edits preserved. Click Retry Sync.',
+      );
     });
 
-    socket.addEventListener('error', () => {
-      setStatus('Could not connect to live collaboration WebSocket.');
+    ws.addEventListener('error', () => {
+      if (ws !== socket) return;
+      if ((editor.value || '') !== lastSyncedCode) {
+        hasPendingLocalEdits = true;
+      }
+      setSyncFailed(
+        true,
+        'Could not connect to live collaboration WebSocket — local edits preserved. Click Retry Sync.',
+      );
     });
   }
 
-  function disconnect() {
-    if (socket) {
-      socket.close();
-      socket = null;
+  function retrySync() {
+    if (retryBtn) {
+      retryBtn.disabled = true;
     }
+
+    if (socket && socket.readyState === WebSocket.OPEN) {
+      setStatus('Retrying collaboration sync...');
+      const sent = send({
+        type: 'code_update',
+        code: editor.value || '',
+        language: selectedLanguage(),
+        version,
+      });
+      if (!sent) {
+        connect({ preserveLocalEdits: true });
+      }
+      return;
+    }
+
+    connect({ preserveLocalEdits: true });
+  }
+
+  function disconnect() {
+    manualDisconnect = true;
+    currentSessionId = '';
+    hasPendingLocalEdits = false;
+    preserveLocalOnConnect = false;
+    clearSyncError();
+
+    if (socket) {
+      const closingSocket = socket;
+      socket = null;
+      closingSocket.close();
+    }
+
+    joinBtn.disabled = false;
+    leaveBtn.disabled = true;
+    commentBtn.disabled = true;
+    updateConnectionUi(false);
+    collaborators = [];
+    renderUsers(collaborators);
+    renderRemoteCursors();
+    setStatus('Live collaboration disconnected.');
   }
 
   editor.addEventListener('input', () => {
     if (suppressNextInput) return;
-    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+
+    if (currentSessionId) {
+      hasPendingLocalEdits = (editor.value || '') !== lastSyncedCode;
+    }
+
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      if (syncFailed) {
+        setStatus('Local edits preserved — click Retry Sync to reconnect.', true);
+      }
+      return;
+    }
 
     clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
@@ -6519,10 +7427,10 @@ int main() {
         version
       });
     }, 250);
-      send({
-        type: 'cursor_update',
-        cursor: getCursorPayload()
-      });
+    send({
+      type: 'cursor_update',
+      cursor: getCursorPayload()
+    });
   });
 
   editor.addEventListener('keyup', () => {
@@ -6562,8 +7470,11 @@ int main() {
     commentText.value = '';
   });
 
-  joinBtn.addEventListener('click', connect);
+  joinBtn.addEventListener('click', () => connect());
   leaveBtn.addEventListener('click', disconnect);
+  if (retryBtn) {
+    retryBtn.addEventListener('click', retrySync);
+  }
 
   setInterval(() => {
     send({ type: 'ping' });
