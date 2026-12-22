@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from ..database import get_db
@@ -15,6 +18,7 @@ from ..observability import (
 from ..schemas import SubscribeRequest, SubscribeResponse, UnsubscribeRequest
 from ..services.email_service import _generate_token
 
+logger = logging.getLogger(__name__)
 router = APIRouter(tags=["subscribe"])
 
 
@@ -47,6 +51,36 @@ def _process_unsubscribe(
     return None
 
 
+def _duplicate_subscription() -> HTTPException:
+    SUBSCRIBE_ATTEMPTS_TOTAL.labels(result="duplicate").inc()
+    return HTTPException(
+        status_code=409,
+        detail="This email is already subscribed to the weekly digest.",
+    )
+
+
+def _save_subscription(db: Session, email: str) -> None:
+    """Check for a concurrent signup after rolling back a failed write."""
+    try:
+        db.commit()
+    except SQLAlchemyError as exc:
+        db.rollback()
+        if isinstance(exc, IntegrityError):
+            # The unsubscribe token is unique too. Confirm the email conflict.
+            active = (
+                db.query(DigestSubscription.id)
+                .filter_by(email=email, is_active=True)
+                .first()
+            )
+            if active is not None:
+                raise _duplicate_subscription() from exc
+
+        logger.error("subscription_save_failed error=%s", type(exc).__name__)
+        raise HTTPException(
+            status_code=500, detail="Could not save subscription."
+        ) from exc
+
+
 @router.post("/", response_model=SubscribeResponse)
 def subscribe(body: SubscribeRequest, db: Session = Depends(get_db)):
     """Subscribe an email address to the weekly digest."""
@@ -58,14 +92,10 @@ def subscribe(body: SubscribeRequest, db: Session = Depends(get_db)):
 
     if existing:
         if existing.is_active:
-            SUBSCRIBE_ATTEMPTS_TOTAL.labels(result="duplicate").inc()
-            raise HTTPException(
-                status_code=409,
-                detail="This email is already subscribed to the weekly digest.",
-            )
+            raise _duplicate_subscription()
         existing.is_active = True
         existing.unsubscribe_token = _generate_token()
-        db.commit()
+        _save_subscription(db, email)
         SUBSCRIBE_ATTEMPTS_TOTAL.labels(result="reactivated").inc()
         return SubscribeResponse(
             message="Subscription re-activated. Welcome back!",
@@ -78,7 +108,7 @@ def subscribe(body: SubscribeRequest, db: Session = Depends(get_db)):
         unsubscribe_token=_generate_token(),
     )
     db.add(sub)
-    db.commit()
+    _save_subscription(db, email)
     SUBSCRIBE_ATTEMPTS_TOTAL.labels(result="success").inc()
     return SubscribeResponse(
         message="You're subscribed! You'll receive your first digest next Sunday.",

@@ -39,6 +39,9 @@ All notable changes to QyverixAI are documented in this file.
   parse failures.
 
 ### Fixed
+- Concurrent weekly digest signups for the same email now return the usual
+  duplicate response (409) when another request saves the subscription first
+  (#1285).
 - Collaboration sync failures and unexpected WebSocket disconnects in
   `frontend/index.html` now surface a **Retry Sync** button (`#collabRetryBtn`)
   and preserve pending local edits across reconnects instead of overwriting the

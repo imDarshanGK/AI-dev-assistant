@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+from unittest.mock import patch
+
 import pytest
 from app.database import Base, get_db
 from app.main import app as fastapi_app
 from app.models import DigestSubscription
+from app.observability import SUBSCRIBE_ATTEMPTS_TOTAL
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -76,6 +80,56 @@ def test_subscribe_duplicate_active_email_returns_409():
 
     assert response.status_code == 409
     assert "already subscribed" in response.json()["detail"].lower()
+
+
+def test_concurrent_subscription_returns_duplicate() -> None:
+    """Commit a competing request between the email lookup and insert."""
+    email = "concurrent@example.com"
+
+    def insert_first() -> str:
+        with TEST_SESSION_LOCAL.begin() as other:
+            other.add(DigestSubscription(email=email, unsubscribe_token="winner"))
+        return "loser"
+
+    duplicates = SUBSCRIBE_ATTEMPTS_TOTAL.labels(result="duplicate")
+    before = duplicates._value.get()
+    with patch("app.routers.subscribe._generate_token", side_effect=insert_first):
+        response = client.post("/subscribe/", json={"email": email.upper()})
+
+    assert response.status_code == 409
+    assert response.json() == {
+        "detail": "This email is already subscribed to the weekly digest."
+    }
+    assert duplicates._value.get() == before + 1
+    with TEST_SESSION_LOCAL() as db:
+        assert db.query(DigestSubscription).one().unsubscribe_token == "winner"
+
+
+def test_token_collision_is_not_a_duplicate_email() -> None:
+    """An unrelated uniqueness failure must not report a duplicate subscriber."""
+    token = _get_token("original@example.com")
+    with patch("app.routers.subscribe._generate_token", return_value=token):
+        response = client.post("/subscribe/", json={"email": "other@example.com"})
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Could not save subscription."}
+
+
+def test_failed_reactivation_preserves_inactive_subscription() -> None:
+    """A failed commit should leave the original token and state intact."""
+    email = "inactive@example.com"
+    token = _get_token(email)
+    client.post("/subscribe/unsubscribe", json={"email": email, "token": token})
+    error = OperationalError("private statement", {}, RuntimeError("unavailable"))
+    with patch("sqlalchemy.orm.Session.commit", side_effect=error):
+        response = client.post("/subscribe/", json={"email": email})
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Could not save subscription."}
+    with TEST_SESSION_LOCAL() as db:
+        sub = db.query(DigestSubscription).one()
+        assert not sub.is_active
+        assert sub.unsubscribe_token == token
 
 
 def test_subscribe_email_is_normalized_to_lowercase():
