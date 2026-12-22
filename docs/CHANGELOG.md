@@ -39,6 +39,9 @@ All notable changes to QyverixAI are documented in this file.
   parse failures.
 
 ### Fixed
+- Upload errors now list every supported extension, including `.txt`. A MIME
+  mismatch returns a consistent 415 message. If file type detection fails,
+  the API returns 503 so clients can retry (#1243).
 - Collaboration sync failures and unexpected WebSocket disconnects in
   `frontend/index.html` now surface a **Retry Sync** button (`#collabRetryBtn`)
   and preserve pending local edits across reconnects instead of overwriting the
