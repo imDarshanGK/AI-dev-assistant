@@ -39,9 +39,6 @@ All notable changes to QyverixAI are documented in this file.
   parse failures.
 
 ### Fixed
-- Concurrent weekly digest signups for the same email now return the usual
-  duplicate response (409) when another request saves the subscription first
-  (#1285).
 - Collaboration sync failures and unexpected WebSocket disconnects in
   `frontend/index.html` now surface a **Retry Sync** button (`#collabRetryBtn`)
   and preserve pending local edits across reconnects instead of overwriting the
@@ -49,6 +46,9 @@ All notable changes to QyverixAI are documented in this file.
 - History entries now encode the stored language label before it is inserted
   into the dashboard list. A crafted `language` value sent to `POST /history/`
   could previously run script in the page on load (#1842).
+- Concurrent weekly digest signups for the same email now return the usual
+  duplicate response (409) when another request saves the subscription first
+  (#1285).
 - Collaboration websocket no longer drops the connection on an invalid JSON or
   binary frame or when a message handler raises: the client gets a fixed
   `error` message instead (no exception text) and the details go to the server
