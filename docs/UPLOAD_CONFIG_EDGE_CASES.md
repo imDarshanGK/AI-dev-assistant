@@ -59,6 +59,11 @@ Because size is checked first, a file that is both oversized *and* has a blocked
 
 ### MIME Type Edge Cases
 
+An unsupported extension returns `415` with the same list of extensions as
+`GET /upload/`. A MIME mismatch returns `415` with a fixed message. The
+detected type is available in debug logs. If libmagic raises `MagicException`,
+the API returns `503` so clients can retry the same file later.
+
 - **`.txt`, `application/octet-stream`, and `text/plain` are accepted for almost every extension**
   - *Behavior:* `ALLOWED_MIME_TYPES` lists `"text/plain"` and/or `"application/octet-stream"` as acceptable for `.py`, `.java`, `.cpp`, and `.ts` (via `text/plain`) — these are exactly the generic fallbacks `python-magic` returns for plain-text or unrecognized binary content. In practice this means a file with, say, a `.py` extension but arbitrary plain-text content that isn't valid Python will still pass MIME validation, because libmagic can't distinguish "plain text" from "plain text that happens to be Python." The MIME check meaningfully rejects binary/structured formats (e.g. a PDF or PNG renamed to `.py`), not content mismatches within "looks like text."
 
@@ -87,7 +92,6 @@ Because size is checked first, a file that is both oversized *and* has a blocked
 
 | Limitation | Detail |
 |---|---|
-| **Error message omits `.txt`** | `UPLOAD_ERROR_MESSAGES["invalid_extension"]` reads `"Unsupported file type. Allowed types: .py, .js, .ts, .java, .cpp"` — `.txt` is a fully allowed extension (`ALLOWED_EXTENSIONS`) but is missing from this user-facing message, so a client that only reads the error text would think it's unsupported. |
 | **Content-mismatch detection is weak by design** | Because `text/plain` and `application/octet-stream` are accepted for most code extensions, MIME validation catches wrong *formats* (binary/structured files misnamed as code) but not wrong *languages* (e.g. a `.txt` renamed to `.py`, or vice versa, when the content is plain ASCII either way). |
 | **No content-based malware/static-analysis scanning** | Validation is limited to extension allow/block lists and libmagic MIME sniffing — there is no signature-based or heuristic scan of file contents beyond what `python-magic` infers from headers/magic bytes. |
 | **Double-extension defense is case-sensitive** | See "Extension casing is normalized inconsistently" above — `BLOCKED_EXTENSIONS` membership in `has_double_extension()` will not match a differently-cased earlier suffix. |

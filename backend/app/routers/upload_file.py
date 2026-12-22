@@ -1,5 +1,6 @@
 import logging
 
+import magic
 from fastapi import APIRouter, HTTPException, UploadFile, status
 
 from ..utils.file_validator import validate_file
@@ -7,6 +8,7 @@ from ..utils.upload_config import (
     ALLOWED_EXTENSIONS,
     ALLOWED_MIME_TYPES,
     BLOCKED_EXTENSIONS,
+    UPLOAD_ERROR_MESSAGES,
     max_file_size,
 )
 
@@ -54,6 +56,12 @@ async def upload_file(file: UploadFile):
             # "content": filecontent.decode('utf-8', errors='ignore')
         }
 
+    except magic.MagicException as exc:
+        logger.error("upload_mime_detection_failed error=%s", type(exc).__name__)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=UPLOAD_ERROR_MESSAGES["mime_unavailable"],
+        ) from exc
     except ValueError as e:
         raise HTTPException(
             status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail=str(e)

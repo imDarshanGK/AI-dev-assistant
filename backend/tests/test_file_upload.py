@@ -1,5 +1,7 @@
 from io import BytesIO
+from unittest.mock import patch
 
+import magic
 import pytest
 from app.main import app
 from fastapi.testclient import TestClient
@@ -92,13 +94,34 @@ def test_invalid_mime_type():
             )
         },
     )
-    print(response.json())
+    assert response.status_code == 415
+    assert response.json() == {"detail": "Invalid MIME type detected."}
+
+
+@pytest.mark.parametrize("filename", ["README", "notes.csv"])
+def test_unsupported_extension_lists_allowed_types(filename: str) -> None:
+    """Rejection guidance should agree with the upload discovery endpoint."""
+    extensions = client.get("/upload/").json()["allowed_extensions"]
+    response = client.post("/upload/validate", files={"file": (filename, b"text")})
 
     assert response.status_code == 415
+    assert response.json() == {
+        "detail": "Unsupported file type. Allowed types: " + ", ".join(extensions)
+    }
 
-    data = response.json()
 
-    assert "Invalid MIME type" in data["detail"]
+def test_mime_detection_unavailable() -> None:
+    """A detector failure is a service error, not a rejected file."""
+    with patch(
+        "app.utils.file_validator.detect_mime_type",
+        side_effect=magic.MagicException("internal detector detail"),
+    ):
+        response = client.post(
+            "/upload/validate", files={"file": ("notes.txt", b"text")}
+        )
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "File type detection is unavailable."}
 
 
 # =========================================================
