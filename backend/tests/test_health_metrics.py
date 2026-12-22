@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import os
 import sys
+import time
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
@@ -84,6 +85,28 @@ def test_readiness_returns_503_when_history_db_check_fails():
     assert body["checks"]["database"]["ok"] is True
     assert body["checks"]["history_db"]["ok"] is False
     assert "unable to open" in body["checks"]["history_db"]["error"]
+
+
+# ── Readiness — timeout ──────────────────────────────────────────────────────
+def test_readiness_fails_fast_when_a_check_hangs():
+    def _hanging_history_check():
+        time.sleep(1.0)
+        return True, None, 1000.0
+
+    with (
+        patch.object(health, "_CHECK_TIMEOUT_SECONDS", 0.1),
+        patch.object(health, "_check_history_db", _hanging_history_check),
+    ):
+        r = client.get("/healthz/ready")
+
+    assert r.status_code == 503
+    body = r.json()
+    assert body["checks"]["database"]["ok"] is True
+    history = body["checks"]["history_db"]
+    assert history["ok"] is False
+    assert history["error"].startswith("TimeoutError")
+    # The probe gives up at the timeout instead of waiting for the hung check.
+    assert history["elapsed_ms"] < 900
 
 
 # ── /metrics — basic exposition format ───────────────────────────────────────

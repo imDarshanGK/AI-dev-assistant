@@ -22,8 +22,10 @@ unchanged for backward compatibility with anything already pointing at them.
 
 from __future__ import annotations
 
+import asyncio
 import sqlite3
 import time
+from collections.abc import Callable
 
 from fastapi import APIRouter, Response, status
 from sqlalchemy import text
@@ -118,6 +120,35 @@ def _check_history_db() -> tuple[bool, str | None, float]:
         )
 
 
+# Upper bound on how long a single dependency check may take before readiness
+# gives up on it. Probes run on a short interval, so a hung connection must fail
+# the check quickly rather than stall the probe.
+_CHECK_TIMEOUT_SECONDS = 2.0
+
+CheckResult = tuple[bool, str | None, float]
+
+
+async def _run_check(check: Callable[[], CheckResult]) -> CheckResult:
+    """Run a blocking check in a worker thread, bounded by a timeout.
+
+    The checks use blocking drivers (SQLAlchemy and sqlite3), so running them
+    directly in the async handler would block the event loop while they wait.
+    On timeout the worker thread is left to finish on its own; the probe reports
+    the check as failed straight away.
+    """
+    start = time.perf_counter()
+    try:
+        return await asyncio.wait_for(
+            asyncio.to_thread(check), timeout=_CHECK_TIMEOUT_SECONDS
+        )
+    except TimeoutError:
+        return (
+            False,
+            f"TimeoutError: check did not finish within {_CHECK_TIMEOUT_SECONDS:g}s",
+            (time.perf_counter() - start) * 1000.0,
+        )
+
+
 @router.get(
     "/ready",
     response_model=ReadinessResponse,
@@ -135,8 +166,13 @@ def _check_history_db() -> tuple[bool, str | None, float]:
     },
 )
 async def readiness(response: Response) -> ReadinessResponse:
-    db_ok, db_error, db_elapsed_ms = _check_database()
-    history_ok, history_error, history_elapsed_ms = _check_history_db()
+    # Run both checks concurrently so the probe takes as long as the slowest
+    # check rather than the sum of all of them.
+    (db_ok, db_error, db_elapsed_ms), (
+        history_ok,
+        history_error,
+        history_elapsed_ms,
+    ) = await asyncio.gather(_run_check(_check_database), _run_check(_check_history_db))
 
     checks = {
         "database": {
