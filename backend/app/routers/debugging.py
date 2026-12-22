@@ -53,16 +53,16 @@ async def debug(req: CodeRequest):
         errors = sum(1 for i in issues if i.get("severity") == "error")
         warnings = sum(1 for i in issues if i.get("severity") == "warning")
         infos = sum(1 for i in issues if i.get("severity") == "info")
-        return {
-            "issues": issues,
-            "summary": (
+        return DebuggingResponse(
+            issues=issues,
+            summary=(
                 f"Found {len(issues)} issue(s): {errors} error(s), {warnings} warning(s), {infos} info."
                 if issues
                 else "✅ No issues detected!"
             ),
-            "clean": len(issues) == 0,
-            "error_count": errors,
-            "warning_count": warnings,
-            "info_count": infos,
-            "code": req.code,
-        }
+            clean=len(issues) == 0,
+            error_count=errors,
+            warning_count=warnings,
+            info_count=infos,
+            code=req.code,
+        )
