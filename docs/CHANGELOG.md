@@ -39,6 +39,11 @@ All notable changes to QyverixAI are documented in this file.
   parse failures.
 
 ### Fixed
+- Hardened API, timeout, provider, and `localStorage` persistence error handling
+  in `frontend/index.html` and `frontend/security-utils.js` (`parseJsonSafely`,
+  `safeStorageGetJson`, `safeStorageSetJson`, `classifyApiError`,
+  `readApiErrorPayload`) so failures log actionable warnings, produce consistent
+  UI-safe messages, and never crash or leak raw internals (#1343).
 - Collaboration sync failures and unexpected WebSocket disconnects in
   `frontend/index.html` now surface a **Retry Sync** button (`#collabRetryBtn`)
   and preserve pending local edits across reconnects instead of overwriting the
