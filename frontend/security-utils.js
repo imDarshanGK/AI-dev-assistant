@@ -64,14 +64,89 @@
     };
   }
 
-  function loadStoredHistory(storageKey, storage) {
+  /**
+   * Stable, user-safe failure responses. Every failure maps to the same shape:
+   * { ok: false, code, message, retryable }. Raw error text, stack traces and
+   * server details never reach `message`; they go to the log only.
+   */
+  const FAILURE_RESPONSES = {
+    TIMEOUT: { message: 'The request took too long. Please try again.', retryable: true },
+    NETWORK: { message: 'Could not reach the server. Check your connection and the API URL.', retryable: true },
+    RATE_LIMITED: { message: 'The analysis provider is busy or over its quota. Try again later or use rule-based mode.', retryable: true },
+    PROVIDER_UNAVAILABLE: { message: 'The server could not complete the request. Please try again in a moment.', retryable: true },
+    UNAUTHORIZED: { message: 'Not authorised. Check your sign-in or API settings.', retryable: false },
+    NOT_FOUND: { message: 'The requested item was not found or has expired.', retryable: false },
+    INVALID_REQUEST: { message: 'The request was not accepted. Check your input and try again.', retryable: false },
+    STORAGE_FULL: { message: 'Browser storage is full. Clear some history and try again.', retryable: false },
+    STORAGE_UNAVAILABLE: { message: 'Browser storage is unavailable, so this could not be saved.', retryable: false },
+    INVALID_DATA: { message: 'Saved data was unreadable and has been ignored.', retryable: false },
+    UNKNOWN: { message: 'Something went wrong. Please try again.', retryable: false },
+  };
+
+  function classifyFailureCode(err) {
+    const name = String((err && err.name) || '');
+    const status = Number(err && err.status);
+    if (name === 'TimeoutError' || name === 'AbortError') return 'TIMEOUT';
+    if (name === 'QuotaExceededError' || name === 'NS_ERROR_DOM_QUOTA_REACHED' || (err && (err.code === 22 || err.code === 1014))) {
+      return 'STORAGE_FULL';
+    }
+    if (name === 'SecurityError' || name === 'InvalidStateError') return 'STORAGE_UNAVAILABLE';
+    if (name === 'SyntaxError') return 'INVALID_DATA';
+    if (Number.isFinite(status)) {
+      if (status === 401 || status === 403) return 'UNAUTHORIZED';
+      if (status === 404 || status === 410) return 'NOT_FOUND';
+      if (status === 402 || status === 429) return 'RATE_LIMITED';
+      if (status === 408 || status === 504) return 'TIMEOUT';
+      if (status >= 500) return 'PROVIDER_UNAVAILABLE';
+      if (status >= 400) return 'INVALID_REQUEST';
+    }
+    if (name === 'TypeError') return 'NETWORK';
+    return 'UNKNOWN';
+  }
+
+  function defaultFailureLogger(entry) {
+    if (typeof console !== 'undefined' && typeof console.warn === 'function') {
+      console.warn('[QyverixAI]', entry);
+    }
+  }
+
+  /**
+   * Convert any thrown value or failed-response descriptor into a stable failure.
+   * Pass `{ status }` objects for HTTP failures. The log line carries the
+   * operation, code, status and error name (no source code or user content).
+   */
+  function toStableFailure(err, { operation = 'unknown', logger = defaultFailureLogger } = {}) {
+    const code = classifyFailureCode(err);
+    const known = FAILURE_RESPONSES[code];
+    const status = Number(err && err.status);
+    try {
+      if (typeof logger === 'function') {
+        logger({
+          operation,
+          code,
+          status: Number.isFinite(status) ? status : undefined,
+          errorName: String((err && err.name) || typeof err).slice(0, 64),
+          detail: String((err && err.message) || '').slice(0, 200),
+        });
+      }
+    } catch {
+      /* logging must never break the caller */
+    }
+    return { ok: false, code, message: known.message, retryable: known.retryable };
+  }
+
+  function loadStoredHistory(storageKey, storage, options) {
     const store = storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
     if (!store) return [];
     try {
       const raw = JSON.parse(store.getItem(storageKey) || '[]');
-      if (!Array.isArray(raw)) return [];
+      if (!Array.isArray(raw)) {
+        toStableFailure(new SyntaxError('stored history is not an array'), { operation: `load:${storageKey}`, logger: options?.logger });
+        return [];
+      }
       return raw.map(normalizeStoredEntry).filter(Boolean);
-    } catch {
+    } catch (err) {
+      toStableFailure(err, { operation: `load:${storageKey}`, logger: options?.logger });
       return [];
     }
   }
@@ -80,6 +155,23 @@
     const store = storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
     if (!store) return;
     store.setItem(storageKey, JSON.stringify(entries));
+  }
+
+  /**
+   * Non-throwing variant of saveStoredHistory for UI code.
+   * Returns { ok: true } or a stable failure ({ ok: false, code, message, retryable }).
+   */
+  function trySaveStoredHistory(storageKey, entries, storage, options) {
+    const store = storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
+    if (!store) {
+      return toStableFailure({ name: 'SecurityError', message: 'no storage available' }, { operation: `save:${storageKey}`, logger: options?.logger });
+    }
+    try {
+      saveStoredHistory(storageKey, entries, store);
+      return { ok: true };
+    } catch (err) {
+      return toStableFailure(err, { operation: `save:${storageKey}`, logger: options?.logger });
+    }
   }
 
   function createStoredEntry({ code, result, lang, ts, preview }) {
@@ -721,6 +813,9 @@
     normalizeStoredEntry,
     loadStoredHistory,
     saveStoredHistory,
+    trySaveStoredHistory,
+    toStableFailure,
+    FAILURE_RESPONSES,
     createStoredEntry,
     renderMarkdown,
     buildStoredListItemHtml,
