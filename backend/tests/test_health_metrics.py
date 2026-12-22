@@ -53,6 +53,7 @@ def test_readiness_returns_ok_when_db_reachable():
     assert "database" in body["checks"]
     assert body["checks"]["database"]["ok"] is True
     assert "elapsed_ms" in body["checks"]["database"]
+    assert body["checks"]["history_db"]["ok"] is True
 
 
 # ── Readiness — failure path ─────────────────────────────────────────────────
@@ -68,6 +69,21 @@ def test_readiness_returns_503_when_db_check_fails():
     assert body["status"] == "degraded"
     assert body["checks"]["database"]["ok"] is False
     assert "connection refused" in body["checks"]["database"]["error"]
+
+
+def test_readiness_returns_503_when_history_db_check_fails():
+    def _broken_history_check():
+        return False, "OperationalError: unable to open database file", 0.5
+
+    with patch.object(health, "_check_history_db", _broken_history_check):
+        r = client.get("/healthz/ready")
+
+    assert r.status_code == 503
+    body = r.json()
+    assert body["status"] == "degraded"
+    assert body["checks"]["database"]["ok"] is True
+    assert body["checks"]["history_db"]["ok"] is False
+    assert "unable to open" in body["checks"]["history_db"]["error"]
 
 
 # ── /metrics — basic exposition format ───────────────────────────────────────
