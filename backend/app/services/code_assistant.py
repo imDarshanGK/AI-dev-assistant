@@ -11,12 +11,54 @@ import re
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from functools import wraps
 
+from ..observability import (
+    CODE_ASSISTANT_OPERATION_DURATION_SECONDS,
+    CODE_ASSISTANT_OPERATIONS_TOTAL,
+    SUGGESTIONS_PER_RESPONSE,
+    metrics_enabled,
+)
 from .ast_analyzer import analyze as ast_analyze
-from .line_utils import format_code_snippet
+from .line_utils import (
+    find_function_lines,
+    find_lines_matching_pattern,
+    find_undocumented_lines,
+    format_code_snippet,
+)
 from .llm_analysis import LLMAnalysisError, llm_analysis_client
 
 logger = logging.getLogger("ai_assistant.api")
+
+
+def _observe_operation(operation: str):
+    """Record Prometheus count and duration metrics for a code assistant operation."""
+
+    def decorator(func):
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            if not metrics_enabled():
+                return func(*args, **kwargs)
+            start_time = time.perf_counter()
+            status = "success"
+            try:
+                return func(*args, **kwargs)
+            except Exception:
+                status = "error"
+                raise
+            finally:
+                duration = time.perf_counter() - start_time
+                CODE_ASSISTANT_OPERATION_DURATION_SECONDS.labels(
+                    operation=operation
+                ).observe(duration)
+                CODE_ASSISTANT_OPERATIONS_TOTAL.labels(
+                    operation=operation, status=status
+                ).inc()
+
+        return wrapper
+
+    return decorator
+
 
 # ── Language Detection ─────────────────────────────────────────────────────────
 LANG_SIGNATURES: dict[str, list[str]] = {
@@ -94,6 +136,43 @@ LANG_SIGNATURES: dict[str, list[str]] = {
     ],
 }
 
+_LANGUAGE_ALIASES: dict[str, str] = {
+    "python": "Python",
+    "py": "Python",
+    "javascript": "JavaScript",
+    "js": "JavaScript",
+    "typescript": "TypeScript",
+    "ts": "TypeScript",
+    "java": "Java",
+    "cpp": "C++",
+    "c++": "C++",
+    "cxx": "C++",
+    "swift": "Swift",
+    "php": "PHP",
+    "rust": "Rust",
+    "rs": "Rust",
+    "kotlin": "Kotlin",
+    "kt": "Kotlin",
+    "kts": "Kotlin",
+}
+
+
+def _normalize_language_hint(hint: object) -> str | None:
+    if hint is None:
+        return None
+    if not isinstance(hint, str):
+        raise ValueError("language_hint must be a string or None.")
+    stripped = hint.strip()
+    return stripped or None
+
+
+def _resolve_language_hint(hint: str | None) -> str | None:
+    """Normalize a user-provided language alias to its canonical display name."""
+    normalized = _normalize_language_hint(hint)
+    if not normalized:
+        return None
+    return _LANGUAGE_ALIASES.get(normalized.lower())
+
 
 def detect_language(code: str, hint: str | None = None) -> str:
     """Detect the programming language of the given code snippet.
@@ -102,58 +181,27 @@ def detect_language(code: str, hint: str | None = None) -> str:
     absolute override. The actual code is analyzed first, and the hint is only
     trusted when it agrees with or is not contradicted by the detected syntax.
     """
+    if not isinstance(code, str):
+        raise ValueError("code must be a string.")
+    hint = _normalize_language_hint(hint)
 
-    mapping = {
-        "python": "Python",
-        "py": "Python",
-        "javascript": "JavaScript",
-        "js": "JavaScript",
-        "typescript": "TypeScript",
-        "ts": "TypeScript",
-        "java": "Java",
-        "cpp": "C++",
-        "c++": "C++",
-        "cxx": "C++",
-        "swift": "Swift",
-        "php": "PHP",
-        "rust": "Rust",
-        "rs": "Rust",
-        "kotlin": "Kotlin",
-        "kt": "Kotlin",
-        "kts": "Kotlin",
+    scores: dict[str, int] = {
+        lang: sum(1 for pat in patterns if re.search(pat, code, re.MULTILINE))
+        for lang, patterns in LANG_SIGNATURES.items()
     }
-
-    scores: dict[str, int] = {lang: 0 for lang in LANG_SIGNATURES}
-
-    for lang, patterns in LANG_SIGNATURES.items():
-        for pat in patterns:
-            if re.search(pat, code, re.MULTILINE):
-                scores[lang] += 1
 
     best_language = max(scores, key=scores.get)
     best_score = scores[best_language]
+    hinted = _resolve_language_hint(hint)
 
     # If no language signatures matched, fall back to the hint (if valid)
     if best_score == 0:
-        if hint:
-            normalized = hint.strip().lower()
-            if normalized in mapping:
-                return mapping[normalized]
-        return "Unknown"
+        return hinted or "Unknown"
 
     # If a hint exists, trust it only when it isn't clearly contradicted
-    if hint:
-        normalized = hint.strip().lower()
-        hinted = mapping.get(normalized)
+    if hinted and scores.get(hinted, 0) >= best_score - 1:
+        return hinted
 
-        if hinted:
-            hint_score = scores.get(hinted, 0)
-
-            # If the hinted language is almost as likely, keep it.
-            if hint_score >= best_score - 1:
-                return hinted
-
-    # Otherwise return the detected language
     return best_language
 
 
@@ -202,7 +250,6 @@ def estimate_complexity(code: str) -> str:
     Returns:
         Complexity level as a string from Beginner to Expert.
     """
-
     lines = [
         line
         for line in code.splitlines()
@@ -1128,18 +1175,48 @@ _BUG_DETECTORS = {
 }
 
 
+def _line_snippet(lines: list[str], line_no: int | None) -> str:
+    """Safely extract the trimmed, 120-char line snippet for a 1-based line number."""
+    if line_no is None or not (0 <= line_no - 1 < len(lines)):
+        return ""
+    return lines[line_no - 1].strip()[:120]
+
+
 def _build_issue(bp: BugPattern, line_no: int, lines: list[str], code: str) -> dict:
-    """Shape a detected issue exactly like the regex-based branches."""
-    snippet = lines[line_no - 1].strip()[:120] if 0 <= line_no - 1 < len(lines) else ""
+    """Shape a detected issue consistently across regex and custom detectors."""
     return {
         "type": bp.name,
         "line": line_no,
         "description": bp.description,
         "suggestion": bp.suggestion,
         "severity": bp.severity,
-        "code_snippet": snippet,
+        "code_snippet": _line_snippet(lines, line_no),
         "code_context": format_code_snippet(code, [line_no], context_lines=2),
     }
+
+
+def _record_issue(
+    found: list[dict],
+    seen: set[str],
+    issue: dict,
+    *,
+    lines: list[str] | None = None,
+    code: str | None = None,
+) -> None:
+    """Deduplicate an issue by ``type:line``, backfilling snippet/context if requested."""
+    key = f"{issue['type']}:{issue['line']}"
+    if key in seen:
+        return
+    seen.add(key)
+    if lines is not None and code is not None:
+        line_no = issue.get("line")
+        issue["code_snippet"] = _line_snippet(lines, line_no)
+        issue["code_context"] = (
+            format_code_snippet(code, [line_no], context_lines=2)
+            if isinstance(line_no, int)
+            else None
+        )
+    found.append(issue)
 
 
 def _run_python_analyzer(analyzer, code: str) -> list[dict]:
@@ -1158,6 +1235,7 @@ def _run_python_analyzer(analyzer, code: str) -> list[dict]:
         return []
 
 
+@_observe_operation("run_bug_detection")
 def run_bug_detection(code: str, language: str) -> list[dict]:
     """Run rule-based bug detection for the provided source code.
 
@@ -1176,17 +1254,7 @@ def run_bug_detection(code: str, language: str) -> list[dict]:
 
     if language == "Python":
         for issue in _run_python_analyzer(analyze_python_ast, code):
-            key = f"{issue['type']}:{issue['line']}"
-            if key not in seen:
-                seen.add(key)
-                line_idx = issue["line"] - 1
-                issue["code_snippet"] = (
-                    lines[line_idx].strip()[:120] if 0 <= line_idx < len(lines) else ""
-                )
-                issue["code_context"] = format_code_snippet(
-                    code, [issue["line"]], context_lines=2
-                )
-                found.append(issue)
+            _record_issue(found, seen, issue, lines=lines, code=code)
 
     for bp in BUG_PATTERNS:
         if language not in bp.languages and "All" not in bp.languages:
@@ -1198,11 +1266,7 @@ def run_bug_detection(code: str, language: str) -> list[dict]:
             detector = _BUG_DETECTORS.get(bp.detector)
             if detector is not None:
                 for line_no in detector(code):
-                    key = f"{bp.name}:{line_no}"
-                    if key in seen:
-                        continue
-                    seen.add(key)
-                    found.append(_build_issue(bp, line_no, lines, code))
+                    _record_issue(found, seen, _build_issue(bp, line_no, lines, code))
                 continue
 
         # Multi-line patterns rely on constructs (literal "\n", "[\s\S]", ...)
@@ -1211,46 +1275,16 @@ def run_bug_detection(code: str, language: str) -> list[dict]:
         if _is_multiline_pattern(bp.pattern):
             for match in re.finditer(bp.pattern, code, re.MULTILINE | re.IGNORECASE):
                 line_no = code[: match.start()].count("\n") + 1
-                key = f"{bp.name}:{line_no}"
-                if key in seen:
-                    continue
-                seen.add(key)
-                found.append(_build_issue(bp, line_no, lines, code))
+                _record_issue(found, seen, _build_issue(bp, line_no, lines, code))
             continue
 
         for i, line in enumerate(lines, start=1):
-            match = re.search(bp.pattern, line, re.IGNORECASE)
-            if match:
-                key = f"{bp.name}:{i}"
-                if key in seen:
-                    continue
-                seen.add(key)
-
-                # Format divisor hint for ZeroDivisionError
-                description = bp.description
-                suggestion = bp.suggestion
-
-                # NEW: Add code context with line number
-                code_context = format_code_snippet(code, [i], context_lines=2)
-
-                found.append(
-                    {
-                        "type": bp.name,
-                        "line": i,
-                        "description": description,
-                        "suggestion": suggestion,
-                        "severity": bp.severity,
-                        "code_snippet": line.strip()[:120],
-                        "code_context": code_context,
-                    }
-                )
+            if re.search(bp.pattern, line, re.IGNORECASE):
+                _record_issue(found, seen, _build_issue(bp, i, lines, code))
 
     if language == "Python":
         for issue in _run_python_analyzer(ast_analyze, code):
-            key = f"{issue['type']}:{issue['line']}"
-            if key not in seen:
-                seen.add(key)
-                found.append(issue)
+            _record_issue(found, seen, issue)
 
     return found
 
@@ -1371,6 +1405,59 @@ def _extract_dependencies(code: str, language: str) -> list[str]:
 
 
 # ── Suggestion Engine ──────────────────────────────────────────────────────────
+_PRIORITY_DEDUCTIONS: dict[str, int] = {"high": 15, "medium": 7, "low": 3}
+
+_GRADE_THRESHOLDS: tuple[tuple[int, str, str], ...] = (
+    (90, "A", "Excellent code! Consider adding integration tests."),
+    (75, "B", "Good work. Address the medium-priority items next."),
+    (60, "C", "Solid foundation. Focus on error handling and testing."),
+    (40, "D", "Needs significant improvement — start with the high-priority items."),
+)
+
+
+def _build_suggestion(
+    *,
+    category: str,
+    description: str,
+    example: str,
+    priority: str,
+    code: str | None = None,
+    lines: list[int] | None = None,
+    context_lines: list[int] | None = None,
+    include_line_metadata: bool = True,
+) -> dict:
+    """Construct a normalized suggestion payload with optional line context."""
+    entry: dict = {
+        "category": category,
+        "description": description,
+    }
+    if include_line_metadata:
+        sample = lines or []
+        snippet_targets = context_lines if context_lines is not None else sample
+        entry["line_number"] = sample[0] if sample else None
+        entry["line_range"] = sample if sample else None
+        entry["code_context"] = (
+            format_code_snippet(code, snippet_targets)
+            if code is not None and snippet_targets
+            else None
+        )
+    entry["example"] = example
+    entry["priority"] = priority
+    return entry
+
+
+def _score_to_grade(score: int) -> tuple[str, str]:
+    """Map a 0–100 code quality score to its letter grade and next-step guidance."""
+    for threshold, grade, next_step in _GRADE_THRESHOLDS:
+        if score >= threshold:
+            return grade, next_step
+    return (
+        "F",
+        "Major issues detected. Refactor with error handling, tests, and type safety.",
+    )
+
+
+@_observe_operation("run_suggestions")
 def run_suggestions(code: str, language: str) -> dict:
     """Generate improvement suggestions for the provided source code.
 
@@ -1381,18 +1468,10 @@ def run_suggestions(code: str, language: str) -> dict:
     Returns:
         Suggestion results including score, grade, and recommendations.
     """
-    from .line_utils import (
-        find_function_lines,
-        find_lines_matching_pattern,
-        find_undocumented_lines,
-        format_code_snippet,
-    )
-
     suggestions: list[dict] = []
     lines = code.splitlines()
     non_blank = [line for line in lines if line.strip()]
 
-    # Cache commonly used regex checks
     has_try = bool(re.search(r"\btry\b", code))
     has_logging = bool(re.search(r"\blogging\b|\blogger\b", code))
     has_tests = bool(
@@ -1402,230 +1481,166 @@ def run_suggestions(code: str, language: str) -> dict:
         )
     )
 
-    # ─────────────────────────────────────────────────────────────
-    # SUGGESTION 1: Documentation Quality
-    # ─────────────────────────────────────────────────────────────
+    # 1. Documentation Quality
     comment_ratio = sum(
         1
         for line in non_blank
         if line.strip().startswith(("#", "//", "/*", "*", "/**"))
     ) / max(len(non_blank), 1)
     if comment_ratio < 0.10:
-        # Track undocumented code lines
-        undocumented = find_undocumented_lines(code)
-        sample_lines = undocumented[:5]  # Show first 5 examples
-
         suggestions.append(
-            {
-                "category": "Documentation",
-                "description": "Less than 10% of lines are comments. Add docstrings/comments to explain intent.",
-                "line_number": sample_lines[0] if sample_lines else None,
-                "line_range": sample_lines,
-                "code_context": (
-                    format_code_snippet(code, sample_lines) if sample_lines else None
-                ),
-                "example": '"""Calculate the area of a circle given radius r."""',  # noqa: E501
-                "priority": "medium",
-            }
+            _build_suggestion(
+                category="Documentation",
+                description="Less than 10% of lines are comments. Add docstrings/comments to explain intent.",
+                example='"""Calculate the area of a circle given radius r."""',
+                priority="medium",
+                code=code,
+                lines=find_undocumented_lines(code)[:5],
+            )
         )
 
-    # ─────────────────────────────────────────────────────────────
-    # SUGGESTION 2: Function Length
-    # ─────────────────────────────────────────────────────────────
-    functions = find_function_lines(code, language)
-    for func in functions:
+    # 2. Function Length
+    for func in find_function_lines(code, language):
         if func["length"] > 40:
             func_range = list(range(func["start_line"], func["end_line"] + 1))
-
             suggestions.append(
-                {
-                    "category": "Refactoring",
-                    "description": f"Function '{func['name']}' is {func['length']} lines — consider splitting into smaller helpers.",
-                    "line_number": func["start_line"],
-                    "line_range": func_range,
-                    "code_context": format_code_snippet(
-                        code, [func["start_line"], func["end_line"]]
-                    ),
-                    "example": "def parse_input(raw): ...\ndef validate(data): ...\ndef process(validated): ...",  # noqa: E501
-                    "priority": "high",
-                }
+                _build_suggestion(
+                    category="Refactoring",
+                    description=f"Function '{func['name']}' is {func['length']} lines — consider splitting into smaller helpers.",
+                    example="def parse_input(raw): ...\ndef validate(data): ...\ndef process(validated): ...",
+                    priority="high",
+                    code=code,
+                    lines=func_range,
+                    context_lines=[func["start_line"], func["end_line"]],
+                )
             )
-            break  # Only flag first long function
+            break
 
-    # ─────────────────────────────────────────────────────────────
-    # SUGGESTION 3: Magic Numbers
-    # ─────────────────────────────────────────────────────────────
+    # 3. Magic Numbers
     magic_pattern = r"\b(?<![a-zA-Z_])[1-9]\d{1,}(?![a-zA-Z_])\b"
     magic_lines = find_lines_matching_pattern(code, magic_pattern)
-
     if magic_lines:
-        sample_magic_lines = magic_lines[:5]  # Show first 5 occurrences
-
         suggestions.append(
-            {
-                "category": "Readability",
-                "description": f"Magic numbers detected ({len(magic_lines)} occurrence(s)). Replace with named constants.",
-                "line_number": magic_lines[0],
-                "line_range": sample_magic_lines,
-                "code_context": format_code_snippet(code, sample_magic_lines),
-                "example": "MAX_RETRIES = 5\nTIMEOUT_SECONDS = 30",  # noqa: E501
-                "priority": "medium",
-            }
+            _build_suggestion(
+                category="Readability",
+                description=f"Magic numbers detected ({len(magic_lines)} occurrence(s)). Replace with named constants.",
+                example="MAX_RETRIES = 5\nTIMEOUT_SECONDS = 30",
+                priority="medium",
+                code=code,
+                lines=magic_lines[:5],
+            )
         )
 
-    # ─────────────────────────────────────────────────────────────
-    # SUGGESTION 4: Error Handling
-    # ─────────────────────────────────────────────────────────────
+    # 4. Error Handling (Python)
     if language == "Python" and not has_try:
-        risky_patterns = [
+        risky_patterns = (
             r"requests\.(get|post|put|delete)",
             r"open\s*\(",
             r"\.query\(|\.execute\(",
-        ]
-        risky_lines = []
-
-        for pattern in risky_patterns:
-            risky_lines.extend(find_lines_matching_pattern(code, pattern))
-
-        risky_lines = sorted(set(risky_lines))
-
+        )
+        risky_lines = sorted(
+            {
+                line_no
+                for pattern in risky_patterns
+                for line_no in find_lines_matching_pattern(code, pattern)
+            }
+        )
         if risky_lines:
-            sample_risky = risky_lines[:5]
             suggestions.append(
-                {
-                    "category": "Error Handling",
-                    "description": f"I/O operations detected ({len(risky_lines)} line(s)) with no try/except block.",
-                    "line_number": risky_lines[0],
-                    "line_range": sample_risky,
-                    "code_context": format_code_snippet(code, sample_risky),
-                    "example": "try:\n    data = json.loads(raw)\nexcept json.JSONDecodeError as e:\n    logger.error('Bad JSON: %s', e)",  # noqa: E501
-                    "priority": "high",
-                }
+                _build_suggestion(
+                    category="Error Handling",
+                    description=f"I/O operations detected ({len(risky_lines)} line(s)) with no try/except block.",
+                    example="try:\n    data = json.loads(raw)\nexcept json.JSONDecodeError as e:\n    logger.error('Bad JSON: %s', e)",
+                    priority="high",
+                    code=code,
+                    lines=risky_lines[:5],
+                )
             )
 
-    # ─────────────────────────────────────────────────────────────
-    # SUGGESTION 5: Type Hints
-    # ─────────────────────────────────────────────────────────────
+    # 5. Type Hints (Python)
     if language == "Python":
         defs = re.findall(r"def\s+\w+\s*\(([^)]*)\)\s*:", code)
         unhinted = [d for d in defs if d.strip() and ":" not in d]
-
         if unhinted:
-            # Find lines with functions without type hints
             func_def_lines = find_lines_matching_pattern(
                 code, r"def\s+\w+\s*\([^)]*\)\s*:"
             )
-
             suggestions.append(
-                {
-                    "category": "Type Safety",
-                    "description": f"{len(unhinted)} function(s) missing type annotations.",
-                    "line_number": func_def_lines[0] if func_def_lines else None,
-                    "line_range": func_def_lines[:5] if func_def_lines else None,
-                    "code_context": (
-                        format_code_snippet(code, func_def_lines[:3])
-                        if func_def_lines
-                        else None
-                    ),
-                    "example": "def greet(name: str, age: int) -> str:\n    return f'Hello {name}, age {age}'",  # noqa: E501
-                    "priority": "medium",
-                }
+                _build_suggestion(
+                    category="Type Safety",
+                    description=f"{len(unhinted)} function(s) missing type annotations.",
+                    example="def greet(name: str, age: int) -> str:\n    return f'Hello {name}, age {age}'",
+                    priority="medium",
+                    code=code,
+                    lines=func_def_lines[:5],
+                    context_lines=func_def_lines[:3],
+                )
             )
 
-    # ─────────────────────────────────────────────────────────────
-    # SUGGESTION 6: Tests
-    # ─────────────────────────────────────────────────────────────
+    # 6. Tests
     if not has_tests:
         suggestions.append(
-            {
-                "category": "Testing",
-                "description": "No tests detected. Unit tests catch regressions early.",
-                "line_number": None,
-                "line_range": None,
-                "code_context": None,
-                "example": "def test_add():\n    assert add(2, 3) == 5\n    assert add(-1, 1) == 0",  # noqa: E501
-                "priority": "high",
-            }
+            _build_suggestion(
+                category="Testing",
+                description="No tests detected. Unit tests catch regressions early.",
+                example="def test_add():\n    assert add(2, 3) == 5\n    assert add(-1, 1) == 0",
+                priority="high",
+            )
         )
 
-    # ─────────────────────────────────────────────────────────────
-    # SUGGESTION 7: Logging
-    # ─────────────────────────────────────────────────────────────
+    # 7. Logging (Python)
     if language == "Python":
         print_lines = find_lines_matching_pattern(code, r"\bprint\s*\(")
-
         if print_lines and not has_logging:
-            sample_print = print_lines[:3]
             suggestions.append(
-                {
-                    "category": "Observability",
-                    "description": f"Using `print()` instead of structured logging ({len(print_lines)} line(s)).",
-                    "line_number": print_lines[0],
-                    "line_range": sample_print,
-                    "code_context": format_code_snippet(code, sample_print),
-                    "example": "import logging\nlogger = logging.getLogger(__name__)\nlogger.info('Processing %d items', n)",
-                    "priority": "medium",
-                }
+                _build_suggestion(
+                    category="Observability",
+                    description=f"Using `print()` instead of structured logging ({len(print_lines)} line(s)).",
+                    example="import logging\nlogger = logging.getLogger(__name__)\nlogger.info('Processing %d items', n)",
+                    priority="medium",
+                    code=code,
+                    lines=print_lines[:3],
+                )
             )
 
-    # ─────────────────────────────────────────────────────────────
-    # SUGGESTION 8: Environment Variables (JS/TS)
-    # ─────────────────────────────────────────────────────────────
+    # 8. Environment Variables (JS/TS)
     if language in ("JavaScript", "TypeScript"):
         env_lines = find_lines_matching_pattern(code, r"process\.env\.\w+")
         has_validation = bool(re.search(r"dotenv|zod|\.env", code))
-
         if env_lines and not has_validation:
-            sample_env = env_lines[:3]
             suggestions.append(
-                {
-                    "category": "Configuration",
-                    "description": f"Environment variables accessed without validation ({len(env_lines)} line(s)).",
-                    "line_number": env_lines[0],
-                    "line_range": sample_env,
-                    "code_context": format_code_snippet(code, sample_env),
-                    "example": "import { z } from 'zod';\nconst env = z.object({ PORT: z.string() }).parse(process.env);",  # noqa: E501
-                    "priority": "medium",
-                }
+                _build_suggestion(
+                    category="Configuration",
+                    description=f"Environment variables accessed without validation ({len(env_lines)} line(s)).",
+                    example="import { z } from 'zod';\nconst env = z.object({ PORT: z.string() }).parse(process.env);",
+                    priority="medium",
+                    code=code,
+                    lines=env_lines[:3],
+                )
             )
 
-    # std::endl Performance (only if in a file with loops)
-    if language == "C++":
-        if re.search(r"<<\s*(std::)?endl\b", code) and re.search(
-            r"\b(for|while)\b", code
-        ):
-            suggestions.append(
-                {
-                    "category": "Performance",
-                    "description": "Code contains both a loop and `std::endl`. If `std::endl` is used inside the loop, it flushes the buffer on every iteration, severely degrading performance.",
-                    "example": "std::cout << value << '\\n';",
-                    "priority": "medium",
-                }
+    # 9. std::endl Performance (C++)
+    if (
+        language == "C++"
+        and re.search(r"<<\s*(std::)?endl\b", code)
+        and re.search(r"\b(for|while)\b", code)
+    ):
+        suggestions.append(
+            _build_suggestion(
+                category="Performance",
+                description="Code contains both a loop and `std::endl`. If `std::endl` is used inside the loop, it flushes the buffer on every iteration, severely degrading performance.",
+                example="std::cout << value << '\\n';",
+                priority="medium",
+                include_line_metadata=False,
             )
+        )
 
-    # Score
-    # Score calculation
-    deductions = sum(
-        {"high": 15, "medium": 7, "low": 3}.get(s["priority"], 5) for s in suggestions
-    )
+    deductions = sum(_PRIORITY_DEDUCTIONS.get(s["priority"], 5) for s in suggestions)
     score = max(0, min(100, 100 - deductions))
+    grade, next_step = _score_to_grade(score)
 
-    if score >= 90:
-        grade, next_step = "A", "Excellent code! Consider adding integration tests."
-    elif score >= 75:
-        grade, next_step = "B", "Good work. Address the medium-priority items next."
-    elif score >= 60:
-        grade, next_step = "C", "Solid foundation. Focus on error handling and testing."
-    elif score >= 40:
-        grade, next_step = (
-            "D",
-            "Needs significant improvement — start with the high-priority items.",
-        )
-    else:
-        grade, next_step = (
-            "F",
-            "Major issues detected. Refactor with error handling, tests, and type safety.",
-        )
+    if metrics_enabled():
+        SUGGESTIONS_PER_RESPONSE.observe(len(suggestions))
 
     return {
         "suggestions": suggestions,
@@ -1637,6 +1652,7 @@ def run_suggestions(code: str, language: str) -> dict:
 
 
 # ── Explanation Engine ─────────────────────────────────────────────────────────
+@_observe_operation("run_explanation")
 def run_explanation(code: str, language: str) -> dict:
     """Generate a plain-English explanation of the provided source code.
 
@@ -1647,7 +1663,6 @@ def run_explanation(code: str, language: str) -> dict:
     Returns:
         A structured explanation summary with key insights.
     """
-
     lines = code.splitlines()
     non_blank = [line for line in lines if line.strip()]
     complexity = estimate_complexity(code)
@@ -1660,7 +1675,6 @@ def run_explanation(code: str, language: str) -> dict:
         code,
     )
     funcs = [next(n for n in grp if n) for grp in func_names]
-
     class_names = re.findall(r"class\s+(\w+)", code)
 
     imports = re.findall(
@@ -1699,7 +1713,6 @@ def run_explanation(code: str, language: str) -> dict:
             "⚠ Recursive call detected — ensure a proper base case exists."
         )
 
-    # Summary by complexity
     summaries = {
         "Beginner": f"A short {language} snippet ({len(non_blank)} lines) that performs a focused task. Good starting point for learners.",
         "Intermediate": f"A {language} module with {len(funcs)} function(s) and moderate complexity. Demonstrates solid programming fundamentals.",
@@ -1759,10 +1772,12 @@ def debug_code(code: str, language: str = "Python") -> DebugResult:
 
     # Track simple assignments to infer literal container lengths
     container_lengths: dict[str, int] = {}
+    # Track functions with division by parameter and their AST nodes
+    func_defs: dict[str, ast.FunctionDef] = {}
+    func_div_params: dict[str, set[str]] = {}
 
     for node in ast.walk(tree):
         if isinstance(node, ast.Assign):
-            # only simple name targets
             if len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
                 name = node.targets[0].id
                 val = node.value
@@ -1770,8 +1785,18 @@ def debug_code(code: str, language: str = "Python") -> DebugResult:
                     container_lengths[name] = len(val.elts)
                 elif isinstance(val, ast.Constant) and isinstance(val.value, str):
                     container_lengths[name] = len(val.value)
+        elif isinstance(node, ast.FunctionDef):
+            func_defs[node.name] = node
+            params = {arg.arg for arg in node.args.args}
+            for sub in ast.walk(node):
+                if (
+                    isinstance(sub, ast.BinOp)
+                    and isinstance(sub.op, ast.Div)
+                    and isinstance(sub.right, ast.Name)
+                    and sub.right.id in params
+                ):
+                    func_div_params.setdefault(node.name, set()).add(sub.right.id)
 
-    # Find issues
     for node in ast.walk(tree):
         # Division by zero literal
         if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
@@ -1787,29 +1812,28 @@ def debug_code(code: str, language: str = "Python") -> DebugResult:
                 )
 
         # Indexing with a constant that's out of bounds for a known container
-        if isinstance(node, ast.Subscript):
+        elif isinstance(node, ast.Subscript):
             idx = node.slice
             target = node.value
             if (
                 isinstance(idx, ast.Constant)
                 and isinstance(idx.value, int)
                 and isinstance(target, ast.Name)
+                and target.id in container_lengths
             ):
-                name = target.id
-                if name in container_lengths:
-                    length = container_lengths[name]
-                    if idx.value >= length or idx.value < -length:
-                        issues.append(
-                            Issue(
-                                type="Index Error Risk",
-                                line=getattr(node, "lineno", None),
-                                description=f"Index {idx.value} is out of range for '{name}' of length {length}.",
-                                severity="warning",
-                            )
+                length = container_lengths[target.id]
+                if idx.value >= length or idx.value < -length:
+                    issues.append(
+                        Issue(
+                            type="Index Error Risk",
+                            line=getattr(node, "lineno", None),
+                            description=f"Index {idx.value} is out of range for '{target.id}' of length {length}.",
+                            severity="warning",
                         )
+                    )
 
         # Addition between incompatible constant types (e.g., str + int)
-        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
             left = node.left
             right = node.right
             if isinstance(left, ast.Constant) and isinstance(right, ast.Constant):
@@ -1825,50 +1849,57 @@ def debug_code(code: str, language: str = "Python") -> DebugResult:
                         )
                     )
 
-    # Detect division via parameter passed zero: find functions with division by a parameter
-    func_div_params: dict[str, set[str]] = {}
-    for node in ast.walk(tree):
-        if isinstance(node, ast.FunctionDef):
-            params = [arg.arg for arg in node.args.args]
-            for sub in ast.walk(node):
-                if isinstance(sub, ast.BinOp) and isinstance(sub.op, ast.Div):
-                    if isinstance(sub.right, ast.Name) and sub.right.id in params:
-                        func_div_params[node.name] = func_div_params.get(
-                            node.name, set()
-                        ) | {sub.right.id}
-
-    # Check calls with literal zero for those functions
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+        # Calls with literal zero passed to a parameter used as divisor
+        elif (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id in func_div_params
+        ):
             fname = node.func.id
-            if fname in func_div_params:
-                for i, arg in enumerate(node.args):
-                    if isinstance(arg, ast.Constant) and arg.value == 0:
-                        # determine which parameter this maps to
-                        try:
-                            func_node = next(
-                                f
-                                for f in ast.walk(tree)
-                                if isinstance(f, ast.FunctionDef) and f.name == fname
+            func_node = func_defs[fname]
+            for i, arg in enumerate(node.args):
+                if (
+                    isinstance(arg, ast.Constant)
+                    and arg.value == 0
+                    and i < len(func_node.args.args)
+                ):
+                    param_name = func_node.args.args[i].arg
+                    if param_name in func_div_params[fname]:
+                        issues.append(
+                            Issue(
+                                type="ZeroDivisionError",
+                                line=getattr(node, "lineno", None),
+                                description=f"Literal 0 passed to parameter '{param_name}' of function '{fname}' which is used as divisor.",
+                                severity="error",
                             )
-                            if i < len(func_node.args.args):
-                                param_name = func_node.args.args[i].arg
-                                if param_name in func_div_params[fname]:
-                                    issues.append(
-                                        Issue(
-                                            type="ZeroDivisionError",
-                                            line=getattr(node, "lineno", None),
-                                            description=f"Literal 0 passed to parameter '{param_name}' of function '{fname}' which is used as divisor.",
-                                            severity="error",
-                                        )
-                                    )
-                        except StopIteration:
-                            pass
+                        )
 
     return DebugResult(issues=issues, summary=f"Found {len(issues)} issue(s)")
 
 
 # ── Combined ───────────────────────────────────────────────────────────────────
+def _build_debugging_report(code: str, raw_issues: list[dict]) -> dict:
+    """Summarize raw issue findings into the standard debugging response block."""
+    errors = sum(1 for i in raw_issues if i["severity"] == "error")
+    warnings = sum(1 for i in raw_issues if i["severity"] == "warning")
+    infos = sum(1 for i in raw_issues if i["severity"] == "info")
+    summary = (
+        f"Found {len(raw_issues)} issue(s): {errors} error(s), {warnings} warning(s), {infos} info."
+        if raw_issues
+        else "✅ No issues detected!"
+    )
+    return {
+        "issues": raw_issues,
+        "summary": summary,
+        "clean": len(raw_issues) == 0,
+        "error_count": errors,
+        "warning_count": warnings,
+        "info_count": infos,
+        "code": code,
+    }
+
+
+@_observe_operation("full_analysis")
 def full_analysis(code: str, language_hint: str | None = None) -> dict:
     """Run the complete analysis pipeline for the provided source code.
 
@@ -1879,33 +1910,14 @@ def full_analysis(code: str, language_hint: str | None = None) -> dict:
     Returns:
         Combined explanation, debugging, and suggestion analysis results.
     """
-
+    if not isinstance(code, str):
+        raise ValueError("code must be a string.")
+    language_hint = _normalize_language_hint(language_hint)
     t0 = time.perf_counter()
     language = detect_language(code, language_hint)
-
     explanation = run_explanation(code, language)
-
-    raw_issues = run_bug_detection(code, language)
-    errors = [i for i in raw_issues if i["severity"] == "error"]
-    warnings = [i for i in raw_issues if i["severity"] == "warning"]
-    infos = [i for i in raw_issues if i["severity"] == "info"]
-    issue_summary = (
-        f"Found {len(raw_issues)} issue(s): {len(errors)} error(s), {len(warnings)} warning(s), {len(infos)} info."
-        if raw_issues
-        else "✅ No issues detected!"
-    )
-    debugging = {
-        "issues": raw_issues,
-        "summary": issue_summary,
-        "clean": len(raw_issues) == 0,
-        "error_count": len(errors),
-        "warning_count": len(warnings),
-        "info_count": len(infos),
-        "code": code,
-    }
-
+    debugging = _build_debugging_report(code, run_bug_detection(code, language))
     sugg = run_suggestions(code, language)
-
     elapsed_ms = (time.perf_counter() - t0) * 1000
 
     return {
@@ -1920,6 +1932,13 @@ def full_analysis(code: str, language_hint: str | None = None) -> dict:
     }
 
 
+def _non_empty_strings(items: object) -> list[str]:
+    """Extract trimmed non-empty strings from an untrusted list-like field."""
+    if not isinstance(items, list):
+        return []
+    return [item.strip() for item in items if isinstance(item, str) and item.strip()]
+
+
 def _merge_explanation(rule_explanation: dict, llm_explanation: dict | None) -> dict:
     """Layer LLM insight onto the rule-based explanation without breaking schema."""
     merged = dict(rule_explanation)
@@ -1927,23 +1946,21 @@ def _merge_explanation(rule_explanation: dict, llm_explanation: dict | None) -> 
         return merged
 
     key_points = list(merged.get("key_points") or [])
+    candidates: list[str] = []
+
     llm_summary = llm_explanation.get("summary")
     if isinstance(llm_summary, str) and llm_summary.strip():
-        insight = f"LLM insight: {llm_summary.strip()}"
-        if insight not in key_points:
-            key_points.append(insight)
+        candidates.append(f"LLM insight: {llm_summary.strip()}")
 
-    llm_points = llm_explanation.get("key_points") or []
-    if isinstance(llm_points, list):
-        for point in llm_points:
-            if isinstance(point, str) and point.strip() and point not in key_points:
-                key_points.append(point.strip())
+    candidates.extend(_non_empty_strings(llm_explanation.get("key_points")))
 
     beginner_tip = llm_explanation.get("beginner_tip")
     if isinstance(beginner_tip, str) and beginner_tip.strip():
-        tip = f"Beginner tip: {beginner_tip.strip()}"
-        if tip not in key_points:
-            key_points.append(tip)
+        candidates.append(f"Beginner tip: {beginner_tip.strip()}")
+
+    for point in candidates:
+        if point not in key_points:
+            key_points.append(point)
 
     merged["key_points"] = key_points
     return merged
@@ -1956,7 +1973,7 @@ def _merge_suggestions(rule_suggestions: dict, llm_suggestions: dict | None) -> 
     if not isinstance(llm_suggestions, dict):
         return merged
 
-    llm_items = llm_suggestions.get("suggestions") or []
+    llm_items = llm_suggestions.get("suggestions")
     if isinstance(llm_items, list):
         for item in llm_items:
             if not isinstance(item, dict):
@@ -1980,17 +1997,16 @@ def _merge_suggestions(rule_suggestions: dict, llm_suggestions: dict | None) -> 
                 }
             )
 
-    next_steps = llm_suggestions.get("next_steps") or []
-    if isinstance(next_steps, list) and next_steps:
-        first = next((s for s in next_steps if isinstance(s, str) and s.strip()), None)
-        if first and not merged.get("next_step"):
-            merged["next_step"] = first.strip()
-        elif first:
-            # Prefer keeping the rule next_step; surface LLM next steps as a suggestion.
+    next_steps = _non_empty_strings(llm_suggestions.get("next_steps"))
+    if next_steps:
+        first = next_steps[0]
+        if not merged.get("next_step"):
+            merged["next_step"] = first
+        else:
             suggestions.append(
                 {
                     "category": "AI Suggestion",
-                    "description": f"Next step: {first.strip()}",
+                    "description": f"Next step: {first}",
                     "line_number": None,
                     "line_range": None,
                     "code_context": None,
@@ -2009,7 +2025,7 @@ async def hybrid_analysis(code: str, language_hint: str | None = None) -> dict:
     Always keeps deterministic debugging issues from the rule engine. When the
     LLM is enabled and succeeds, explanation/suggestions are enriched and an
     optimized_version may be attached. On any LLM failure the request degrades
-    to rule-only results with mode=\"degraded\" (never raises to the caller).
+    to rule-only results with mode="degraded" (never raises to the caller).
     """
     base = full_analysis(code, language_hint)
 
@@ -2029,7 +2045,12 @@ async def hybrid_analysis(code: str, language_hint: str | None = None) -> dict:
         logger.warning("hybrid_analysis_unexpected_error detail=%s", str(exc))
         base["mode"] = "degraded"
         return base
-
+    if not isinstance(llm_result, dict):
+        logger.warning(
+            "hybrid_analysis_invalid_llm_payload type=%s", type(llm_result).__name__
+        )
+        base["mode"] = "degraded"
+        return base
     # Keep rule-based debugging.issues; enrich explanation/suggestions only.
     base["provider"] = llm_analysis_client.provider_name
     base["model"] = llm_analysis_client.model

@@ -23,7 +23,8 @@ from __future__ import annotations
 
 import os
 import time
-from typing import Awaitable, Callable
+from contextlib import contextmanager
+from typing import Awaitable, Callable, Iterator
 
 from fastapi import Request, Response
 from prometheus_client import (
@@ -139,6 +140,62 @@ DB_OPERATION_DURATION_SECONDS = Histogram(
     labelnames=("operation",),
 )
 
+CODE_ASSISTANT_OPERATIONS_TOTAL = Counter(
+    "qyverixai_code_assistant_operations_total",
+    "Total number of code assistant operations executed, labelled by operation and status.",
+    labelnames=("operation", "status"),
+)
+
+CODE_ASSISTANT_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_code_assistant_operation_duration_seconds",
+    "Latency of code assistant operations in seconds, labelled by operation.",
+    labelnames=("operation",),
+)
+
+SUGGESTIONS_PER_RESPONSE = Histogram(
+    "qyverixai_suggestions_per_response",
+    "Number of rule-based improvement suggestions generated per successful response.",
+    buckets=(0, 1, 2, 3, 5, 8, 13, 20),
+)
+
+ANALYZE_REQUEST_DURATION_SECONDS = Histogram(
+    "qyverixai_analyze_request_duration_seconds",
+    (
+        "Request latency of core analysis endpoints in seconds, labelled by "
+        "endpoint, cache_status, and outcome."
+    ),
+    labelnames=("endpoint", "cache_status", "outcome"),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+
+# Canonical low-cardinality route labels for core analysis endpoints.
+ENDPOINT_ANALYZE = "/analyze/"
+ENDPOINT_ANALYZE_STREAM = "/analyze/stream"
+ENDPOINT_ANALYZE_ZIP = "/analyze/zip/"
+ENDPOINT_EXPLANATION = "/explanation/"
+ENDPOINT_DEBUGGING = "/debugging/"
+ENDPOINT_SUGGESTIONS = "/suggestions/"
+
+COLLABORATION_ACTIVE_CONNECTIONS = Gauge(
+    "qyverixai_collaboration_active_connections",
+    "Current number of connected collaboration WebSockets.",
+    multiprocess_mode="livesum",
+)
+COLLABORATION_ACTIVE_ROOMS = Gauge(
+    "qyverixai_collaboration_active_rooms",
+    "Current number of collaboration rooms with connected clients.",
+    multiprocess_mode="livesum",
+)
+PRESENCE_BROADCAST_DURATION_SECONDS = Histogram(
+    "qyverixai_collaboration_presence_broadcast_duration_seconds",
+    "Time to build and broadcast a presence update, including stale client cleanup.",
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+PRESENCE_SEND_FAILURES_TOTAL = Counter(
+    "qyverixai_collaboration_presence_send_failures_total",
+    "Failed presence update deliveries to individual WebSockets.",
+)
+
 SUBSCRIBE_ATTEMPTS_TOTAL = Counter(
     "qyverixai_subscribe_attempts_total",
     "Total number of subscription attempts, labelled by result.",
@@ -185,6 +242,51 @@ LLM_PROVIDER_RETRIES_TOTAL = Counter(
 def initialise_app_info(version: str, ai_provider: str) -> None:
     """Set the app_info gauge once at startup so dashboards can display it."""
     APP_INFO.labels(version=version, ai_provider=ai_provider).set(1)
+
+
+def record_analyze_request_latency(
+    endpoint: str,
+    duration_seconds: float,
+    *,
+    cache_status: str = "bypass",
+    outcome: str = "success",
+) -> None:
+    """Record bucketed request latency for a core analysis endpoint call."""
+    if not metrics_enabled():
+        return
+    ANALYZE_REQUEST_DURATION_SECONDS.labels(
+        endpoint=endpoint,
+        cache_status=cache_status,
+        outcome=outcome,
+    ).observe(max(0.0, duration_seconds))
+
+
+@contextmanager
+def observe_analyze_latency(
+    endpoint: str,
+    *,
+    cache_status: str = "bypass",
+    initial_outcome: str = "success",
+) -> Iterator[dict[str, str]]:
+    """Measure and export bucketed request latency for an analysis endpoint."""
+    state = {"cache_status": cache_status, "outcome": initial_outcome}
+    if not metrics_enabled():
+        yield state
+        return
+
+    start_time = time.perf_counter()
+    try:
+        yield state
+    except Exception:
+        state["outcome"] = "error"
+        raise
+    finally:
+        record_analyze_request_latency(
+            endpoint,
+            time.perf_counter() - start_time,
+            cache_status=state["cache_status"],
+            outcome=state["outcome"],
+        )
 
 
 # ── Endpoint label resolution ────────────────────────────────────────────────

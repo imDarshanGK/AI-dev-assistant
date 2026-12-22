@@ -5,6 +5,20 @@ All notable changes to QyverixAI are documented in this file.
 ## [Unreleased]
 
 ### Added
+- Added a bucketed Prometheus request latency histogram
+  (`qyverixai_analyze_request_duration_seconds`, labelled by `endpoint`,
+  `cache_status`, and `outcome`) across core analysis endpoints (`/analyze/`,
+  `/analyze/stream`, `/analyze/zip/`, `/explanation/`, `/debugging/`, and
+  `/suggestions/`) (#1404).
+- Added a responsive, accessible Shared Analysis Summary panel
+  (`#shareSummaryPanel`) in `frontend/index.html` backed by share parsing and
+  expiry helpers in `frontend/security-utils.js`, letting users inspect shared
+  link metadata, 7-day expiry status, and a summary overview via token/URL or
+  `?share=` query parameter before loading the full report (#1409).
+- Added a quick plain-text summary copy/export action (`#export-txt-btn`) in
+  `frontend/index.html` backed by `QyverixSecurity.buildPlainTextSummary` in
+  `frontend/security-utils.js`, formatting key findings and quality scores
+  consistently across single-file and ZIP project analyses (#1402).
 - Added hybrid rule+LLM analysis to `POST /analyze/`: LLM enrichment
   (explanation insight, suggestions, `optimized_version`) layered on top of
   deterministic rule-based debugging, with graceful `degraded` fallback on LLM
@@ -25,6 +39,10 @@ All notable changes to QyverixAI are documented in this file.
   parse failures.
 
 ### Fixed
+- Collaboration sync failures and unexpected WebSocket disconnects in
+  `frontend/index.html` now surface a **Retry Sync** button (`#collabRetryBtn`)
+  and preserve pending local edits across reconnects instead of overwriting the
+  editor on `session_state` (#1406).
 - History entries now encode the stored language label before it is inserted
   into the dashboard list. A crafted `language` value sent to `POST /history/`
   could previously run script in the page on load (#1842).
@@ -41,6 +59,13 @@ All notable changes to QyverixAI are documented in this file.
 - Tightened the `Missing __init__` regex (`[^:]*` → `[^:\n]*`) so the class
   header stays on a single line and classes that do define `__init__` are not
   flagged once multi-line matching is enabled.
+- `POST /analyze/zip/` no longer decompresses a member before checking its
+  size. The 2 MB per-file and 5 MB total limits were applied after the whole
+  member had been expanded in memory, so a 60 KB archive could make the server
+  allocate 40 MB and a 10 MB one several gigabytes. The limits are now checked
+  against the declared size first and the read is capped. Password-protected,
+  corrupt and unsupported-compression members are listed in `skipped_files`
+  instead of failing the request with a 500.
 - `/debugging/` and `/analyze/` no longer answer 500 for ordinary Python. Any
   function containing `global` / `nonlocal`, a `{**mapping}` dict display, a
   keyword-only lambda or a `match` statement crashed the AST analyzer with
