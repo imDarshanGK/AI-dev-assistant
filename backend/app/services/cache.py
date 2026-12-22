@@ -24,7 +24,7 @@ class AppCache:
                 self._redis_client = redis.Redis.from_url(settings.redis_url)
                 self._backend = "redis"
             except Exception as exc:  # noqa: BLE001
-                logger.warning("redis_init_failed detail=%s", str(exc))
+                logger.warning("redis_init_failed error=%s", type(exc).__name__)
 
     @property
     def backend(self) -> str:
@@ -56,9 +56,12 @@ class AppCache:
                 if raw:
                     if isinstance(raw, (bytes, bytearray)):
                         raw = raw.decode("utf-8")
-                    return json.loads(raw)
+                    payload = json.loads(raw)
+                    if isinstance(payload, dict):
+                        return payload
+                    logger.warning("redis_get_failed error=invalid_payload_type")
             except Exception as exc:  # noqa: BLE001
-                logger.warning("redis_get_failed key=%s detail=%s", cache_key, str(exc))
+                logger.warning("redis_get_failed error=%s", type(exc).__name__)
 
         with self._memory_lock:
             record = self._memory_store.get(cache_key)
@@ -88,7 +91,7 @@ class AppCache:
                     self._redis_client.set(cache_key, json.dumps(payload))
                 return
             except Exception as exc:  # noqa: BLE001
-                logger.warning("redis_set_failed key=%s detail=%s", cache_key, str(exc))
+                logger.warning("redis_set_failed error=%s", type(exc).__name__)
 
         if ttl <= 0:
             expires_at = 0.0  # Expire immediately!

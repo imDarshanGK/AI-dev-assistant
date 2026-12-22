@@ -23,6 +23,7 @@
 - **Fallback & serialization behavior**:
   - **No dual-write**: A successful Redis `set()` returns early without populating `_memory_store`.
   - **Read path**: Redis misses still check `_memory_store`. Errors in Redis `get()`, UTF-8 decoding, or `json.loads()` log `redis_get_failed` and fall back to `_memory_store` (which may be empty or stale).
+  - Only JSON objects count as Redis hits. Arrays, scalars and `null` fall back to memory. Redis warnings identify the operation and error type without printing keys or exception messages.
   - **Write path**: Errors in `json.dumps(payload)` or Redis `set()`/`setex()` log `redis_set_failed` and fall back to `_memory_store`.
   - **Serialization mismatch**: `_memory_store` retains the raw `payload` reference (no JSON round-trip), whereas Redis stores serialized JSON.
 - **Invalidation scope**: There is no per-key delete method. `clear_memory()` clears only `_memory_store` under `self._memory_lock` and does not delete or expire keys in Redis.
