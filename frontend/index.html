@@ -1144,18 +1144,6 @@ details.issue-card[open] {
       }
     }
 
-    .issue-card.error {
-      border-left-color: var(--red)
-    }
-
-    .issue-card.warning {
-      border-left-color: var(--yellow)
-    }
-
-    .issue-card.info {
-      border-left-color: var(--accent)
-    }
-
     .issue-header {
       display: flex;
       align-items: center;
@@ -1224,7 +1212,8 @@ details.issue-card[open] {
       font-weight: 600
     }
 
-    .issue-desc {
+    .issue-desc,
+    .suggest-desc {
       font-size: 0.82rem;
       color: var(--text2);
       margin-bottom: 8px;
@@ -1553,14 +1542,17 @@ details.issue-card[open] {
       padding: 9px 10px
     }
 
+    .issue-card.error,
     .zip-issue.error {
       border-left-color: var(--red)
     }
 
+    .issue-card.warning,
     .zip-issue.warning {
       border-left-color: var(--yellow)
     }
 
+    .issue-card.info,
     .zip-issue.info {
       border-left-color: var(--accent)
     }
@@ -1614,13 +1606,6 @@ details.issue-card[open] {
     .suggest-title {
       font-size: 0.78rem;
       font-weight: 500
-    }
-
-    .suggest-desc {
-      font-size: 0.82rem;
-      color: var(--text2);
-      margin-bottom: 8px;
-      line-height: 1.5
     }
 
     .suggest-example {
@@ -2014,14 +1999,16 @@ details.issue-card[open] {
       flex-shrink: 0;
     }
 
-    .history-score {
+    .history-score,
+    .history-issues {
       font-size: 0.65rem;
       font-weight: 700;
       padding: 2px 6px;
       border-radius: 4px;
       flex-shrink: 0;
     }
-    .history-score.score-good {
+    .history-score.score-good,
+    .history-issues.issues-clean {
       background: rgba(34, 212, 123, 0.15);
       color: var(--green);
       border: 1px solid rgba(34, 212, 123, 0.25);
@@ -2031,24 +2018,7 @@ details.issue-card[open] {
       color: var(--yellow);
       border: 1px solid rgba(245, 200, 66, 0.25);
     }
-    .history-score.score-bad {
-      background: rgba(242, 87, 87, 0.15);
-      color: var(--red);
-      border: 1px solid rgba(242, 87, 87, 0.25);
-    }
-
-    .history-issues {
-      font-size: 0.65rem;
-      font-weight: 700;
-      padding: 2px 6px;
-      border-radius: 4px;
-      flex-shrink: 0;
-    }
-    .history-issues.issues-clean {
-      background: rgba(34, 212, 123, 0.15);
-      color: var(--green);
-      border: 1px solid rgba(34, 212, 123, 0.25);
-    }
+    .history-score.score-bad,
     .history-issues.issues-exist {
       background: rgba(242, 87, 87, 0.15);
       color: var(--red);
