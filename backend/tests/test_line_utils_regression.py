@@ -25,7 +25,6 @@ class TestGetLineContent:
         assert get_line_content(code, 3) == ""
         assert get_line_content(code, 4) == "fourth"
 
-
     def test_trailing_newline_does_not_create_extra_line(self):
         code = "first line\nsecond line\n"
         assert get_line_content(code, 1) == "first line"
@@ -58,19 +57,15 @@ class TestFormatCodeSnippet:
     def test_negative_context_lines(self):
         code = "line 1\nline 2\nline 3"
 
-        result = format_code_snippet(
-            code,
-            line_numbers=[2],
-            context_lines=-1
-        )
+        result = format_code_snippet(code, line_numbers=[2], context_lines=-1)
 
         assert result == ""
+
     def test_highlights_target_lines_with_context(self):
         code = "\n".join(f"line_{i}" for i in range(1, 8))
         snippet = format_code_snippet(code, [4], context_lines=1)
         expected = "    3: line_3\n>>> 4: line_4\n    5: line_5\n"
         assert snippet == expected
-
 
     def test_clamps_context_at_file_boundaries(self):
         code = "a\nb\nc"
@@ -97,12 +92,12 @@ class TestFormatCodeSnippet:
 
 class TestFindLinesMatchingPattern:
 
-
     def test_invalid_regex_raises_error(self):
-      import re
+        import re
 
-      with pytest.raises(re.error):
-        find_lines_matching_pattern("hello world", "[")
+        with pytest.raises(re.error):
+            find_lines_matching_pattern("hello world", "[")
+
     def test_case_insensitive_regex_matches(self):
         code = "TODO: fix\nnormal line\ntodo: refactor\nFIXME: edge case"
         assert find_lines_matching_pattern(code, r"todo:") == [1, 3]
@@ -129,18 +124,17 @@ class TestGroupConsecutiveLines:
 
 class TestFindFunctionLines:
 
-
-
     def test_javascript_named_function_name(self):
-       code = """function calculateTotal() {
+        code = """function calculateTotal() {
        return 100;
     }"""
 
-       result = find_function_lines(code, "JavaScript")
+        result = find_function_lines(code, "JavaScript")
 
-       assert len(result) == 1
-       assert result[0]["name"] == "calculateTotal"
-       assert result[0]["start_line"] == 1
+        assert len(result) == 1
+        assert result[0]["name"] == "calculateTotal"
+        assert result[0]["start_line"] == 1
+
     def test_python_functions(self):
         code = "def alpha(x):\n    return x + 1\n\ndef beta():\n    return 42\n"
         funcs = find_function_lines(code, "Python")
@@ -153,6 +147,7 @@ class TestFindFunctionLines:
         assert find_function_lines("", "Python") == []
         assert find_function_lines("", "JavaScript") == []
         assert find_function_lines("", "Java") == []
+
     def test_javascript_and_typescript_functions(self):
         code = (
             "function greet(name) {\n"
