@@ -112,6 +112,8 @@ class AppCache:
 
 
 cache = AppCache()
+
+
 class CacheValidationError(ValueError):
     """Raised when cache inputs are missing, malformed, or outside bounds."""
 
@@ -130,5 +132,6 @@ def _validate_payload(payload: object) -> dict:
     except (TypeError, ValueError) as exc:
         raise CacheValidationError("payload must be JSON-serializable") from exc
     return payload
+
 
 __all__ = ["AppCache", "CacheValidationError", "cache"]
