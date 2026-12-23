@@ -79,6 +79,7 @@ def test_subscribe_re_activates_after_unsubscribe():
             .filter(DigestSubscription.email == "test@example.com")
             .first()
         )
+        assert sub is not None
         token = sub.unsubscribe_token
     finally:
         db.close()
@@ -102,6 +103,7 @@ def test_unsubscribe_success():
             .filter(DigestSubscription.email == "test@example.com")
             .first()
         )
+        assert sub is not None
         token = sub.unsubscribe_token
     finally:
         db.close()
@@ -139,6 +141,7 @@ def test_get_unsubscribe_link():
             .filter(DigestSubscription.email == "test@example.com")
             .first()
         )
+        assert sub is not None
         token = sub.unsubscribe_token
     finally:
         db.close()
