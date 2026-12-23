@@ -2941,6 +2941,138 @@ details.issue-card[open] {
   }
 }
 
+.analysis-status-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg3);
+  font-size: 0.78rem;
+  color: var(--text);
+  transition: background var(--transition), border-color var(--transition);
+}
+
+.analysis-status-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.analysis-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--text3);
+}
+
+.analysis-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border2);
+  background: var(--bg2);
+  color: var(--text);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.analysis-status-text {
+  color: var(--text);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.analysis-status-meta {
+  color: var(--text3);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  flex-shrink: 0;
+}
+
+.analysis-status-banner[data-status="running"] {
+  background: rgba(91, 156, 246, 0.12);
+  border-bottom-color: rgba(91, 156, 246, 0.32);
+}
+
+.analysis-status-banner[data-status="running"] .analysis-status-dot {
+  background: var(--accent);
+  animation: analysisStatusPulse 1.2s ease-in-out infinite;
+}
+
+.analysis-status-banner[data-status="running"] .analysis-status-badge {
+  color: var(--accent);
+  border-color: rgba(91, 156, 246, 0.42);
+}
+
+.analysis-status-banner[data-status="success"] {
+  background: rgba(34, 212, 123, 0.10);
+  border-bottom-color: rgba(34, 212, 123, 0.30);
+}
+
+.analysis-status-banner[data-status="success"] .analysis-status-dot {
+  background: var(--green);
+}
+
+.analysis-status-banner[data-status="success"] .analysis-status-badge {
+  color: var(--green);
+  border-color: rgba(34, 212, 123, 0.38);
+}
+
+.analysis-status-banner[data-status="error"] {
+  background: rgba(242, 87, 87, 0.10);
+  border-bottom-color: rgba(242, 87, 87, 0.36);
+}
+
+.analysis-status-banner[data-status="error"] .analysis-status-dot {
+  background: var(--red);
+}
+
+.analysis-status-banner[data-status="error"] .analysis-status-badge {
+  color: var(--red);
+  border-color: rgba(242, 87, 87, 0.42);
+}
+
+@keyframes analysisStatusPulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.85);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .analysis-status-banner[data-status="running"] .analysis-status-dot {
+    animation: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .analysis-status-banner {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 10px 14px;
+    gap: 6px;
+  }
+
+  .analysis-status-main {
+    flex: none;
+    width: 100%;
+  }
+}
+
 </style>
 <link rel="icon" href="data:,">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
@@ -3204,6 +3336,14 @@ details.issue-card[open] {
               <span>Shared Link</span>
             </button>
           </div>
+        </div>
+        <div id="analysisStatusBanner" class="analysis-status-banner" data-status="idle" role="status" aria-live="polite" aria-atomic="true">
+          <div class="analysis-status-main">
+            <span class="analysis-status-dot" aria-hidden="true"></span>
+            <span id="analysisStatusBadge" class="analysis-status-badge">Idle</span>
+            <span id="analysisStatusText" class="analysis-status-text">Paste code or upload a file, then run analysis.</span>
+          </div>
+          <span id="analysisStatusMeta" class="analysis-status-meta"></span>
         </div>
         <section id="shareSummaryPanel" class="share-summary-panel" aria-labelledby="sharePanelTitle" hidden>
           <div class="share-panel-header">
@@ -3516,6 +3656,23 @@ cursor:pointer;
           api_status_error: "Error {status}",
           btn_ping: "Ping",
           btn_analyze_code: "Analyze Code",
+          btn_analyzing: "Analyzing...",
+          status_idle_badge: "Idle",
+          status_ready_badge: "Ready",
+          status_idle_msg: "Paste code or upload a file, then run analysis.",
+          status_ready_zip: "ZIP ready ({name}) — select Analyze Code to scan.",
+          status_running_badge: "Analyzing",
+          status_running_mode: "Running {mode} analysis...",
+          status_running_zip: "Analyzing project archive ({name})...",
+          status_running_meta: "Please wait",
+          status_done_badge: "Completed",
+          status_done_mode: "{mode} analysis complete",
+          status_done_zip: "ZIP analysis complete ({name})",
+          status_meta_files: "{count} file(s)",
+          status_meta_issues: "{count} issue(s)",
+          status_failed_badge: "Failed",
+          status_failed_generic: "Analysis failed. Check your input or API connection and retry.",
+          status_retry_hint: "Edit code or retry",
           desktop_hint: "(Ctrl+Enter)",
           shortcuts_label: "Keyboard shortcuts",
           shortcut_focus: "Focus editor",
@@ -4007,6 +4164,40 @@ cursor:pointer;
       const resultActions = document.getElementById('resultActions');
       const engineInfo = document.getElementById('engineInfo');
       const timeInfo = document.getElementById('timeInfo');
+      const analysisStatusBanner = document.getElementById('analysisStatusBanner');
+      const analysisStatusBadge = document.getElementById('analysisStatusBadge');
+      const analysisStatusText = document.getElementById('analysisStatusText');
+      const analysisStatusMeta = document.getElementById('analysisStatusMeta');
+      const analyzeBtnText = analyzeBtn?.querySelector('.btn-text');
+
+      let analysisStatusInput = { state: 'idle' };
+
+      function setAnalysisStatus(state, details = {}) {
+        analysisStatusInput = { state, ...details };
+        if (!analysisStatusBanner || !analysisStatusBadge || !analysisStatusText) return;
+        const resolved = QyverixSecurity.buildAnalysisStatusState({
+          ...analysisStatusInput,
+          translate: getTranslation,
+        });
+        analysisStatusBanner.dataset.status = resolved.state;
+        analysisStatusBadge.textContent = resolved.badgeText;
+        analysisStatusText.textContent = resolved.messageText;
+        if (analysisStatusMeta) {
+          analysisStatusMeta.textContent = resolved.metaText || '';
+          analysisStatusMeta.style.display = resolved.metaText ? 'inline' : 'none';
+        }
+      }
+
+      function setResultSuccessStatus(result, { mode = 'analyze', filename = '', elapsedMs = null } = {}) {
+        const hasFiles = Array.isArray(result?.files);
+        setAnalysisStatus('success', {
+          mode,
+          filename,
+          elapsedMs: elapsedMs ?? result?.analysis_time_ms ?? null,
+          issueCount: Array.isArray(result?.debugging?.issues) ? result.debugging.issues.length : null,
+          fileCount: hasFiles ? (result.file_count ?? result.files.length) : null,
+        });
+      }
 
       const resultActionLabels = {
         favBtn: 'Save current analysis to favorites',
@@ -4100,7 +4291,7 @@ cursor:pointer;
         });
 
         syncApiStatusText();
-
+        setAnalysisStatus(analysisStatusInput.state, analysisStatusInput);
         updateEditor();
         fetchHistory();
         renderFavorites();
@@ -4415,6 +4606,7 @@ cursor:pointer;
           editor.value = `ZIP ready for project analysis: ${file.name}\n\nClick Analyze Code to scan up to 20 source files.`;
           updateEditor();
           resetResults();
+          setAnalysisStatus('idle', { filename: file.name });
           toast(`Loaded ZIP ${file.name}`, 'success');
           return;
         }
@@ -4645,6 +4837,9 @@ cursor:pointer;
         // Loading state
         analyzeBtn.classList.add('loading');
         analyzeBtn.disabled = true;
+        analyzeBtn.setAttribute('aria-busy', 'true');
+        if (analyzeBtnText) analyzeBtnText.textContent = getTranslation('btn_analyzing');
+        setAnalysisStatus('running', { mode: selectedMode, filename: selectedZipFile?.name });
         showShimmers();
 
         try {
@@ -4675,6 +4870,10 @@ cursor:pointer;
             engineInfo.textContent = `${data.provider || 'rule-based'} · ${data.model || ''}`;
             timeInfo.textContent = data.analysis_time_ms ? data.analysis_time_ms + 'ms' : '';
             resultActions.style.display = 'flex';
+            setResultSuccessStatus(data, {
+              mode: 'analyze',
+              filename: selectedZipFile.name,
+            });
             return;
           }
 
@@ -4718,6 +4917,11 @@ cursor:pointer;
           if (elapsed) timeInfo.textContent = parseFloat(elapsed).toFixed(0) + 'ms';
           else if (data.analysis_time_ms) timeInfo.textContent = data.analysis_time_ms + 'ms';
           resultActions.style.display = 'flex';
+          const parsedElapsed = elapsed ? parseFloat(elapsed) : data.analysis_time_ms;
+          setResultSuccessStatus(result, {
+            mode: selectedMode,
+            elapsedMs: parsedElapsed,
+          });
 
         } catch (err) {
           const classified = formatUiError(err, 'Analysis failed');
@@ -4725,9 +4929,16 @@ cursor:pointer;
           toast(getTranslation('toast_analysis_failed').replace('{message}', classified.message), 'error');
 
           resetResults();
+          setAnalysisStatus('error', {
+            mode: selectedMode,
+            filename: selectedZipFile?.name,
+            errorMessage: classified.message,
+          });
         } finally {
           analyzeBtn.classList.remove('loading');
           analyzeBtn.disabled = false;
+          analyzeBtn.setAttribute('aria-busy', 'false');
+          if (analyzeBtnText) analyzeBtnText.textContent = getTranslation('btn_analyze_code');
         }
       }
 
@@ -5420,6 +5631,7 @@ cursor:pointer;
         timeInfo.textContent = '';
         currentResult = null;
         document.getElementById('issue-summary-card').style.display = 'none';
+        setAnalysisStatus('idle');
       }
 
       function renderAnalytics() {
@@ -6004,6 +6216,7 @@ document.getElementById('historyIssueFilter')
         updateEditor();
         currentResult = entry.result;
         renderResults(entry.result, entry.code);
+        setResultSuccessStatus(entry.result, { mode: 'analyze' });
         document.getElementById('workspace').scrollIntoView({ behavior: 'smooth' });
       }
 
@@ -6604,6 +6817,7 @@ int main() {
         engineInfo.textContent = [result.provider || 'rule-based', result.model || ''].filter(Boolean).join(' · ');
         timeInfo.textContent = result.analysis_time_ms ? `${result.analysis_time_ms}ms` : '';
         resultActions.style.display = 'flex';
+        setResultSuccessStatus(result, { mode: 'analyze' });
         toast('Loaded shared analysis report.', 'success');
       }
 
