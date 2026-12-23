@@ -15,9 +15,12 @@ from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
 
 from ..observability import (
+    ANALYZE_CACHE_REQUESTS_TOTAL,
+    ANALYZE_UNCACHED_DURATION_SECONDS,
     ENDPOINT_ANALYZE,
     ENDPOINT_ANALYZE_STREAM,
     ENDPOINT_ANALYZE_ZIP,
+    metrics_enabled,
     observe_analyze_latency,
 )
 from ..sanitize import sanitize_code_input, sanitize_language_hint
@@ -234,6 +237,17 @@ async def analyze_stream_get(
     )
 
 
+def _record_analyze_metrics(
+    mode: str, outcome: str, duration_seconds: float | None = None
+) -> None:
+    """Record cache outcome and optional uncached latency for POST /analyze/."""
+    if not metrics_enabled():
+        return
+    ANALYZE_CACHE_REQUESTS_TOTAL.labels(mode=mode, outcome=outcome).inc()
+    if duration_seconds is not None:
+        ANALYZE_UNCACHED_DURATION_SECONDS.labels(mode=mode).observe(duration_seconds)
+
+
 @router.post(
     "/",
     response_model=AnalyzeResponse,
@@ -250,17 +264,22 @@ async def analyze(req: CodeRequest, response: Response):
 
         if cached_payload is not None:
             timing["cache_status"] = "hit"
+            _record_analyze_metrics(mode_key, "hit")
             response.headers["X-Cache"] = "HIT"
             return cached_payload
 
-        payload = await hybrid_analysis(req.code, req.language)
+        t0 = time.perf_counter()
+        try:
+            payload = await hybrid_analysis(req.code, req.language)
 
-        deps = payload.get("suggestions", {}).get("dependencies", [])
-        payload["vulnerabilities"] = (
-            await asyncio.to_thread(correlate_vulnerabilities, deps) if deps else []
-        )
+            deps = payload.get("suggestions", {}).get("dependencies", [])
+            payload["vulnerabilities"] = (
+                await asyncio.to_thread(correlate_vulnerabilities, deps) if deps else []
+            )
 
-        cache.set(namespace, cache_input, payload)
+            cache.set(namespace, cache_input, payload)
+        finally:
+            _record_analyze_metrics(mode_key, "miss", time.perf_counter() - t0)
 
         response.headers["X-Cache"] = "MISS"
         return payload
