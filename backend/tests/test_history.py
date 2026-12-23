@@ -7,6 +7,8 @@ import os
 import sys
 import tempfile
 
+import pytest
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 from app.main import app
@@ -184,3 +186,61 @@ def test_clear_all_history():
 
     get_r = client.get("/history/")
     assert get_r.json()["meta"]["total"] == 0
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        {"code": "  \n"},
+        {"language": " "},
+        {"score": -1},
+        {"score": 101},
+        {"issue_count": -1},
+        {"issue_count": 2**63},
+    ],
+)
+def test_invalid_history_save_leaves_history_unchanged(invalid: dict) -> None:
+    """Reject malformed values before inserting a history row."""
+    before = asyncio.run(database.count_entries())
+    payload = {"code": "x = 1", "language": "Python", **invalid}
+    response = client.post("/history/", json=payload)
+    assert response.status_code == 422
+    assert asyncio.run(database.count_entries()) == before
+
+
+@pytest.mark.parametrize("missing", ["code", "language"])
+def test_history_requires_code_and_language(missing: str) -> None:
+    """Both source and language are required."""
+    payload = {"code": "x = 1", "language": "Python"}
+    del payload[missing]
+    assert client.post("/history/", json=payload).status_code == 422
+
+
+@pytest.mark.parametrize("method", ["GET", "DELETE"])
+@pytest.mark.parametrize("entry_id", [0, -1, 2**63])
+def test_history_rejects_invalid_ids(method: str, entry_id: int) -> None:
+    """Reject invalid IDs before SQLite tries to bind them."""
+    assert client.request(method, f"/history/{entry_id}").status_code == 422
+
+
+def test_history_offset_bounds() -> None:
+    """SQLite accepts offsets up to the largest signed 64-bit integer."""
+    assert client.get("/history/", params={"offset": 2**63 - 1}).status_code == 200
+    assert client.get("/history/", params={"offset": 2**63}).status_code == 422
+
+
+@pytest.mark.parametrize("score", [0, 100])
+def test_history_accepts_score_boundaries_and_preserves_source(score: int) -> None:
+    """Check the saved values, including indentation and trailing newlines."""
+    payload = {
+        "code": "    return 1\n",
+        "language": "Python",
+        "score": score,
+        "issue_count": 0,
+    }
+    saved = client.post("/history/", json=payload)
+    assert saved.status_code == 201
+    detail = client.get(f"/history/{saved.json()['id']}")
+    assert detail.status_code == 200
+    for field, value in payload.items():
+        assert detail.json()[field] == value
