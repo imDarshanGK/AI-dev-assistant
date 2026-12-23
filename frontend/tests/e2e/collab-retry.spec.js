@@ -62,7 +62,7 @@ test('retries failed collaboration sync without losing local editor edits', asyn
   await expect(page.locator('#collabRetryBtn')).toBeHidden();
 
   // Simulate sudden connection loss, then add local edits while offline.
-  wsState.activeSocket.close();
+  await wsState.activeSocket.close();
   await expect(page.locator('#collabRetryBtn')).toBeVisible();
   await page.locator('#codeEditor').fill(PRESERVED_LOCAL_CODE);
 
@@ -70,11 +70,12 @@ test('retries failed collaboration sync without losing local editor edits', asyn
   await page.locator('#collabRetryBtn').click();
   await expect(page.locator('#collabRetryBtn')).toBeHidden();
   await expect(page.locator('#codeEditor')).toHaveValue(PRESERVED_LOCAL_CODE);
-  expect(wsState.connections).toBe(2);
-  expect(wsState.updates.at(-1)).toMatchObject({
+  // The editor already contains the local edit before the mock receives it.
+  await expect.poll(() => wsState.updates.at(-1)).toMatchObject({
     code: PRESERVED_LOCAL_CODE,
     version: RETRY_ROOM_VERSION,
   });
+  expect(wsState.connections).toBe(2);
 });
 
 // Verify manual Leave keeps Retry Sync hidden.
