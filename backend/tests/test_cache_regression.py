@@ -241,3 +241,30 @@ def test_redis_set_failure_does_not_raise():
             with patch("app.services.cache.settings.cache_ttl_seconds", 60):
                 with patch("app.services.cache.settings.cache_max_entries", 100):
                     cache.set("analyze:v1", "some_code", {"result": "ok"})
+
+
+# ── Input validation (#1302) ────────────────────────────────────────────────
+
+
+def test_cache_get_rejects_empty_or_invalid_namespace_and_key():
+    import pytest
+    from app.services.cache import CacheValidationError
+
+    cache = make_cache()
+    for bad_ns in ("", "   ", None, 123):
+        with pytest.raises(CacheValidationError):
+            cache.get(bad_ns, "valid_key")  # type: ignore[arg-type]
+
+    for bad_key in ("", "   ", None, 456):
+        with pytest.raises(CacheValidationError):
+            cache.get("analyze:v1", bad_key)  # type: ignore[arg-type]
+
+
+def test_cache_set_rejects_malformed_payload():
+    import pytest
+    from app.services.cache import CacheValidationError
+
+    cache = make_cache()
+    for bad_payload in (None, "raw", ["list"], 42, {"bad": object()}):
+        with pytest.raises(CacheValidationError):
+            cache.set("analyze:v1", "valid_key", bad_payload)  # type: ignore[arg-type]
