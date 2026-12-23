@@ -5,6 +5,11 @@ All notable changes to QyverixAI are documented in this file.
 ## [Unreleased]
 
 ### Added
+- Added a responsive, accessible analysis status banner (`#analysisStatusBanner`,
+  plus active button label and `aria-busy` state) in `frontend/index.html`
+  backed by `QyverixSecurity.buildAnalysisStatusState` in
+  `frontend/security-utils.js`, surfacing idle, running, completed, and failed
+  analysis states clearly across desktop and mobile (#1340).
 - Added a bucketed Prometheus request latency histogram
   (`qyverixai_analyze_request_duration_seconds`, labelled by `endpoint`,
   `cache_status`, and `outcome`) across core analysis endpoints (`/analyze/`,
