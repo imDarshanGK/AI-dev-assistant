@@ -152,6 +152,19 @@ CODE_ASSISTANT_OPERATION_DURATION_SECONDS = Histogram(
     labelnames=("operation",),
 )
 
+ANALYZE_CACHE_REQUESTS_TOTAL = Counter(
+    "qyverixai_analyze_cache_requests_total",
+    "Total number of POST /analyze/ requests, labelled by mode and cache outcome.",
+    labelnames=("mode", "outcome"),
+)
+
+ANALYZE_UNCACHED_DURATION_SECONDS = Histogram(
+    "qyverixai_analyze_uncached_duration_seconds",
+    "Duration of uncached POST /analyze/ runs in seconds, labelled by mode.",
+    labelnames=("mode",),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+
 SUGGESTIONS_PER_RESPONSE = Histogram(
     "qyverixai_suggestions_per_response",
     "Number of rule-based improvement suggestions generated per successful response.",
