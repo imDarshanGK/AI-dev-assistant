@@ -4,19 +4,24 @@ History router — save, retrieve, search and delete analysis history entries.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Query
+from typing import Annotated
+
+from fastapi import APIRouter, HTTPException, Path, Query
 from pydantic import BaseModel, Field
 
 from ..services import database
 
 router = APIRouter()
 
+SQLITE_MAX_INTEGER = 2**63 - 1
+HistoryEntryId = Annotated[int, Path(gt=0, le=SQLITE_MAX_INTEGER)]
+
 
 class HistorySaveRequest(BaseModel):
-    code: str = Field(..., min_length=1, max_length=50000)
-    language: str
-    score: int | None = None
-    issue_count: int | None = None
+    code: str = Field(..., min_length=1, max_length=50000, pattern=r"\S")
+    language: str = Field(..., pattern=r"\S")
+    score: int | None = Field(None, ge=0, le=100)
+    issue_count: int | None = Field(None, ge=0, le=SQLITE_MAX_INTEGER)
     result_json: str | None = None
 
 
@@ -78,7 +83,7 @@ async def search_history(
 @router.get("/", response_model=HistoryResponse)
 async def get_history(
     limit: int = Query(20, ge=1, le=100),
-    offset: int = Query(0, ge=0),
+    offset: int = Query(0, ge=0, le=SQLITE_MAX_INTEGER),
     sort_by: str = Query("timestamp", pattern="^(timestamp|score|issue_count|id)$"),
     order: str = Query("desc", pattern="^(asc|desc)$"),
 ):
@@ -99,7 +104,7 @@ async def get_history(
 
 
 @router.get("/{entry_id}", response_model=HistoryDetailResponse)
-async def get_history_entry(entry_id: int):
+async def get_history_entry(entry_id: HistoryEntryId):
     entry = await database.get_entry(entry_id)
     if not entry:
         raise HTTPException(status_code=404, detail="History entry not found.")
@@ -113,7 +118,7 @@ async def clear_history():
 
 
 @router.delete("/{entry_id}", response_model=dict)
-async def delete_history(entry_id: int):
+async def delete_history(entry_id: HistoryEntryId):
     deleted = await database.delete_entry(entry_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="History entry not found.")

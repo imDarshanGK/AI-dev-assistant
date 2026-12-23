@@ -4,10 +4,11 @@ on:
   push:
     paths:
       - "frontend/**"
-            - ".github/workflows/frontend-checks.yml"
+      - ".github/workflows/frontend-checks.yml"
   pull_request:
     paths:
       - "frontend/**"
+      - ".github/workflows/frontend-checks.yml"
 
 jobs:
   static-checks:
@@ -24,7 +25,11 @@ jobs:
           node-version: "22"
 
       - name: Validate HTML syntax
-        run: npx --yes htmlhint@1.9.2 frontend/index.html
+        run: |
+          npx --yes html-validate@11.29.0 \
+            --rule=no-inline-style:off \
+            --rule=no-implicit-button-type:off \
+            frontend/index.html
 
       - name: Check local links
         uses: lycheeverse/lychee-action@v2
