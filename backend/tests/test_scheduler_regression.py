@@ -28,7 +28,7 @@ def test_start_scheduler_registers_weekly_job():
         )
 
         mock_scheduler.start.assert_called_once()
-        
+
 
 def test_start_scheduler_prevents_duplicate_job():
     with patch("app.services.scheduler.scheduler") as mock_scheduler:
