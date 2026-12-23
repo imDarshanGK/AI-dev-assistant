@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import sqlite3
 import tempfile
+from contextlib import closing
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -258,3 +261,62 @@ def test_save_entry_raises_on_connection_failure(temp_db, caplog):
                 )
 
     assert any("save_entry" in record.message for record in caplog.records)
+
+
+def test_init_db_preserves_legacy_history(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Upgrade a populated database from before full code and results were stored."""
+    path = tmp_path / "legacy.db"
+    monkeypatch.setattr(database, "DB_PATH", str(path))
+    with closing(sqlite3.connect(path)) as db:
+        db.executescript(
+            """
+            CREATE TABLE history (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                code_hash TEXT NOT NULL,
+                language TEXT NOT NULL,
+                score INTEGER,
+                issue_count INTEGER,
+                timestamp TEXT NOT NULL DEFAULT (datetime('now')),
+                code_preview TEXT NOT NULL
+            );
+            INSERT INTO history (id, code_hash, language, code_preview)
+            VALUES (42, 'old-hash', 'Python', 'legacy preview');
+            """
+        )
+
+    asyncio.run(database.init_db())
+    legacy = asyncio.run(database.get_entry(42))
+    assert legacy is not None
+    assert legacy["code_preview"] == "legacy preview"
+    assert legacy["code"] is None
+    assert legacy["result_json"] is None
+
+    row_id = asyncio.run(
+        database.save_entry("x = 1", "Python", 100, 0, result_json="{}")
+    )
+    saved = asyncio.run(database.get_entry(row_id))
+    assert saved is not None
+    assert saved["code"] == "x = 1"
+    assert saved["result_json"] == "{}"
+
+
+def test_save_entry_rolls_back_when_index_write_fails(temp_db: None) -> None:
+    """A failed second insert must leave previously committed history intact."""
+    original = asyncio.run(database.save_entry("original", "Python", 90, 1))
+    with closing(sqlite3.connect(database.DB_PATH)) as db:
+        db.execute("DROP TABLE fts_history")
+
+    with pytest.raises(sqlite3.OperationalError, match="fts_history"):
+        asyncio.run(database.save_entry("retry", "Python", 100, 0))
+
+    assert asyncio.run(database.count_entries()) == 1
+    assert asyncio.run(database.get_entry(original)) is not None
+
+    asyncio.run(database.init_db())
+    retry = asyncio.run(database.save_entry("retry", "Python", 100, 0))
+    assert asyncio.run(database.count_entries()) == 2
+    assert [row["id"] for row in asyncio.run(database.search_entries("retry"))] == [
+        retry
+    ]
