@@ -247,8 +247,8 @@ def test_redis_set_failure_does_not_raise():
 
 
 def test_cache_get_rejects_empty_or_invalid_namespace_and_key():
-    from app.services.cache import CacheValidationError
     import pytest
+    from app.services.cache import CacheValidationError
 
     cache = make_cache()
     for bad_ns in ("", "   ", None, 123):
@@ -261,8 +261,8 @@ def test_cache_get_rejects_empty_or_invalid_namespace_and_key():
 
 
 def test_cache_set_rejects_malformed_payload():
-    from app.services.cache import CacheValidationError
     import pytest
+    from app.services.cache import CacheValidationError
 
     cache = make_cache()
     for bad_payload in (None, "raw", ["list"], 42, {"bad": object()}):
