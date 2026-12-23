@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import secrets
 import smtplib
 import time
@@ -21,6 +22,8 @@ from ..observability import (
     EMAIL_SENT_TOTAL,
     metrics_enabled,
 )
+
+logger = logging.getLogger(__name__)
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -279,20 +282,36 @@ def send_digest(stats: dict, unsubscribe_token: str) -> bool:
                 server.login(settings.smtp_user, settings.smtp_pass)
             server.send_message(msg)
 
+        duration = time.perf_counter() - start_time
+
         if metrics_enabled():
-            duration = time.perf_counter() - start_time
             EMAIL_SEND_DURATION_SECONDS.labels(type="digest").observe(duration)
             EMAIL_SENT_TOTAL.labels(type="digest", status="success").inc()
+
+        logger.info(
+            "Email digest sent successfully",
+            extra={
+                "email_type": "digest",
+                "status": "success",
+                "duration_ms": round(duration * 1000, 2),
+            },
+        )
         return True
+
     except Exception as exc:
+        duration = time.perf_counter() - start_time
+
         if metrics_enabled():
-            duration = time.perf_counter() - start_time
             EMAIL_SEND_DURATION_SECONDS.labels(type="digest").observe(duration)
             EMAIL_SENT_TOTAL.labels(type="digest", status="failed").inc()
 
-        import logging
-
-        logging.getLogger(__name__).warning(
-            "Failed to send digest to %s: %s", stats["email"], exc
+        logger.warning(
+            "Email digest sending failed",
+            extra={
+                "email_type": "digest",
+                "status": "failed",
+                "duration_ms": round(duration * 1000, 2),
+                "failure_type": type(exc).__name__,
+            },
         )
         return False
