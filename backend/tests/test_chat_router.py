@@ -133,9 +133,7 @@ def test_chat_fallback(client, monkeypatch, endpoint, enabled):
         "oversized-history",
     ],
 )
-def test_chat_rejects_invalid_requests(
-    client, monkeypatch, endpoint, payload
-):
+def test_chat_rejects_invalid_requests(client, monkeypatch, endpoint, payload):
     llm = SimpleNamespace(
         enabled=True,
         chat_reply=AsyncMock(),
