@@ -25,13 +25,15 @@ _SENSITIVE_KEY_PARTS = (
     "apikey",
     "authorization",
     "credential",
+    "private_key",
+    "cookie",
 )
 
 REDACTED = "***REDACTED***"
 
 
 def _is_sensitive(key: str) -> bool:
-    lowered = key.lower()
+    lowered = key.lower().replace("-", "_")
     return any(part in lowered for part in _SENSITIVE_KEY_PARTS)
 
 

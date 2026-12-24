@@ -44,6 +44,7 @@ All notable changes to QyverixAI are documented in this file.
   parse failures.
 
 ### Fixed
+- Fixed audit log redaction for hyphenated API keys, private keys and cookies.
 - Hardened API, timeout, provider, and `localStorage` persistence error handling
   in `frontend/index.html` and `frontend/security-utils.js` (`parseJsonSafely`,
   `safeStorageGetJson`, `safeStorageSetJson`, `classifyApiError`,
