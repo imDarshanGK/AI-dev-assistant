@@ -3,6 +3,7 @@ QyverixAI — Backend API
 FastAPI application with advanced middleware, rate limiting, and full analysis engine.
 """
 
+import json
 import logging
 import os
 import time
@@ -10,9 +11,11 @@ from collections import defaultdict
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from .database import Base, engine
@@ -312,6 +315,19 @@ if os.path.isdir(_frontend):
 
 
 # ── Global error handler ──────────────────────────────────────────────────────
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(
+    request: Request, exc: RequestValidationError
+) -> Response:
+    """Return FastAPI's usual 422 body, escaping text that is not valid UTF-8.
+
+    The body echoes the rejected input. The default handler writes it as UTF-8,
+    so an unpaired surrogate in the input turned the 422 into a 500.
+    """
+    body = json.dumps({"detail": jsonable_encoder(exc.errors())})
+    return Response(content=body, status_code=422, media_type="application/json")
+
+
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
     logging.exception("Unhandled error")
