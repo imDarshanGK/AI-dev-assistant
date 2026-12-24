@@ -17,8 +17,13 @@
 <link rel="stylesheet" href="css/syntax.css">  <script>
     (function() {
       const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      const savedTheme = localStorage.getItem('qyx_theme') || (systemDark ? 'dark' : 'light');
-      document.documentElement.setAttribute('data-theme', savedTheme);
+      let savedTheme = '';
+      try {
+        savedTheme = localStorage.getItem('qyx_theme') || '';
+      } catch (err) {
+        console.warn('[QyverixAI theme] Unable to read saved theme:', err?.message || err);
+      }
+      document.documentElement.setAttribute('data-theme', savedTheme || (systemDark ? 'dark' : 'light'));
     })();
   </script>
   <style>
@@ -1139,18 +1144,6 @@ details.issue-card[open] {
       }
     }
 
-    .issue-card.error {
-      border-left-color: var(--red)
-    }
-
-    .issue-card.warning {
-      border-left-color: var(--yellow)
-    }
-
-    .issue-card.info {
-      border-left-color: var(--accent)
-    }
-
     .issue-header {
       display: flex;
       align-items: center;
@@ -1219,7 +1212,8 @@ details.issue-card[open] {
       font-weight: 600
     }
 
-    .issue-desc {
+    .issue-desc,
+    .suggest-desc {
       font-size: 0.82rem;
       color: var(--text2);
       margin-bottom: 8px;
@@ -1548,14 +1542,17 @@ details.issue-card[open] {
       padding: 9px 10px
     }
 
+    .issue-card.error,
     .zip-issue.error {
       border-left-color: var(--red)
     }
 
+    .issue-card.warning,
     .zip-issue.warning {
       border-left-color: var(--yellow)
     }
 
+    .issue-card.info,
     .zip-issue.info {
       border-left-color: var(--accent)
     }
@@ -1609,13 +1606,6 @@ details.issue-card[open] {
     .suggest-title {
       font-size: 0.78rem;
       font-weight: 500
-    }
-
-    .suggest-desc {
-      font-size: 0.82rem;
-      color: var(--text2);
-      margin-bottom: 8px;
-      line-height: 1.5
     }
 
     .suggest-example {
@@ -2009,14 +1999,16 @@ details.issue-card[open] {
       flex-shrink: 0;
     }
 
-    .history-score {
+    .history-score,
+    .history-issues {
       font-size: 0.65rem;
       font-weight: 700;
       padding: 2px 6px;
       border-radius: 4px;
       flex-shrink: 0;
     }
-    .history-score.score-good {
+    .history-score.score-good,
+    .history-issues.issues-clean {
       background: rgba(34, 212, 123, 0.15);
       color: var(--green);
       border: 1px solid rgba(34, 212, 123, 0.25);
@@ -2026,24 +2018,7 @@ details.issue-card[open] {
       color: var(--yellow);
       border: 1px solid rgba(245, 200, 66, 0.25);
     }
-    .history-score.score-bad {
-      background: rgba(242, 87, 87, 0.15);
-      color: var(--red);
-      border: 1px solid rgba(242, 87, 87, 0.25);
-    }
-
-    .history-issues {
-      font-size: 0.65rem;
-      font-weight: 700;
-      padding: 2px 6px;
-      border-radius: 4px;
-      flex-shrink: 0;
-    }
-    .history-issues.issues-clean {
-      background: rgba(34, 212, 123, 0.15);
-      color: var(--green);
-      border: 1px solid rgba(34, 212, 123, 0.25);
-    }
+    .history-score.score-bad,
     .history-issues.issues-exist {
       background: rgba(242, 87, 87, 0.15);
       color: var(--red);
@@ -2936,6 +2911,138 @@ details.issue-card[open] {
   }
 }
 
+.analysis-status-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg3);
+  font-size: 0.78rem;
+  color: var(--text);
+  transition: background var(--transition), border-color var(--transition);
+}
+
+.analysis-status-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.analysis-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--text3);
+}
+
+.analysis-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border2);
+  background: var(--bg2);
+  color: var(--text);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.analysis-status-text {
+  color: var(--text);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.analysis-status-meta {
+  color: var(--text3);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  flex-shrink: 0;
+}
+
+.analysis-status-banner[data-status="running"] {
+  background: rgba(91, 156, 246, 0.12);
+  border-bottom-color: rgba(91, 156, 246, 0.32);
+}
+
+.analysis-status-banner[data-status="running"] .analysis-status-dot {
+  background: var(--accent);
+  animation: analysisStatusPulse 1.2s ease-in-out infinite;
+}
+
+.analysis-status-banner[data-status="running"] .analysis-status-badge {
+  color: var(--accent);
+  border-color: rgba(91, 156, 246, 0.42);
+}
+
+.analysis-status-banner[data-status="success"] {
+  background: rgba(34, 212, 123, 0.10);
+  border-bottom-color: rgba(34, 212, 123, 0.30);
+}
+
+.analysis-status-banner[data-status="success"] .analysis-status-dot {
+  background: var(--green);
+}
+
+.analysis-status-banner[data-status="success"] .analysis-status-badge {
+  color: var(--green);
+  border-color: rgba(34, 212, 123, 0.38);
+}
+
+.analysis-status-banner[data-status="error"] {
+  background: rgba(242, 87, 87, 0.10);
+  border-bottom-color: rgba(242, 87, 87, 0.36);
+}
+
+.analysis-status-banner[data-status="error"] .analysis-status-dot {
+  background: var(--red);
+}
+
+.analysis-status-banner[data-status="error"] .analysis-status-badge {
+  color: var(--red);
+  border-color: rgba(242, 87, 87, 0.42);
+}
+
+@keyframes analysisStatusPulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.85);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .analysis-status-banner[data-status="running"] .analysis-status-dot {
+    animation: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .analysis-status-banner {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 10px 14px;
+    gap: 6px;
+  }
+
+  .analysis-status-main {
+    flex: none;
+    width: 100%;
+  }
+}
+
 </style>
 <link rel="icon" href="data:,">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
@@ -3199,6 +3306,14 @@ details.issue-card[open] {
               <span>Shared Link</span>
             </button>
           </div>
+        </div>
+        <div id="analysisStatusBanner" class="analysis-status-banner" data-status="idle" role="status" aria-live="polite" aria-atomic="true">
+          <div class="analysis-status-main">
+            <span class="analysis-status-dot" aria-hidden="true"></span>
+            <span id="analysisStatusBadge" class="analysis-status-badge">Idle</span>
+            <span id="analysisStatusText" class="analysis-status-text">Paste code or upload a file, then run analysis.</span>
+          </div>
+          <span id="analysisStatusMeta" class="analysis-status-meta"></span>
         </div>
         <section id="shareSummaryPanel" class="share-summary-panel" aria-labelledby="sharePanelTitle" hidden>
           <div class="share-panel-header">
@@ -3511,6 +3626,23 @@ cursor:pointer;
           api_status_error: "Error {status}",
           btn_ping: "Ping",
           btn_analyze_code: "Analyze Code",
+          btn_analyzing: "Analyzing...",
+          status_idle_badge: "Idle",
+          status_ready_badge: "Ready",
+          status_idle_msg: "Paste code or upload a file, then run analysis.",
+          status_ready_zip: "ZIP ready ({name}) — select Analyze Code to scan.",
+          status_running_badge: "Analyzing",
+          status_running_mode: "Running {mode} analysis...",
+          status_running_zip: "Analyzing project archive ({name})...",
+          status_running_meta: "Please wait",
+          status_done_badge: "Completed",
+          status_done_mode: "{mode} analysis complete",
+          status_done_zip: "ZIP analysis complete ({name})",
+          status_meta_files: "{count} file(s)",
+          status_meta_issues: "{count} issue(s)",
+          status_failed_badge: "Failed",
+          status_failed_generic: "Analysis failed. Check your input or API connection and retry.",
+          status_retry_hint: "Edit code or retry",
           desktop_hint: "(Ctrl+Enter)",
           shortcuts_label: "Keyboard shortcuts",
           shortcut_focus: "Focus editor",
@@ -3920,24 +4052,71 @@ cursor:pointer;
       };
 
       const MAX_HISTORY = 50;
-      let history = JSON.parse(localStorage.getItem('qyx_history') || '[]');
+      const DEFAULT_API_TIMEOUT_MS = 8000;
+      const ANALYZE_TIMEOUT_MS = 30000;
+      const ZIP_ANALYZE_TIMEOUT_MS = 60000;
+
+      function readStorageValue(key, fallback = '') {
+        try {
+          return localStorage.getItem(key) || fallback;
+        } catch (err) {
+          console.warn(`[QyverixAI storage] Unable to read "${key}":`, err?.message || err);
+          return fallback;
+        }
+      }
+
+      function writeStorageValue(key, value) {
+        try {
+          localStorage.setItem(key, value);
+          return true;
+        } catch (err) {
+          console.warn(`[QyverixAI storage] Unable to write "${key}":`, err?.message || err);
+          return false;
+        }
+      }
+
+      function removeStorageValue(key) {
+        try {
+          localStorage.removeItem(key);
+        } catch (err) {
+          console.warn(`[QyverixAI storage] Unable to remove "${key}":`, err?.message || err);
+        }
+      }
+
+      function readStorageList(key) {
+        return window.QyverixSecurity?.safeStorageGetJson
+          ? window.QyverixSecurity.safeStorageGetJson(key, [])
+          : [];
+      }
+
+      function writeStorageList(key, items) {
+        const res = window.QyverixSecurity?.safeStorageSetJson
+          ? window.QyverixSecurity.safeStorageSetJson(key, items)
+          : { ok: writeStorageValue(key, JSON.stringify(items)), error: null };
+        if (!res.ok) {
+          console.warn(`[QyverixAI persistence] Failed saving "${key}":`, res.error);
+        }
+        return res.ok;
+      }
+
+      let history = readStorageList('qyx_history');
       let analyticsHistory = [];
-      let favorites = JSON.parse(localStorage.getItem('qyx_favorites') || '[]');
+      let favorites = readStorageList('qyx_favorites');
       let historySearchTerm = "";
       let historyLanguageFilter = "";
       let historyIssueFilter = "";
       let currentResult = null;
       const VALID_LANGUAGES = ['python', 'javascript', 'typescript', 'java', 'cpp'];
-      const savedLang = localStorage.getItem('qyx_selected_lang');
+      const savedLang = readStorageValue('qyx_selected_lang');
       let selectedLang = VALID_LANGUAGES.includes(savedLang) ? savedLang : 'python';
       const LOCAL_API_BASE = 'http://localhost:8000';
       const REMOTE_API_BASE = 'https://qyverixai.onrender.com';
 
       const VALID_MODES = ['analyze', 'explain', 'debug', 'suggest'];
-      const savedMode = localStorage.getItem('qyx_selected_mode');
+      const savedMode = readStorageValue('qyx_selected_mode');
       let selectedMode = VALID_MODES.includes(savedMode) ? savedMode : 'analyze';
       let selectedZipFile = null;
-      let appLang = localStorage.getItem('qyx_lang') || 'en';
+      let appLang = readStorageValue('qyx_lang', 'en');
 
       /* ═══════════════════════════════════════════════════════════════
          DOM REFS
@@ -3955,6 +4134,40 @@ cursor:pointer;
       const resultActions = document.getElementById('resultActions');
       const engineInfo = document.getElementById('engineInfo');
       const timeInfo = document.getElementById('timeInfo');
+      const analysisStatusBanner = document.getElementById('analysisStatusBanner');
+      const analysisStatusBadge = document.getElementById('analysisStatusBadge');
+      const analysisStatusText = document.getElementById('analysisStatusText');
+      const analysisStatusMeta = document.getElementById('analysisStatusMeta');
+      const analyzeBtnText = analyzeBtn?.querySelector('.btn-text');
+
+      let analysisStatusInput = { state: 'idle' };
+
+      function setAnalysisStatus(state, details = {}) {
+        analysisStatusInput = { state, ...details };
+        if (!analysisStatusBanner || !analysisStatusBadge || !analysisStatusText) return;
+        const resolved = QyverixSecurity.buildAnalysisStatusState({
+          ...analysisStatusInput,
+          translate: getTranslation,
+        });
+        analysisStatusBanner.dataset.status = resolved.state;
+        analysisStatusBadge.textContent = resolved.badgeText;
+        analysisStatusText.textContent = resolved.messageText;
+        if (analysisStatusMeta) {
+          analysisStatusMeta.textContent = resolved.metaText || '';
+          analysisStatusMeta.style.display = resolved.metaText ? 'inline' : 'none';
+        }
+      }
+
+      function setResultSuccessStatus(result, { mode = 'analyze', filename = '', elapsedMs = null } = {}) {
+        const hasFiles = Array.isArray(result?.files);
+        setAnalysisStatus('success', {
+          mode,
+          filename,
+          elapsedMs: elapsedMs ?? result?.analysis_time_ms ?? null,
+          issueCount: Array.isArray(result?.debugging?.issues) ? result.debugging.issues.length : null,
+          fileCount: hasFiles ? (result.file_count ?? result.files.length) : null,
+        });
+      }
 
       const resultActionLabels = {
         favBtn: 'Save current analysis to favorites',
@@ -3987,16 +4200,20 @@ cursor:pointer;
       }
 
       const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      const initialTheme = localStorage.getItem('qyx_theme') || (systemDark ? 'dark' : 'light');
 
-      document.documentElement.setAttribute('data-theme', initialTheme);
-      setThemeIcon(initialTheme);
+      function loadTheme() {
+        const theme = readStorageValue('qyx_theme') || (systemDark ? 'dark' : 'light');
+        document.documentElement.setAttribute('data-theme', theme);
+        setThemeIcon(theme);
+      }
+
+      loadTheme();
 
       document.getElementById('themeToggle').addEventListener('click', () => {
         const cur = document.documentElement.getAttribute('data-theme');
         const next = cur === 'dark' ? 'light' : 'dark';
         document.documentElement.setAttribute('data-theme', next);
-        localStorage.setItem('qyx_theme', next);
+        writeStorageValue('qyx_theme', next);
         setThemeIcon(next);
       });
 
@@ -4009,7 +4226,7 @@ cursor:pointer;
 
       function setAppLanguage(lang) {
         appLang = lang;
-        localStorage.setItem('qyx_lang', lang);
+        writeStorageValue('qyx_lang', lang);
         document.documentElement.setAttribute('lang', lang);
 
         // Sync select dropdown
@@ -4044,7 +4261,7 @@ cursor:pointer;
         });
 
         syncApiStatusText();
-
+        setAnalysisStatus(analysisStatusInput.state, analysisStatusInput);
         updateEditor();
         fetchHistory();
         renderFavorites();
@@ -4096,7 +4313,7 @@ cursor:pointer;
       }
 
       function getApiBase() {
-        const configuredBase = ((apiUrlInput && apiUrlInput.value) || localStorage.getItem('qyx_apiUrl') || '').trim();
+        const configuredBase = ((apiUrlInput && apiUrlInput.value) || readStorageValue('qyx_apiUrl')).trim();
         if (configuredBase) return configuredBase.replace(/\/$/, '');
         return getDefaultApiBase(window.location);
       }
@@ -4116,20 +4333,41 @@ cursor:pointer;
       function persistApiBase(base) {
         const normalized = String(base || '').replace(/\/$/, '');
         if (!normalized) return;
-        localStorage.setItem('qyx_apiUrl', normalized);
+        writeStorageValue('qyx_apiUrl', normalized);
         if (apiUrlInput) apiUrlInput.value = normalized;
       }
 
-      async function fetchWithApiFallback(base, path, options) {
+      async function parseResponseError(response, fallbackMessage) {
+        if (window.QyverixSecurity?.readApiErrorPayload) {
+          return window.QyverixSecurity.readApiErrorPayload(response, fallbackMessage);
+        }
+        return { status: response?.status || 0, kind: 'http', message: fallbackMessage };
+      }
+
+      function formatUiError(error, fallbackMessage) {
+        if (window.QyverixSecurity?.classifyApiError) {
+          return window.QyverixSecurity.classifyApiError(error, { fallbackMessage });
+        }
+        return { kind: 'unknown', message: fallbackMessage };
+      }
+
+      async function fetchWithApiFallback(base, path, options = {}) {
         const normalizedBase = String(base || '').replace(/\/$/, '');
+        const { timeoutMs, signal, ...restOptions } = options;
+        const buildFetchOptions = () => (
+          signal
+            ? { ...restOptions, signal }
+            : (timeoutMs ? { ...restOptions, signal: AbortSignal.timeout(timeoutMs) } : { ...restOptions })
+        );
+
         try {
-          const response = await fetch(`${normalizedBase}${path}`, options);
+          const response = await fetch(`${normalizedBase}${path}`, buildFetchOptions());
           return { response, baseUsed: normalizedBase, fallbackUsed: false };
         } catch (err) {
           const fallbackBase = getApiFallbackBase(normalizedBase);
-
           if (!fallbackBase) throw err;
-          const response = await fetch(`${fallbackBase}${path}`, options);
+          console.warn(`[QyverixAI API] Primary base "${normalizedBase}" failed for ${path}; trying fallback:`, err?.message || err);
+          const response = await fetch(`${fallbackBase}${path}`, buildFetchOptions());
           return { response, baseUsed: fallbackBase, fallbackUsed: true };
         }
       }
@@ -4338,6 +4576,7 @@ cursor:pointer;
           editor.value = `ZIP ready for project analysis: ${file.name}\n\nClick Analyze Code to scan up to 20 source files.`;
           updateEditor();
           resetResults();
+          setAnalysisStatus('idle', { filename: file.name });
           toast(`Loaded ZIP ${file.name}`, 'success');
           return;
         }
@@ -4373,7 +4612,7 @@ cursor:pointer;
       ═══════════════════════════════════════════════════════════════ */
       function setLanguage(lang) {
         selectedLang = lang;
-        localStorage.setItem('qyx_selected_lang', lang);
+        writeStorageValue('qyx_selected_lang', lang);
 
         // 1. Update the visual tabs
         document.querySelectorAll('.lang-tab').forEach(t => {
@@ -4408,7 +4647,7 @@ cursor:pointer;
         if (!button) return;
 
         selectedMode = mode;
-        localStorage.setItem('qyx_selected_mode', mode);
+        writeStorageValue('qyx_selected_mode', mode);
         document.querySelectorAll('.mode-btn').forEach(x => {
           x.classList.remove('active');
           x.setAttribute('aria-pressed', 'false');
@@ -4476,7 +4715,7 @@ cursor:pointer;
         if (!apiUrlInput || !apiStatusText) return;
         const base = getApiBase();
         try {
-          const { response: r, baseUsed, fallbackUsed } = await fetchWithApiFallback(base, '/health', { signal: AbortSignal.timeout(5000) });
+          const { response: r, baseUsed, fallbackUsed } = await fetchWithApiFallback(base, '/health', { timeoutMs: 5000 });
           if (fallbackUsed) persistApiBase(baseUsed);
           if (r.ok) {
             apiDot?.classList.add('connected');
@@ -4487,18 +4726,29 @@ cursor:pointer;
               toast(getTranslation('toast_api_reachable'), 'success');
             }
           } else {
+            const errInfo = await parseResponseError(r, 'Health check failed');
+            console.warn('[QyverixAI ping] API health check returned error:', errInfo);
             apiDot?.classList.remove('connected');
             apiStatusText.dataset.status = 'error';
             apiStatusText.dataset.statusCode = String(r.status);
             syncApiStatusText();
+            if (notify) {
+              toast(errInfo.message, 'error');
+            }
           }
-        } catch {
+        } catch (err) {
+          const classified = formatUiError(err, getTranslation('toast_api_unreachable'));
+          console.warn(`[QyverixAI ping] API check (${classified.kind}) failed:`, err?.message || err);
           apiDot?.classList.remove('connected');
           apiStatusText.dataset.status = 'unreachable';
           delete apiStatusText.dataset.statusCode;
           syncApiStatusText();
           if (notify) {
-            toast(getTranslation('toast_api_unreachable'), 'error');
+            if (classified.kind === 'timeout') {
+              toast(classified.message, 'error');
+            } else {
+              toast(getTranslation('toast_api_unreachable'), 'error');
+            }
           }
         }
       }
@@ -4557,6 +4807,9 @@ cursor:pointer;
         // Loading state
         analyzeBtn.classList.add('loading');
         analyzeBtn.disabled = true;
+        analyzeBtn.setAttribute('aria-busy', 'true');
+        if (analyzeBtnText) analyzeBtnText.textContent = getTranslation('btn_analyzing');
+        setAnalysisStatus('running', { mode: selectedMode, filename: selectedZipFile?.name });
         showShimmers();
 
         try {
@@ -4566,14 +4819,16 @@ cursor:pointer;
             const { response: res, baseUsed, fallbackUsed } = await fetchWithApiFallback(base, '/analyze/zip/', {
               method: 'POST',
               body: formData,
-              signal: AbortSignal.timeout(60000),
+              timeoutMs: ZIP_ANALYZE_TIMEOUT_MS,
             });
             if (fallbackUsed) {
               persistApiBase(baseUsed);
             }
             if (!res.ok) {
-              const err = await res.json().catch(() => ({}));
-              throw new Error(err.detail || `HTTP ${res.status}`);
+              const errInfo = await parseResponseError(res, 'ZIP analysis failed');
+              const apiErr = new Error(errInfo.message);
+              apiErr.kind = errInfo.kind;
+              throw apiErr;
             }
             const data = await res.json();
             currentResult = data;
@@ -4585,6 +4840,10 @@ cursor:pointer;
             engineInfo.textContent = `${data.provider || 'rule-based'} · ${data.model || ''}`;
             timeInfo.textContent = data.analysis_time_ms ? data.analysis_time_ms + 'ms' : '';
             resultActions.style.display = 'flex';
+            setResultSuccessStatus(data, {
+              mode: 'analyze',
+              filename: selectedZipFile.name,
+            });
             return;
           }
 
@@ -4592,14 +4851,16 @@ cursor:pointer;
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ code, language: selectedLang }),
-            signal: AbortSignal.timeout(30000),
+            timeoutMs: ANALYZE_TIMEOUT_MS,
           });
           if (fallbackUsed) {
             persistApiBase(baseUsed);
           }
           if (!res.ok) {
-            const err = await res.json().catch(() => ({}));
-            throw new Error(err.detail || `HTTP ${res.status}`);
+            const errInfo = await parseResponseError(res, 'Analysis request failed');
+            const apiErr = new Error(errInfo.message);
+            apiErr.kind = errInfo.kind;
+            throw apiErr;
           }
           const data = await res.json();
           const elapsed = res.headers.get('X-Process-Time-Ms');
@@ -4626,14 +4887,28 @@ cursor:pointer;
           if (elapsed) timeInfo.textContent = parseFloat(elapsed).toFixed(0) + 'ms';
           else if (data.analysis_time_ms) timeInfo.textContent = data.analysis_time_ms + 'ms';
           resultActions.style.display = 'flex';
+          const parsedElapsed = elapsed ? parseFloat(elapsed) : data.analysis_time_ms;
+          setResultSuccessStatus(result, {
+            mode: selectedMode,
+            elapsedMs: parsedElapsed,
+          });
 
         } catch (err) {
-          toast(getTranslation('toast_analysis_failed').replace('{message}', err.message), 'error');
-         
+          const classified = formatUiError(err, 'Analysis failed');
+          console.error(`[QyverixAI analyze] Request (${classified.kind}) failed:`, err?.message || err);
+          toast(getTranslation('toast_analysis_failed').replace('{message}', classified.message), 'error');
+
           resetResults();
+          setAnalysisStatus('error', {
+            mode: selectedMode,
+            filename: selectedZipFile?.name,
+            errorMessage: classified.message,
+          });
         } finally {
           analyzeBtn.classList.remove('loading');
           analyzeBtn.disabled = false;
+          analyzeBtn.setAttribute('aria-busy', 'false');
+          if (analyzeBtnText) analyzeBtnText.textContent = getTranslation('btn_analyze_code');
         }
       }
 
@@ -5326,6 +5601,7 @@ cursor:pointer;
         timeInfo.textContent = '';
         currentResult = null;
         document.getElementById('issue-summary-card').style.display = 'none';
+        setAnalysisStatus('idle');
       }
 
       function renderAnalytics() {
@@ -5419,16 +5695,16 @@ cursor:pointer;
           score: result.suggestions?.overall_score ?? result.overall_project_score ?? null,
           issue_count: issue_count
         };
-        let localHistory = JSON.parse(localStorage.getItem('qyx_history') || '[]');
+        let localHistory = readStorageList('qyx_history');
         localHistory.unshift(localEntry);
         if (localHistory.length > MAX_HISTORY) localHistory = localHistory.slice(0, MAX_HISTORY);
-        localStorage.setItem('qyx_history', JSON.stringify(localHistory));
+        writeStorageList('qyx_history', localHistory);
 
         // 2. Save to backend if connected
         const apiBase = getApiBase();
         try {
           const score = result.suggestions?.overall_score ?? result.overall_project_score ?? null;
-          await fetch(`${apiBase}/history/`, {
+          const res = await fetch(`${apiBase}/history/`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -5437,12 +5713,18 @@ cursor:pointer;
               score,
               issue_count,
               result_json: JSON.stringify(result)
-            })
+            }),
+            signal: AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS),
           });
+          if (!res.ok) {
+            const errInfo = await parseResponseError(res, 'Failed to save history entry');
+            throw new Error(errInfo.message);
+          }
           historyOffset = 0;
           await fetchHistory();
           await fetchAnalyticsHistory();
         } catch (err) {
+          console.warn('[QyverixAI history] Remote save failed; keeping local entry:', err?.message || err);
           loadLocalHistory();
           renderHistory();
           renderAnalytics();
@@ -5469,26 +5751,27 @@ cursor:pointer;
             : `${apiBase}/history/?limit=${historyLimit}&offset=${historyOffset}&sort_by=${historySortBy}&order=${historyOrder}`;
 
           // Time out so an unresponsive backend can't leave the placeholder up.
-          const res = await fetch(endpoint, { signal: AbortSignal.timeout(8000) });
-          if (res.ok) {
-            const data = await res.json();
+          const res = await fetch(endpoint, { signal: AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS) });
+          if (!res.ok) {
+            const errInfo = await parseResponseError(res, 'Failed to load history');
+            throw new Error(errInfo.message);
+          }
+          const data = await res.json();
 
-            if (historySearchTerm) {
-              history = Array.isArray(data) ? data : [];
-              historyTotal = history.length;
-            } else {
-              history = data.items;
-              historyTotal = data.meta.total;
-            }
+          if (historySearchTerm) {
+            history = Array.isArray(data) ? data : [];
+            historyTotal = history.length;
+          } else {
+            history = Array.isArray(data?.items) ? data.items : [];
+            historyTotal = Number(data?.meta?.total ?? history.length);
+          }
 
-            renderHistory();
-            renderAnalytics();
-            updatePaginationUI();
-
-            return;
-        }
+          renderHistory();
+          renderAnalytics();
+          updatePaginationUI();
+          return;
         } catch (err) {
-          // Fallback to local storage on fetch error
+          console.warn('[QyverixAI history] Fetch failed; using local fallback:', err?.message || err);
         }
         loadLocalHistory();
         renderHistory();
@@ -5500,19 +5783,21 @@ cursor:pointer;
 
         try {
             const res = await fetch(
-                `${apiBase}/history/?limit=100&offset=0&sort_by=timestamp&order=desc`
+                `${apiBase}/history/?limit=100&offset=0&sort_by=timestamp&order=desc`,
+                { signal: AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS) }
             );
 
-            if (!res.ok) return;
+            if (!res.ok) {
+              const errInfo = await parseResponseError(res, 'Failed to load analytics history');
+              throw new Error(errInfo.message);
+            }
 
             const data = await res.json();
-
-            analyticsHistory = data.items;
-
+            analyticsHistory = Array.isArray(data?.items) ? data.items : [];
             renderAnalytics();
-
         } catch (err) {
-            analyticsHistory = JSON.parse(localStorage.getItem("qyx_history") || "[]");
+            console.warn('[QyverixAI analytics] Fetch failed; using local fallback:', err?.message || err);
+            analyticsHistory = readStorageList("qyx_history");
             renderAnalytics();
         }
     }
@@ -5521,19 +5806,28 @@ cursor:pointer;
         if(!confirm("Delete this history entry?")) return;
         const apiBase = getApiBase();
 
-        const res = await fetch(`${apiBase}/history/${id}`,{
-          method: "DELETE"
-        });
+        try {
+          const res = await fetch(`${apiBase}/history/${encodeURIComponent(id)}`, {
+            method: "DELETE",
+            signal: AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS),
+          });
 
-        if(res.ok) {
-          fetchHistory();
-        } else {
-          toast("Failed to delete entry","error");
+          if(res.ok) {
+            fetchHistory();
+          } else {
+            const errInfo = await parseResponseError(res, 'Failed to delete entry');
+            console.warn('[QyverixAI history] Delete failed:', errInfo);
+            toast(errInfo.message, 'error');
+          }
+        } catch (err) {
+          const classified = formatUiError(err, 'Failed to delete entry');
+          console.warn('[QyverixAI history] Delete request failed:', err?.message || err);
+          toast(classified.message, 'error');
         }
       }
 
       function loadLocalHistory() {
-        let localHistory = JSON.parse(localStorage.getItem('qyx_history') || '[]');
+        let localHistory = readStorageList('qyx_history');
         
         // Sort local history
         localHistory.sort((a, b) => {
@@ -5793,10 +6087,19 @@ document.getElementById('historyIssueFilter')
 
         const apiBase = getApiBase();
         try {
-          await fetch(`${apiBase}/history/`, { method: 'DELETE' });
-        } catch (err) {}
+          const res = await fetch(`${apiBase}/history/`, {
+            method: 'DELETE',
+            signal: AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS),
+          });
+          if (!res.ok) {
+            const errInfo = await parseResponseError(res, 'Failed to clear remote history');
+            console.warn('[QyverixAI history] Remote clear failed:', errInfo);
+          }
+        } catch (err) {
+          console.warn('[QyverixAI history] Remote clear request failed:', err?.message || err);
+        }
 
-        localStorage.removeItem('qyx_history');
+        removeStorageValue('qyx_history');
         renderHistory();
         renderAnalytics();
         historyOffset = 0;
@@ -5808,13 +6111,19 @@ document.getElementById('historyIssueFilter')
       async function getHistoryForDownload() {
         const apiBase = getApiBase();
         try {
-          const res = await fetch(`${apiBase}/history/?limit=1000`);
-          if (res.ok) {
-            const data = await res.json();
-            return data.items;
+          const res = await fetch(`${apiBase}/history/?limit=1000`, {
+            signal: AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS),
+          });
+          if (!res.ok) {
+            const errInfo = await parseResponseError(res, 'Failed to fetch history export');
+            throw new Error(errInfo.message);
           }
-        } catch (e) {}
-        return JSON.parse(localStorage.getItem('qyx_history') || '[]');
+          const data = await res.json();
+          if (Array.isArray(data?.items)) return data.items;
+        } catch (err) {
+          console.warn('[QyverixAI history] Export fetch failed; exporting local history:', err?.message || err);
+        }
+        return readStorageList('qyx_history');
       }
 
       document.getElementById('downloadJsonBtn').addEventListener('click', async () => {
@@ -5877,6 +6186,7 @@ document.getElementById('historyIssueFilter')
         updateEditor();
         currentResult = entry.result;
         renderResults(entry.result, entry.code);
+        setResultSuccessStatus(entry.result, { mode: 'analyze' });
         document.getElementById('workspace').scrollIntoView({ behavior: 'smooth' });
       }
 
@@ -5892,18 +6202,24 @@ document.getElementById('historyIssueFilter')
           button.setAttribute('aria-busy', 'true');
         }
         try {
-          const res = await fetch(`${apiBase}/history/${normalizedId}`, { signal: AbortSignal.timeout(8000) });
-          if (res.ok) {
-            const entry = await res.json();
-            const hydrated = {
-              code: entry.code || '',
-              lang: entry.language || 'python',
-              result: entry.result_json ? JSON.parse(entry.result_json) : null
-            };
-            restoreSavedEntry(hydrated);
-            return;
+          const res = await fetch(`${apiBase}/history/${normalizedId}`, { signal: AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS) });
+          if (!res.ok) {
+            const errInfo = await parseResponseError(res, 'Unable to load history entry');
+            throw new Error(errInfo.message);
           }
+          const entry = await res.json();
+          const parsedResult = window.QyverixSecurity?.parseJsonSafely
+            ? window.QyverixSecurity.parseJsonSafely(entry.result_json, null)
+            : null;
+          const hydrated = {
+            code: entry.code || '',
+            lang: entry.language || 'python',
+            result: parsedResult
+          };
+          restoreSavedEntry(hydrated);
+          return;
         } catch (err) {
+          console.warn(`[QyverixAI history] Load entry ${normalizedId} failed; trying local fallback:`, err?.message || err);
         } finally {
           if (button) {
             button.disabled = false;
@@ -5912,7 +6228,7 @@ document.getElementById('historyIssueFilter')
         }
 
         // Fallback to local
-        const history = JSON.parse(localStorage.getItem('qyx_history') || '[]');
+        const history = readStorageList('qyx_history');
         const entry = history.find(h => h.id === normalizedId);
         restoreSavedEntry(entry);
       }
@@ -5934,7 +6250,7 @@ document.getElementById('historyIssueFilter')
         };
         favorites.unshift(entry);
         if (favorites.length > 30) favorites = favorites.slice(0, 30);
-        localStorage.setItem('qyx_favorites', JSON.stringify(favorites));
+        writeStorageList('qyx_favorites', favorites);
         renderFavorites();
         toast(getTranslation('toast_saved_favorites'), 'success');
       });
@@ -6030,8 +6346,7 @@ document.getElementById('historyIssueFilter')
         const normalizedId = Number(id);
 
         favorites = favorites.filter(f => f.id !== normalizedId);
-        localStorage.setItem("qyx_favorites",
-        JSON.stringify(favorites));
+        writeStorageList('qyx_favorites', favorites);
 
         renderFavorites();
 
@@ -6041,7 +6356,7 @@ document.getElementById('clearFavsBtn').addEventListener('click', () => {
   if (!confirm(getTranslation('confirm_clear_favs'))) return;
 
   favorites = [];
-  localStorage.removeItem('qyx_favorites');
+  removeStorageValue('qyx_favorites');
   renderFavorites();
   toast(getTranslation('toast_favorites_cleared'), 'info');
 });
@@ -6425,13 +6740,15 @@ int main() {
           const { response: res, baseUsed, fallbackUsed } = await fetchWithApiFallback(
             base,
             `/share/${encodeURIComponent(token)}`,
-            { method: 'GET', signal: AbortSignal.timeout(15000) },
+            { method: 'GET', timeoutMs: 15000 },
           );
           if (fallbackUsed) persistApiBase(baseUsed);
 
           if (!res.ok) {
-            const err = await res.json().catch(() => ({}));
-            throw new Error(err.detail || `Shared link unavailable (HTTP ${res.status}).`);
+            const errInfo = await parseResponseError(res, 'Shared link unavailable');
+            const apiErr = new Error(errInfo.message);
+            apiErr.kind = errInfo.kind;
+            throw apiErr;
           }
 
           const record = await res.json();
@@ -6439,9 +6756,11 @@ int main() {
           renderSharedSummary(record);
           setShareStatus('Shared analysis summary loaded. Review details or open the full report.', false);
         } catch (err) {
+          const classified = formatUiError(err, 'Unable to load shared analysis link.');
+          console.warn(`[QyverixAI share] Inspection (${classified.kind}) failed:`, err?.message || err);
           loadedShareRecord = null;
           if (shareSummaryBody) shareSummaryBody.hidden = true;
-          setShareStatus(err.message || 'Unable to load shared analysis link.', true);
+          setShareStatus(classified.message, true);
         } finally {
           if (shareInspectBtn) shareInspectBtn.disabled = false;
         }
@@ -6468,6 +6787,7 @@ int main() {
         engineInfo.textContent = [result.provider || 'rule-based', result.model || ''].filter(Boolean).join(' · ');
         timeInfo.textContent = result.analysis_time_ms ? `${result.analysis_time_ms}ms` : '';
         resultActions.style.display = 'flex';
+        setResultSuccessStatus(result, { mode: 'analyze' });
         toast('Loaded shared analysis report.', 'success');
       }
 
@@ -6550,9 +6870,9 @@ int main() {
       // Save API URL
       if (apiUrlInput) {
         apiUrlInput.addEventListener('change', () => {
-          localStorage.setItem('qyx_apiUrl', apiUrlInput.value);
+          writeStorageValue('qyx_apiUrl', apiUrlInput.value);
         });
-        const savedUrl = localStorage.getItem('qyx_apiUrl');
+        const savedUrl = readStorageValue('qyx_apiUrl');
         if (savedUrl) apiUrlInput.value = savedUrl;
       }
 
@@ -6571,16 +6891,21 @@ int main() {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ email }),
+            signal: AbortSignal.timeout(10000),
           });
-          const data = await r.json();
           if (r.ok) {
-            toast(data.message, 'success');
+            const data = await r.json().catch(() => ({}));
+            toast(data.message || 'Subscribed successfully.', 'success');
             document.getElementById('digestEmail').value = '';
           } else {
-            toast(data.detail || 'Subscription failed', 'error');
+            const errInfo = await parseResponseError(r, 'Subscription failed');
+            console.warn('[QyverixAI subscribe] Request failed:', errInfo);
+            toast(errInfo.message, 'error');
           }
-        } catch {
-          toast('Could not reach the server.', 'error');
+        } catch (err) {
+          const classified = formatUiError(err, 'Could not reach the server.');
+          console.warn(`[QyverixAI subscribe] Request (${classified.kind}) failed:`, err?.message || err);
+          toast(classified.message, 'error');
         } finally {
           btn.disabled = false;
           btn.textContent = 'Subscribe';

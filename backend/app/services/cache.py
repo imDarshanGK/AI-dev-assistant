@@ -42,8 +42,10 @@ class AppCache:
         if not enabled:
             return None
 
-        digest = hashlib.sha256(key.encode("utf-8")).hexdigest()
-        return f"ai-assistant:v2:{namespace}:{digest}"
+        ns = _validate_non_empty_str(namespace, "namespace")
+        k = _validate_non_empty_str(key, "key")
+        digest = hashlib.sha256(k.encode("utf-8")).hexdigest()
+        return f"ai-assistant:v2:{ns}:{digest}"
 
     def get(self, namespace: str, key: str):
         cache_key = self._get_valid_key(namespace, key)
@@ -74,6 +76,7 @@ class AppCache:
             return payload
 
     def set(self, namespace: str, key: str, payload: dict) -> None:
+        _validate_payload(payload)
         cache_key = self._get_valid_key(namespace, key)
         if not cache_key:
             return
@@ -109,4 +112,26 @@ class AppCache:
 
 
 cache = AppCache()
-__all__ = ["AppCache", "cache"]
+
+
+class CacheValidationError(ValueError):
+    """Raised when cache inputs are missing, malformed, or outside bounds."""
+
+
+def _validate_non_empty_str(value: object, field_name: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise CacheValidationError(f"{field_name} must be a non-empty string")
+    return value
+
+
+def _validate_payload(payload: object) -> dict:
+    if not isinstance(payload, dict):
+        raise CacheValidationError("payload must be a dict")
+    try:
+        json.dumps(payload)
+    except (TypeError, ValueError) as exc:
+        raise CacheValidationError("payload must be JSON-serializable") from exc
+    return payload
+
+
+__all__ = ["AppCache", "CacheValidationError", "cache"]

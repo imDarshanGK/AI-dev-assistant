@@ -3,12 +3,13 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from app.database import Base, get_db
 from app.main import app
-from app.models import SharedSnippet, User
+from app.models import AuditLog, SharedSnippet, User
 from app.security import get_current_user
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select, text
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
+from sqlalchemy.sql import Select
 
 TEST_ENGINE = create_engine(
     "sqlite:///:memory:",
@@ -226,3 +227,207 @@ def test_delete_share_authorization(client):
     # Cleanup our overrides and close database
     app.dependency_overrides.clear()
     db.close()
+
+
+def test_get_unknown_share_returns_404(client):
+    resp = client.get("/share/does-not-exist-token")
+    assert resp.status_code == 404
+    assert "not found" in resp.json()["detail"].lower()
+
+
+def test_delete_share_requires_auth(client):
+    resp = client.delete("/share/any-token")
+    assert resp.status_code == 401
+
+
+def test_delete_unknown_share_returns_404(client):
+    token, _ = _signup_and_token(client)
+    resp = client.delete(
+        "/share/does-not-exist-token",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resp.status_code == 404
+    assert "not found" in resp.json()["detail"].lower()
+
+
+def test_delete_share_removes_record_and_audits_without_token(client):
+    token, user_id = _signup_and_token(client)
+    create_resp = client.post(
+        "/share/",
+        json={"code": "print('bye')", "result": {"score": 80}},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert create_resp.status_code == 200
+    share_id = create_resp.json()["id"]
+
+    delete_resp = client.delete(
+        f"/share/{share_id}",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert delete_resp.status_code == 204
+    assert client.get(f"/share/{share_id}").status_code == 404
+
+    db = TEST_SESSION_LOCAL()
+    try:
+        entries = (
+            db.execute(select(AuditLog).where(AuditLog.action == "delete_share"))
+            .scalars()
+            .all()
+        )
+        assert len(entries) == 1
+        assert entries[0].actor_id == user_id
+        assert entries[0].target_type == "SharedSnippet"
+        assert entries[0].details is not None
+        assert share_id not in entries[0].details
+    finally:
+        db.close()
+
+
+def test_create_share_retries_and_succeeds_after_token_collision(client, monkeypatch):
+    token, _ = _signup_and_token(client)
+    first = client.post(
+        "/share/",
+        json={"code": "x = 1", "result": {"ok": True}},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert first.status_code == 200
+    taken_id = first.json()["id"]
+
+    candidates = iter([taken_id, "fresh-unique-id"])
+    monkeypatch.setattr(
+        "app.routers.share.secrets.token_urlsafe", lambda _n: next(candidates)
+    )
+
+    second = client.post(
+        "/share/",
+        json={"code": "x = 2", "result": {"ok": True}},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert second.status_code == 200
+    assert second.json()["id"] == "fresh-unique-id"
+
+
+def test_create_share_returns_500_when_token_generation_collides(client, monkeypatch):
+    token, _ = _signup_and_token(client)
+    first = client.post(
+        "/share/",
+        json={"code": "x = 1", "result": {"ok": True}},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert first.status_code == 200
+    taken_id = first.json()["id"]
+
+    monkeypatch.setattr("app.routers.share.secrets.token_urlsafe", lambda _n: taken_id)
+
+    failed = client.post(
+        "/share/",
+        json={"code": "x = 2", "result": {"ok": True}},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert failed.status_code == 500
+    assert failed.json()["detail"] == "Could not create share token"
+
+
+def test_create_share_rejects_empty_code(client):
+    token, _ = _signup_and_token(client)
+    resp = client.post(
+        "/share/",
+        json={"code": "", "result": {"ok": True}},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resp.status_code == 422
+
+
+class _OrmMissSession:
+    """Wrap a SQLAlchemy session so ORM Select misses trigger the raw-SQL fallback."""
+
+    def __init__(self, inner):
+        self._inner = inner
+
+    def execute(self, statement, *args, **kwargs):
+        if isinstance(statement, Select):
+            return type(
+                "_EmptyResult", (), {"scalar_one_or_none": staticmethod(lambda: None)}
+            )()
+        return self._inner.execute(statement, *args, **kwargs)
+
+    def __getattr__(self, name):
+        return getattr(self._inner, name)
+
+
+def _insert_raw_share(token: str, created_at: str) -> None:
+    db = TEST_SESSION_LOCAL()
+    try:
+        db.execute(
+            text(
+                "INSERT INTO shares (token, user_id, code, result_json, created_at) "
+                "VALUES (:t, NULL, :c, :r, :ts)"
+            ),
+            {
+                "t": token,
+                "c": "print('fallback')",
+                "r": '{"status": "ok"}',
+                "ts": created_at,
+            },
+        )
+        db.commit()
+    finally:
+        db.close()
+
+
+def _override_db_with_orm_miss():
+    db = TEST_SESSION_LOCAL()
+    try:
+        yield _OrmMissSession(db)
+    finally:
+        db.close()
+
+
+def _get_via_raw_fallback(client, token: str):
+    prev = app.dependency_overrides.get(get_db)
+    app.dependency_overrides[get_db] = _override_db_with_orm_miss
+    try:
+        return client.get(f"/share/{token}")
+    finally:
+        if prev is None:
+            app.dependency_overrides.pop(get_db, None)
+        else:
+            app.dependency_overrides[get_db] = prev
+
+
+def test_get_share_raw_sql_fallback_parses_legacy_timestamp(client):
+    recent_str = (datetime.now(UTC) - timedelta(days=1)).strftime(
+        "%Y-%m-%d %H:%M:%S.%f"
+    )
+    _insert_raw_share("raw-active", recent_str)
+
+    resp = _get_via_raw_fallback(client, "raw-active")
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["id"] == "raw-active"
+    assert body["action"] == "share"
+    assert body["code"] == "print('fallback')"
+    assert body["result"] == {"status": "ok"}
+    assert body["created_at"].endswith("+00:00")
+
+
+def test_get_share_raw_sql_fallback_rejects_expired_row(client):
+    expired_str = (datetime.now(UTC) - timedelta(days=8)).strftime(
+        "%Y-%m-%d %H:%M:%S.%f"
+    )
+    _insert_raw_share("raw-expired", expired_str)
+
+    resp = _get_via_raw_fallback(client, "raw-expired")
+
+    assert resp.status_code == 404
+    assert "expired" in resp.json()["detail"].lower()
+
+
+def test_get_share_raw_sql_fallback_rejects_malformed_created_at(client):
+    _insert_raw_share("raw-bad-ts", "not-a-timestamp")
+
+    resp = _get_via_raw_fallback(client, "raw-bad-ts")
+
+    assert resp.status_code == 404
+    assert "not found" in resp.json()["detail"].lower()
