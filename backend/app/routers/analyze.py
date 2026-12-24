@@ -13,6 +13,15 @@ from pathlib import PurePosixPath
 from fastapi import APIRouter, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import StreamingResponse
 
+from ..observability import (
+    ANALYZE_CACHE_REQUESTS_TOTAL,
+    ANALYZE_UNCACHED_DURATION_SECONDS,
+    ENDPOINT_ANALYZE,
+    ENDPOINT_ANALYZE_STREAM,
+    ENDPOINT_ANALYZE_ZIP,
+    metrics_enabled,
+    observe_analyze_latency,
+)
 from ..sanitize import sanitize_code_input, sanitize_language_hint
 from ..schemas import AnalyzeResponse, CodeRequest, ZipAnalyzeResponse
 from ..services.cache import cache
@@ -90,56 +99,62 @@ SOURCE_EXTENSIONS = {
 
 
 async def _stream_analysis(code: str, language_hint: str | None):
-    code = sanitize_code_input(code)
-    language_hint = sanitize_language_hint(language_hint)
+    """Yield SSE analysis events while observing full stream duration."""
+    # Default outcome to error so aborted streams never look like clean runs.
+    with observe_analyze_latency(
+        ENDPOINT_ANALYZE_STREAM, initial_outcome="error"
+    ) as timing:
+        code = sanitize_code_input(code)
+        language_hint = sanitize_language_hint(language_hint)
 
-    t0 = time.perf_counter()
-    language = detect_language(code, language_hint)
+        t0 = time.perf_counter()
+        language = detect_language(code, language_hint)
 
-    # Explanation
-    explanation = run_explanation(code, language)
-    yield f"data: {json.dumps({'type': 'explanation', 'data': explanation})}\n\n"
-    await asyncio.sleep(0)
+        # Explanation
+        explanation = run_explanation(code, language)
+        yield f"data: {json.dumps({'type': 'explanation', 'data': explanation})}\n\n"
+        await asyncio.sleep(0)
 
-    # Debugging
-    raw_issues = run_bug_detection(code, language)
+        # Debugging
+        raw_issues = run_bug_detection(code, language)
 
-    errors = [i for i in raw_issues if i["severity"] == "error"]
-    warnings = [i for i in raw_issues if i["severity"] == "warning"]
-    infos = [i for i in raw_issues if i["severity"] == "info"]
+        errors = [i for i in raw_issues if i["severity"] == "error"]
+        warnings = [i for i in raw_issues if i["severity"] == "warning"]
+        infos = [i for i in raw_issues if i["severity"] == "info"]
 
-    debugging = {
-        "issues": raw_issues,
-        "summary": (
-            f"Found {len(raw_issues)} issue(s): "
-            f"{len(errors)} error(s), "
-            f"{len(warnings)} warning(s), "
-            f"{len(infos)} info."
-            if raw_issues
-            else "✅ No issues detected!"
-        ),
-        "clean": len(raw_issues) == 0,
-        "error_count": len(errors),
-        "warning_count": len(warnings),
-        "info_count": len(infos),
-    }
+        debugging = {
+            "issues": raw_issues,
+            "summary": (
+                f"Found {len(raw_issues)} issue(s): "
+                f"{len(errors)} error(s), "
+                f"{len(warnings)} warning(s), "
+                f"{len(infos)} info."
+                if raw_issues
+                else "✅ No issues detected!"
+            ),
+            "clean": len(raw_issues) == 0,
+            "error_count": len(errors),
+            "warning_count": len(warnings),
+            "info_count": len(infos),
+        }
 
-    yield f"data: {json.dumps({'type': 'debugging', 'data': debugging})}\n\n"
-    await asyncio.sleep(0)
+        yield f"data: {json.dumps({'type': 'debugging', 'data': debugging})}\n\n"
+        await asyncio.sleep(0)
 
-    # Suggestions
-    suggestions = run_suggestions(code, language)
-    yield f"data: {json.dumps({'type': 'suggestions', 'data': suggestions})}\n\n"
-    await asyncio.sleep(0)
+        # Suggestions
+        suggestions = run_suggestions(code, language)
+        yield f"data: {json.dumps({'type': 'suggestions', 'data': suggestions})}\n\n"
+        await asyncio.sleep(0)
 
-    elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
-    done_payload = {
-        "type": "done",
-        "provider": "rule-based",
-        "model": "qyverix-engine-v3",
-        "analysis_time_ms": elapsed_ms,
-    }
-    yield f"data: {json.dumps(done_payload)}\n\n"
+        elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+        done_payload = {
+            "type": "done",
+            "provider": "rule-based",
+            "model": "qyverix-engine-v3",
+            "analysis_time_ms": elapsed_ms,
+        }
+        yield f"data: {json.dumps(done_payload)}\n\n"
+        timing["outcome"] = "success"
 
 
 def _project_grade(score: int) -> str:
@@ -219,33 +234,52 @@ async def analyze_stream_get(
     )
 
 
+def _record_analyze_metrics(
+    mode: str, outcome: str, duration_seconds: float | None = None
+) -> None:
+    """Record cache outcome and optional uncached latency for POST /analyze/."""
+    if not metrics_enabled():
+        return
+    ANALYZE_CACHE_REQUESTS_TOTAL.labels(mode=mode, outcome=outcome).inc()
+    if duration_seconds is not None:
+        ANALYZE_UNCACHED_DURATION_SECONDS.labels(mode=mode).observe(duration_seconds)
+
+
 @router.post(
     "/",
     response_model=AnalyzeResponse,
     summary="Run full analysis (explain + debug + suggest)",
 )
 async def analyze(req: CodeRequest, response: Response):
-    cache_input = f"{req.language or 'auto'}\n{req.code}"
-    # Separate cache namespaces so hybrid and rule-only results never collide.
-    mode_key = "hybrid" if llm_analysis_client.enabled else "rule-based"
-    namespace = f"analyze:v2:{mode_key}"
-    cached_payload = cache.get(namespace, cache_input)
+    """Run hybrid or rule-based analysis and export per-request latency."""
+    with observe_analyze_latency(ENDPOINT_ANALYZE, cache_status="miss") as timing:
+        cache_input = f"{req.language or 'auto'}\n{req.code}"
+        # Separate cache namespaces so hybrid and rule-only results never collide.
+        mode_key = "hybrid" if llm_analysis_client.enabled else "rule-based"
+        namespace = f"analyze:v2:{mode_key}"
+        cached_payload = cache.get(namespace, cache_input)
 
-    if cached_payload is not None:
-        response.headers["X-Cache"] = "HIT"
-        return cached_payload
+        if cached_payload is not None:
+            timing["cache_status"] = "hit"
+            _record_analyze_metrics(mode_key, "hit")
+            response.headers["X-Cache"] = "HIT"
+            return cached_payload
 
-    payload = await hybrid_analysis(req.code, req.language)
+        t0 = time.perf_counter()
+        try:
+            payload = await hybrid_analysis(req.code, req.language)
 
-    deps = payload.get("suggestions", {}).get("dependencies", [])
-    payload["vulnerabilities"] = (
-        await asyncio.to_thread(correlate_vulnerabilities, deps) if deps else []
-    )
+            deps = payload.get("suggestions", {}).get("dependencies", [])
+            payload["vulnerabilities"] = (
+                await asyncio.to_thread(correlate_vulnerabilities, deps) if deps else []
+            )
 
-    cache.set(namespace, cache_input, payload)
+            cache.set(namespace, cache_input, payload)
+        finally:
+            _record_analyze_metrics(mode_key, "miss", time.perf_counter() - t0)
 
-    response.headers["X-Cache"] = "MISS"
-    return payload
+        response.headers["X-Cache"] = "MISS"
+        return payload
 
 
 @router.post(
@@ -255,6 +289,12 @@ async def analyze(req: CodeRequest, response: Response):
 )
 async def analyze_zip(request: Request, file: UploadFile = File(...)):
     """Analyze up to 20 source files from an uploaded ZIP archive."""
+    with observe_analyze_latency(ENDPOINT_ANALYZE_ZIP):
+        return await _execute_zip_analysis(request, file)
+
+
+async def _execute_zip_analysis(request: Request, file: UploadFile) -> dict:
+    """Validate and analyze source files inside an uploaded ZIP archive."""
 
     # 1. Fast check via Content-Length header to reject large uploads early
     # Limit upload size to 10MB (compressed) to prevent OOM/DoS

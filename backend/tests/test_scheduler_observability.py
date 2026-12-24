@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+import smtplib
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -171,4 +173,142 @@ def test_digest_skips_invalid_subscribers():
     after_sent = _counter_value(observability.DIGEST_EMAILS_SENT_TOTAL)
 
     assert after_sent == before_sent
+    db.close()
+
+
+def _add_subs(db, *emails):
+    for index, email in enumerate(emails):
+        db.add(
+            DigestSubscription(
+                email=email, is_active=True, unsubscribe_token=f"token-{index}"
+            )
+        )
+    db.commit()
+
+
+def _run_with(db, send_digest_mock):
+    with patch("app.services.scheduler.settings") as mock_settings:
+        mock_settings.digest_enabled = True
+        with patch("app.services.scheduler.SessionLocal", return_value=db):
+            with patch(
+                "app.services.scheduler.compute_subscriber_stats",
+                side_effect=lambda _db, email: {"email": email},
+            ):
+                with patch("app.services.scheduler.send_digest", send_digest_mock):
+                    return _send_weekly_digests()
+
+
+def test_run_result_has_one_stable_shape_for_every_outcome():
+    with patch("app.services.scheduler.settings") as mock_settings:
+        mock_settings.digest_enabled = False
+        skipped = _send_weekly_digests()
+
+    mock_db = MagicMock()
+    mock_db.query.side_effect = Exception("DB exploded")
+    with patch("app.services.scheduler.settings") as mock_settings:
+        mock_settings.digest_enabled = True
+        with patch("app.services.scheduler.SessionLocal", return_value=mock_db):
+            errored = _send_weekly_digests()
+
+    assert skipped.status == "skipped"
+    assert errored.status == "error"
+    assert set(vars(skipped)) == set(vars(errored))
+
+
+def test_one_failing_subscriber_does_not_stop_the_run():
+    db = TEST_SESSION_LOCAL()
+    _add_subs(db, "a@example.com", "b@example.com", "c@example.com")
+    before_sent = _counter_value(observability.DIGEST_EMAILS_SENT_TOTAL)
+    before_failed = _counter_value(observability.DIGEST_EMAILS_FAILED_TOTAL)
+
+    def flaky(stats, _token):
+        if stats["email"] == "b@example.com":
+            raise TimeoutError("smtp timed out talking to 10.0.0.5")
+        return True
+
+    result = _run_with(db, MagicMock(side_effect=flaky))
+
+    assert result.status == "success"
+    assert (result.total, result.sent, result.failed) == (3, 2, 1)
+    assert result.failures == {"delivery_timeout": 1}
+    assert _counter_value(observability.DIGEST_EMAILS_SENT_TOTAL) == before_sent + 2
+    assert _counter_value(observability.DIGEST_EMAILS_FAILED_TOTAL) == before_failed + 1
+    db.close()
+
+
+def test_provider_errors_are_classified():
+    db = TEST_SESSION_LOCAL()
+    _add_subs(db, "a@example.com")
+    result = _run_with(
+        db, MagicMock(side_effect=smtplib.SMTPAuthenticationError(535, b"bad creds"))
+    )
+    assert result.failures == {"delivery_provider_error": 1}
+    db.close()
+
+
+def test_logs_use_subscriber_id_and_never_email_or_error_text(caplog):
+    db = TEST_SESSION_LOCAL()
+    _add_subs(db, "secret.person@example.com")
+    with caplog.at_level(logging.INFO, logger="app.services.scheduler"):
+        _run_with(db, MagicMock(side_effect=RuntimeError("password=hunter2")))
+
+    assert "reason=delivery_error" in caplog.text
+    assert "subscriber_id=" in caplog.text
+    assert "secret.person@example.com" not in caplog.text
+    assert "hunter2" not in caplog.text
+    db.close()
+
+
+def test_invalid_subscriber_log_does_not_contain_email(caplog):
+    db = TEST_SESSION_LOCAL()
+    _add_subs(db, "not-an-email")
+    with caplog.at_level(logging.WARNING, logger="app.services.scheduler"):
+        result = _run_with(db, MagicMock(return_value=True))
+
+    assert result.skipped == 1
+    assert "reason=invalid_email" in caplog.text
+    assert "not-an-email" not in caplog.text
+    db.close()
+
+
+def test_stats_failure_is_isolated_and_counted():
+    db = TEST_SESSION_LOCAL()
+    _add_subs(db, "a@example.com", "b@example.com")
+
+    def stats(_db, email):
+        if email == "a@example.com":
+            raise ValueError("bad stored json")
+        return {"email": email}
+
+    with patch("app.services.scheduler.settings") as mock_settings:
+        mock_settings.digest_enabled = True
+        with patch("app.services.scheduler.SessionLocal", return_value=db):
+            with patch("app.services.scheduler.compute_subscriber_stats", stats):
+                with patch("app.services.scheduler.send_digest", return_value=True):
+                    result = _send_weekly_digests()
+
+    assert result.sent == 1
+    assert result.failures == {"stats_error": 1}
+    db.close()
+
+
+def test_commit_failure_is_recorded_and_run_continues():
+    from sqlalchemy.exc import OperationalError
+
+    db = TEST_SESSION_LOCAL()
+    _add_subs(db, "a@example.com", "b@example.com")
+    real_commit = db.commit
+    calls = {"n": 0}
+
+    def commit_once_failing():
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise OperationalError("COMMIT", {}, Exception("disk I/O error"))
+        return real_commit()
+
+    with patch.object(db, "commit", side_effect=commit_once_failing):
+        result = _run_with(db, MagicMock(return_value=True))
+
+    assert result.sent == 2
+    assert result.failures == {"persistence_error": 1}
     db.close()
