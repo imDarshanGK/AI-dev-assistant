@@ -226,3 +226,46 @@ def test_compute_stats_returns_correct_subscriber_stats(db):
     assert result["top_bug"] == "SyntaxError"
     assert result["total_issues"] == 3
     assert result["trend"] == "stable"
+
+
+def _add_history(db, user, result_json):
+    db.add(
+        QueryHistory(
+            user_id=user.id,
+            action="analyze",
+            code="x = 1",
+            result_json=result_json,
+            created_at=datetime.now(timezone.utc),
+        )
+    )
+    db.commit()
+
+
+def test_compute_stats_skips_malformed_rows_instead_of_raising(db, caplog):
+    user = User(email="test@example.com", password_hash="test_hash")
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+
+    _add_history(db, user, "not json")
+    _add_history(db, user, "[1, 2, 3]")
+    _add_history(db, user, "null")
+    _add_history(db, user, '{"suggestions": {"overall_score": "high"}}')
+    _add_history(db, user, '{"debugging": {"issues": "none"}}')
+    _add_history(
+        db,
+        user,
+        '{"explanation": {"language": "Go"}, "suggestions": {"overall_score": 80}, '
+        '"debugging": {"issues": [{"type": "TypeError"}, "junk"]}}',
+    )
+
+    with caplog.at_level("WARNING", logger="app.services.email_service"):
+        result = compute_subscriber_stats(db, "test@example.com")
+
+    assert result is not None
+    assert result["total_analyses"] == 6
+    assert result["languages"] == ["Go"]
+    assert result["avg_score"] == 80
+    assert result["total_issues"] == 1
+    assert "event=digest_stats_rows_skipped" in caplog.text
+    assert "test@example.com" not in caplog.text
