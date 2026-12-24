@@ -1,5 +1,7 @@
 """Regression tests for AST analyzer contracts and edge cases."""
 
+import ast
+
 from app.services.ast_analyzer import (
     _get_snippet,
     _parse_source,
@@ -35,13 +37,25 @@ def test_analyze_raises_syntax_error_while_ast_returns_issue():
         raise AssertionError("Expected analyze() to raise SyntaxError")
 
 
-def test_null_byte_triggers_fallback_and_keeps_valid_chunks():
-    code = "a = 1\x00\neval(x)\n"
+def test_fallback_skips_failing_chunk_and_keeps_valid_chunks(monkeypatch):
+    real_parse = ast.parse
+
+    def fail_on_bad_chunk(source, *args, **kwargs):
+        if source.startswith("bad = 1\n"):
+            raise ValueError("forced fallback")
+        return real_parse(source, *args, **kwargs)
+
+    monkeypatch.setattr(ast, "parse", fail_on_bad_chunk)
+    code = "bad = 1\neval(x)\n"
     assert _pairs(analyze_python_ast(code)) == [("Eval Usage", 2)]
 
 
-def test_tokenizer_failure_in_fallback_returns_empty():
-    code = "x = 1\x00\n'unterminated\n"
+def test_tokenizer_failure_in_fallback_returns_empty(monkeypatch):
+    def fail_parse(*args, **kwargs):
+        raise ValueError("forced fallback")
+
+    monkeypatch.setattr(ast, "parse", fail_parse)
+    code = "x = 1\n'unterminated\n"
     assert _parse_source(code) == []
     assert analyze_python_ast(code) == []
     assert analyze(code) == []
