@@ -254,6 +254,10 @@ Returns a plain-English breakdown of the code.
 - Code without functions or classes still receives a plain-English summary and basic code statistics.
 - Recursive functions may be identified and reflected in the generated key points.
 - The reported complexity is an estimated difficulty level based on the analyzed code structure and should not be interpreted as a runtime performance measurement.
+- Leading and trailing whitespace is removed from `code` before it is validated.
+- A missing, empty or whitespace-only `code` value returns `422 Unprocessable Entity`.
+- `code` longer than 50,000 characters (after trimming) returns `422 Unprocessable Entity`.
+- If the explanation cannot be generated, the endpoint returns `500` with the detail `"Failed to generate code explanation."`
 ---
 
 ### `POST /debugging/`
