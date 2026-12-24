@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import logging
+import smtplib
 import time
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from apscheduler.schedulers.background import BackgroundScheduler
+from sqlalchemy.exc import SQLAlchemyError
 
 from ..config import settings
 from ..database import SessionLocal
@@ -28,14 +31,55 @@ ERASE_JOB_ID = "erase_expired_accounts"
 ERASE_INTERVAL_HOURS = 1
 
 
-def _send_weekly_digests() -> None:
-    """Query all active subscribers and send them their weekly digest."""
+@dataclass(frozen=True)
+class DigestRunResult:
+    """Stable outcome of one digest run (same shape for every outcome).
+
+    ``status`` matches the ``result`` label of ``DIGEST_JOBS_TOTAL``:
+    ``skipped``, ``no_subscribers``, ``success`` or ``error``. ``failures``
+    maps a stable reason code to a count, e.g. ``{"delivery_timeout": 2}``.
+    """
+
+    status: str
+    total: int = 0
+    sent: int = 0
+    skipped: int = 0
+    failed: int = 0
+    failures: dict[str, int] = field(default_factory=dict)
+
+
+def _delivery_failure_reason(exc: BaseException) -> str:
+    """Map an exception raised while sending to a stable reason code."""
+    if isinstance(exc, TimeoutError):
+        return "delivery_timeout"
+    if isinstance(exc, smtplib.SMTPException):
+        return "delivery_provider_error"
+    if isinstance(exc, SQLAlchemyError):
+        return "persistence_error"
+    return "delivery_error"
+
+
+def _rollback_quietly(db) -> None:
+    """Roll back after a failed DB operation without masking the original error."""
+    try:
+        db.rollback()
+    except Exception:
+        log.warning("event=rollback_failed job=weekly_digest", exc_info=True)
+
+
+def _send_weekly_digests() -> DigestRunResult:
+    """Query all active subscribers and send them their weekly digest.
+
+    One bad subscriber never stops the run: each failure is counted under a
+    stable reason code and logged with the subscriber id (never the email
+    address or exception text sent to anyone). Returns a ``DigestRunResult``.
+    """
     start = time.time()
 
     if not settings.digest_enabled:
-        log.info("Digest disabled - skipping weekly run")
+        log.info("event=digest_skipped reason=disabled")
         DIGEST_JOBS_TOTAL.labels(result="skipped").inc()
-        return
+        return DigestRunResult(status="skipped")
 
     db = SessionLocal()
     try:
@@ -45,46 +89,119 @@ def _send_weekly_digests() -> None:
             .all()
         )
         if not subs:
-            log.info("No active digest subscribers")
+            log.info("event=digest_skipped reason=no_subscribers")
             DIGEST_JOBS_TOTAL.labels(result="no_subscribers").inc()
-            return
+            return DigestRunResult(status="no_subscribers")
 
+        total = len(subs)
         sent = 0
+        skipped = 0
+        failures: dict[str, int] = {}
+
+        def record_failure(reason: str, sub_id: object) -> None:
+            failures[reason] = failures.get(reason, 0) + 1
+            DIGEST_EMAILS_FAILED_TOTAL.inc()
+            log.warning(
+                "event=digest_failed reason=%s subscriber_id=%s", reason, sub_id
+            )
+
         for sub in subs:
-            # --- OUR NEW SECURITY GUARD (INPUT VALIDATION) ---
-            if not sub.email or "@" not in str(sub.email):
+            sub_id = sub.id
+            email = str(sub.email or "")
+            token = sub.unsubscribe_token
+
+            # Input validation: skip malformed rows without aborting the run.
+            if "@" not in email:
+                skipped += 1
                 log.warning(
-                    "Validation Error: Invalid email input '%s'. Skipping!", sub.email
+                    "event=digest_skipped reason=invalid_email subscriber_id=%s",
+                    sub_id,
+                )
+                continue
+            if not token:
+                skipped += 1
+                log.warning(
+                    "event=digest_skipped reason=missing_token subscriber_id=%s",
+                    sub_id,
                 )
                 continue
 
-            if not sub.unsubscribe_token:
-                log.warning(
-                    "Validation Error: Missing token for '%s'. Skipping!", sub.email
+            try:
+                stats = compute_subscriber_stats(db, email)
+            except Exception as exc:
+                if isinstance(exc, SQLAlchemyError):
+                    _rollback_quietly(db)
+                log.exception(
+                    "event=digest_failed reason=stats_error subscriber_id=%s", sub_id
                 )
+                failures["stats_error"] = failures.get("stats_error", 0) + 1
                 continue
-            # -------------------------------------------------
-
-            stats = compute_subscriber_stats(db, sub.email)
             if not stats:
-                log.debug("No stats for %s, skipping", sub.email)
+                skipped += 1
+                log.debug(
+                    "event=digest_skipped reason=no_stats subscriber_id=%s", sub_id
+                )
                 continue
 
-            ok = send_digest(stats, sub.unsubscribe_token)
-            if ok:
-                sub.last_sent_at = datetime.now(UTC)
-                sent += 1
-                DIGEST_EMAILS_SENT_TOTAL.inc()
-            else:
-                log.warning("Failed to deliver digest to %s", sub.email)
+            try:
+                delivered = send_digest(stats, token)
+            except Exception as exc:
+                reason = _delivery_failure_reason(exc)
+                if reason == "persistence_error":
+                    _rollback_quietly(db)
+                log.warning(
+                    "event=digest_failed reason=%s subscriber_id=%s error_type=%s",
+                    reason,
+                    sub_id,
+                    type(exc).__name__,
+                )
+                failures[reason] = failures.get(reason, 0) + 1
                 DIGEST_EMAILS_FAILED_TOTAL.inc()
+                continue
 
-        db.commit()
-        log.info("Weekly digest sent to %d/%d subscribers", sent, len(subs))
+            if not delivered:
+                record_failure("delivery_failed", sub_id)
+                continue
+
+            sent += 1
+            DIGEST_EMAILS_SENT_TOTAL.inc()
+            sub.last_sent_at = datetime.now(UTC)
+            # Commit per subscriber so one persistence failure cannot discard
+            # the "already sent" record of everyone else.
+            try:
+                db.commit()
+            except SQLAlchemyError:
+                _rollback_quietly(db)
+                failures["persistence_error"] = failures.get("persistence_error", 0) + 1
+                log.exception(
+                    "event=digest_persist_failed subscriber_id=%s "
+                    "note=email_sent_but_last_sent_at_not_saved",
+                    sub_id,
+                )
+
+        failed = sum(failures.values())
+        log.info(
+            "event=digest_completed total=%d sent=%d skipped=%d failed=%d failures=%s",
+            total,
+            sent,
+            skipped,
+            failed,
+            failures or "none",
+        )
         DIGEST_JOBS_TOTAL.labels(result="success").inc()
+        return DigestRunResult(
+            status="success",
+            total=total,
+            sent=sent,
+            skipped=skipped,
+            failed=failed,
+            failures=failures,
+        )
     except Exception:
-        log.exception("Error in weekly digest job")
+        _rollback_quietly(db)
+        log.exception("Error in weekly digest job event=digest_job_failed")
         DIGEST_JOBS_TOTAL.labels(result="error").inc()
+        return DigestRunResult(status="error")
     finally:
         DIGEST_LAST_RUN_TIMESTAMP.set(time.time())
         DIGEST_JOB_DURATION_SECONDS.observe(time.time() - start)
@@ -110,7 +227,13 @@ def _erase_expired_accounts() -> None:
                 result.shares_deleted,
             )
     except Exception:
-        log.exception("Error in account erasure job")
+        try:
+            db.rollback()
+        except Exception:
+            log.warning(
+                "event=rollback_failed job=erase_expired_accounts", exc_info=True
+            )
+        log.exception("Error in account erasure job event=erase_job_failed")
     finally:
         db.close()
 
