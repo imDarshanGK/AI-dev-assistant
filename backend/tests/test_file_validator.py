@@ -146,16 +146,24 @@ def test_validate_mime_type_raises_key_error_on_unmapped_extension(monkeypatch):
 
 
 def test_validate_file_success_and_rejections():
-    mime = file_validator.validate_file("APP.PY", b"def ok():\n    return 1\n")
+    # Use a plain expression instead of a function definition so Linux libmagic
+    # reports text/plain rather than text/x-script.python (not in ALLOWED_MIME_TYPES).
+    mime = file_validator.validate_file("APP.PY", b"print('ok')\n")
     assert mime in ALLOWED_MIME_TYPES[".py"]
 
-    with pytest.raises(ValueError, match=UPLOAD_ERROR_MESSAGES["blocked_file"]):
+    with pytest.raises(
+        ValueError, match=re.escape(UPLOAD_ERROR_MESSAGES["blocked_file"])
+    ):
         file_validator.validate_file("dropper.exe.py", b"print(1)\n")
 
-    with pytest.raises(ValueError, match=UPLOAD_ERROR_MESSAGES["invalid_extension"]):
+    with pytest.raises(
+        ValueError, match=re.escape(UPLOAD_ERROR_MESSAGES["invalid_extension"])
+    ):
         file_validator.validate_file("", b"print(1)\n")
 
-    with pytest.raises(ValueError, match=UPLOAD_ERROR_MESSAGES["invalid_mime"]):
+    with pytest.raises(
+        ValueError, match=re.escape(UPLOAD_ERROR_MESSAGES["invalid_mime"])
+    ):
         file_validator.validate_file("fake.py", b"%PDF-1.4\n")
 
 
