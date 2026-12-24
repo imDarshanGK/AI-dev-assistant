@@ -43,11 +43,18 @@ describe('escHtml', () => {
 
 describe('sanitizeClientCode', () => {
   it('strips null bytes and ANSI sequences', () => {
-    const dirty = "a\x00b\x1b[31mc\x1b[0m";
+    const dirty = "a\x00b\x1b[31mc\x1b[0m\x1b]0;evil\x07d\x07";
     const clean = SEC.sanitizeClientCode(dirty);
     assert.equal(clean.includes('\x00'), false);
     assert.equal(clean.includes('\x1b'), false);
-    assert.equal(clean, 'abc');
+    assert.equal(clean.includes('\x07'), false);
+    assert.equal(clean, 'abcd');
+  });
+
+  it('handles nullish input and preserves tabs and newlines', () => {
+    assert.equal(SEC.sanitizeClientCode(null), '');
+    assert.equal(SEC.sanitizeClientCode(undefined), '');
+    assert.equal(SEC.sanitizeClientCode('if (a < b) {\n\treturn a;\n}'), 'if (a < b) {\n\treturn a;\n}');
   });
 
   for (const payload of XSS_PAYLOADS) {
@@ -304,6 +311,31 @@ describe('renderMarkdown', () => {
       assertPlainTextHtml(html, 'renderMarkdown');
     });
   }
+
+  it('preserves ** operators inside inline code blocks while formatting prose bold', () => {
+    const html = SEC.renderMarkdown('Use `a ** b` and `**raw**` with **bold** text');
+    assert.ok(html.includes('>a ** b</code>'));
+    assert.ok(html.includes('>**raw**</code>'));
+    assert.ok(html.includes('<strong>bold</strong>'));
+    assertPlainTextHtml(html, 'renderMarkdown code blocks');
+  });
+
+  it('escapes HTML inside inline code blocks', () => {
+    const html = SEC.renderMarkdown('Run `<script>alert(1)</script>` safely');
+    assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;</code>'));
+    assert.ok(!html.includes('<script>'));
+    assertPlainTextHtml(html, 'renderMarkdown escaped code block');
+  });
+});
+
+describe('sanitizeApiErrorDetail', () => {
+  it('strips nested and unclosed HTML tags without leaving raw angle brackets', () => {
+    const nested = SEC.sanitizeApiErrorDetail('<scr<script>ipt>alert(1)</script>');
+    assert.ok(!nested.includes('<') && !nested.includes('>'));
+
+    const unclosed = SEC.sanitizeApiErrorDetail('<img src=x onerror=alert(1)');
+    assert.ok(!unclosed.includes('<') && !unclosed.includes('>'));
+  });
 });
 
 describe('buildStoredListItemHtml', () => {

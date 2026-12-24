@@ -25,9 +25,10 @@
   }
 
   function sanitizeClientCode(text) {
-    return String(text)
-      .replace(/\x00/g, '')
-      .replace(/\x1b\[[0-9;]*[A-Za-z]/g, '');
+    return String(text ?? '')
+      .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '')
+      .replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '')
+      .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '');
   }
 
   function safePriorityClass(priority) {
@@ -187,14 +188,20 @@
     };
   }
 
+  const CODE_SPAN_STYLE =
+    'font-family:var(--font-mono);font-size:0.85em;background:var(--bg);padding:1px 5px;border-radius:4px;border:1px solid var(--border)';
+
   function renderMarkdown(s) {
     const safe = escHtml(s);
-    return safe
-      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-      .replace(
-        /`(.+?)`/g,
-        '<code style="font-family:var(--font-mono);font-size:0.85em;background:var(--bg);padding:1px 5px;border-radius:4px;border:1px solid var(--border)">$1</code>',
-      );
+    const codeTokens = [];
+    const withPlaceholders = safe.replace(/`([^`\n]+)`/g, (_, code) => {
+      const idx = codeTokens.length;
+      codeTokens.push(`<code style="${CODE_SPAN_STYLE}">${code}</code>`);
+      return `\u0000CODE${idx}\u0000`;
+    });
+
+    const formatted = withPlaceholders.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    return formatted.replace(/\u0000CODE(\d+)\u0000/g, (_, idx) => codeTokens[Number(idx)] ?? '');
   }
 
   function buildStoredListItemHtml(entry, { favorite = false } = {}) {
@@ -807,8 +814,15 @@
    * Strip HTML/stack traces from API error strings so internals never reach UI.
    */
   function sanitizeApiErrorDetail(rawDetail, fallbackMessage = 'Request failed.') {
-    const text = String(rawDetail ?? '')
-      .replace(/<[^>]+>/g, ' ')
+    let stripped = String(rawDetail ?? '').replace(/[\x00-\x1f\x7f]/g, ' ');
+    let previous;
+    do {
+      previous = stripped;
+      stripped = stripped.replace(/<[^>]*>/g, ' ');
+    } while (stripped !== previous);
+
+    const text = stripped
+      .replace(/[<>]/g, '')
       .replace(/\s+/g, ' ')
       .trim();
     if (!text || INTERNAL_ERROR_RE.test(text)) {
