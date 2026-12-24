@@ -65,7 +65,7 @@ def test_successful_digest_updates_last_sent_at():
         email="test@example.com",
         unsubscribe_token="token123",
         last_sent_at=None,
-    ) 
+    )
 
     mock_db = MagicMock()
     mock_db.query.return_value.filter.return_value.all.return_value = [sub]
