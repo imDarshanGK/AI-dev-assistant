@@ -4,7 +4,6 @@ import code
 from unittest import result
 
 import pytest
-
 from app.services.line_utils import (
     find_function_lines,
     find_lines_matching_pattern,
