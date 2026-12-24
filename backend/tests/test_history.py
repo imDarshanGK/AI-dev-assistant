@@ -265,6 +265,21 @@ def test_save_history_rejects_text_that_is_not_valid_unicode(field):
     assert client.get("/history/").json()["meta"]["total"] == before
 
 
+@pytest.mark.parametrize("score", ["NaN", "Infinity", "-Infinity"])
+def test_save_history_returns_valid_json_for_non_finite_score(score):
+    r = client.post(
+        "/history/",
+        content=f'{{"code": "x = 1", "language": "Python", "score": {score}}}',
+        headers={"Content-Type": "application/json"},
+    )
+
+    assert r.status_code == 422
+    # Python's parser accepts NaN and Infinity, but they are not valid JSON.
+    detail = json.loads(r.text, parse_constant=pytest.fail)["detail"]
+    assert detail[0]["loc"] == ["body", "score"]
+    assert detail[0]["input"] == score
+
+
 def test_save_history_accepts_non_ascii_text():
     code = "name = 'नमस्ते 😀'"
     r = client.post("/history/", json={"code": code, "language": "Python"})

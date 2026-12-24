@@ -319,12 +319,14 @@ if os.path.isdir(_frontend):
 async def validation_exception_handler(
     request: Request, exc: RequestValidationError
 ) -> Response:
-    """Return FastAPI's usual 422 body, escaping text that is not valid UTF-8.
+    """Return FastAPI's usual 422 body, safe for input that JSON cannot hold.
 
-    The body echoes the rejected input. The default handler writes it as UTF-8,
-    so an unpaired surrogate in the input turned the 422 into a 500.
+    The body echoes the rejected input. With the default handler, an unpaired
+    surrogate or a NaN in the input turned the 422 into a 500. Surrogates are
+    escaped, and NaN and Infinity are returned as strings.
     """
     body = json.dumps({"detail": jsonable_encoder(exc.errors())})
+    body = json.dumps(json.loads(body, parse_constant=str))
     return Response(content=body, status_code=422, media_type="application/json")
 
 
