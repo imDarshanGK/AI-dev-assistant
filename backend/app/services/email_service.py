@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import html
+import logging
+import re
 import json
 import secrets
 import smtplib
@@ -23,7 +26,64 @@ from ..observability import (
 )
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
+logger = logging.getLogger(__name__)
 
+_EMAIL_RE = re.compile(r"^[^@\s\r\n]+@[^@\s\r\n]+\.[^@\s\r\n]+$")
+_MAX_EMAIL_LENGTH = 254
+_MAX_TOKEN_LENGTH = 256
+_REQUIRED_STATS_KEYS = (
+    "email",
+    "total_analyses",
+    "languages",
+    "total_issues",
+    "week_start",
+    "week_end",
+)
+
+
+def _is_valid_email(email: object) -> bool:
+    """Return True if email is a non-empty, header-safe, plausibly valid address."""
+    if not isinstance(email, str):
+        return False
+    cleaned = email.strip()
+    if not cleaned or len(cleaned) > _MAX_EMAIL_LENGTH:
+        return False
+    return bool(_EMAIL_RE.match(cleaned))
+
+
+def _is_valid_token(token: object) -> bool:
+    """Return True if token is a non-empty, bounded string without control chars."""
+    if not isinstance(token, str):
+        return False
+    cleaned = token.strip()
+    if not cleaned or len(cleaned) > _MAX_TOKEN_LENGTH:
+        return False
+    return "\r" not in cleaned and "\n" not in cleaned
+
+
+def _validate_digest_stats(stats: object) -> dict | None:
+    """Validate digest stats payload before building or sending an email."""
+    if not isinstance(stats, dict):
+        return None
+    for key in _REQUIRED_STATS_KEYS:
+        if key not in stats:
+            return None
+    if not _is_valid_email(stats["email"]):
+        return None
+    if not isinstance(stats["total_analyses"], int) or isinstance(stats["total_analyses"], bool) or stats["total_analyses"] < 0:
+        return None
+    if not isinstance(stats["total_issues"], int) or isinstance(stats["total_issues"], bool) or stats["total_issues"] < 0:
+        return None
+    if not isinstance(stats["languages"], list) or not all(isinstance(l, str) for l in stats["languages"]):
+        return None
+    if not isinstance(stats["week_start"], str) or not stats["week_start"].strip():
+        return None
+    if not isinstance(stats["week_end"], str) or not stats["week_end"].strip():
+        return None
+    avg_score = stats.get("avg_score")
+    if avg_score is not None and (isinstance(avg_score, bool) or not isinstance(avg_score, (int, float))):
+        return None
+    return stats
 
 def _generate_token() -> str:
     return secrets.token_urlsafe(32)
@@ -64,6 +124,10 @@ def compute_subscriber_stats(db: Session, email: str) -> dict | None:
     Returns a dict ready for the email template, or None if the user
     has no analysis history.
     """
+    if not _is_valid_email(email):
+        return None
+    email = email.strip()
+
     user = db.query(User).filter(User.email == email).first()
     if not user:
         return None
@@ -255,6 +319,19 @@ def send_digest(stats: dict, unsubscribe_token: str) -> bool:
 
     Returns True on success, False on failure.
     """
+    
+    if not settings.digest_enabled or not settings.smtp_host:
+        return False
+
+    validated = _validate_digest_stats(stats)
+    if validated is None or not _is_valid_token(unsubscribe_token):
+        logger.warning("Rejected invalid digest payload or unsubscribe token")
+        return False
+
+    email = validated["email"].strip()
+    token = unsubscribe_token.strip()
+    unsubscribe_url = _build_unsubscribe_url(email, token)
+    
     if not settings.digest_enabled or not settings.smtp_host:
         return False
 

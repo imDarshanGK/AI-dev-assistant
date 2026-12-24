@@ -9,6 +9,7 @@ from app.services.email_service import (
     _most_common_bug,
     _parse_score,
     compute_subscriber_stats,
+    send_digest,
 )
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -226,3 +227,48 @@ def test_compute_stats_returns_correct_subscriber_stats(db):
     assert result["top_bug"] == "SyntaxError"
     assert result["total_issues"] == 3
     assert result["trend"] == "stable"
+
+@pytest.mark.parametrize("bad_email", ["", "   ", "not-an-email", "a@b", "user@example.com\r\nBcc:evil@x.com", "a" * 250 + "@x.com", None])
+def test_compute_stats_rejects_invalid_email(db, bad_email):
+    assert compute_subscriber_stats(db, bad_email) is None
+
+
+def test_send_digest_rejects_missing_or_invalid_payload(monkeypatch):
+    from app.services import email_service
+
+    monkeypatch.setattr(email_service.settings, "digest_enabled", True)
+    monkeypatch.setattr(email_service.settings, "smtp_host", "smtp.example.com")
+
+    valid_stats = {
+        "email": "test@example.com",
+        "total_analyses": 2,
+        "languages": ["Python"],
+        "avg_score": 80,
+        "top_bug": None,
+        "total_issues": 1,
+        "week_start": "Dec 13",
+        "week_end": "Dec 20, 2026",
+    }
+
+    # Missing/non-dict stats
+    assert send_digest(None, "valid-token") is False
+    assert send_digest({}, "valid-token") is False
+
+    # Missing required key
+    missing_email = dict(valid_stats)
+    missing_email.pop("email")
+    assert send_digest(missing_email, "valid-token") is False
+
+    # Malformed email / header injection
+    bad_email_stats = {**valid_stats, "email": "bad\r\nheader@example.com"}
+    assert send_digest(bad_email_stats, "valid-token") is False
+
+    # Negative count / wrong types (boundary cases)
+    assert send_digest({**valid_stats, "total_analyses": -1}, "valid-token") is False
+    assert send_digest({**valid_stats, "total_issues": -1}, "valid-token") is False
+    assert send_digest({**valid_stats, "languages": "Python"}, "valid-token") is False
+
+    # Invalid / oversized unsubscribe token
+    assert send_digest(valid_stats, "") is False
+    assert send_digest(valid_stats, "   ") is False
+    assert send_digest(valid_stats, "a" * 300) is False
