@@ -152,6 +152,19 @@ CODE_ASSISTANT_OPERATION_DURATION_SECONDS = Histogram(
     labelnames=("operation",),
 )
 
+AUDIT_OPERATIONS_TOTAL = Counter(
+    "qyverixai_audit_operations_total",
+    "Total number of audit service operations executed, labelled by operation and status.",
+    labelnames=("operation", "status"),
+)
+
+AUDIT_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_audit_operation_duration_seconds",
+    "Latency of audit service operations in seconds, labelled by operation.",
+    labelnames=("operation",),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+
 ANALYZE_CACHE_REQUESTS_TOTAL = Counter(
     "qyverixai_analyze_cache_requests_total",
     "Total number of POST /analyze/ requests, labelled by mode and cache outcome.",
