@@ -89,7 +89,11 @@ def test_oversized_member_is_rejected_without_decompressing_it(opened_members):
     response = post_zip(archive)
 
     assert response.status_code == 400
-    assert "exceeds 2MB limit" in response.json()["detail"]
+    detail = response.json()["detail"]
+    assert "exceeds decompressed size limit" in detail
+    assert "max 2 MB" in detail
+    assert "MB" in detail.split("max")[0]
+    assert "Traceback" not in detail
     assert opened_members == []
 
 
@@ -102,7 +106,11 @@ def test_total_limit_is_checked_before_reading_the_next_member(
     response = post_zip(archive)
 
     assert response.status_code == 400
-    assert "5MB total limit" in response.json()["detail"]
+    detail = response.json()["detail"]
+    assert "total size limit" in detail
+    assert "max 5 MB" in detail
+    assert "at least 5.57 MB" in detail
+    assert "Traceback" not in detail
     assert opened_members == ["a.py", "b.py"]
 
 
@@ -173,3 +181,24 @@ def test_member_at_the_size_limit_is_still_read(stub_analysis):
     body = response.json()
     assert body["file_count"] == 2
     assert body["total_size_bytes"] == len(source) + len(GOOD_SOURCE)
+
+
+def test_post_decompression_oversized_member_reports_limit(monkeypatch):
+    archive = build_zip({"spoofed.py": GOOD_SOURCE})
+    oversized = analyze.MAX_PER_FILE_BYTES + 1
+
+    monkeypatch.setattr(
+        analyze,
+        "_read_member",
+        lambda _archive, _info, _limit: b"x" * oversized,
+    )
+
+    response = post_zip(archive)
+
+    assert response.status_code == 400
+    detail = response.json()["detail"]
+    assert "spoofed.py" in detail
+    assert "exceeds decompressed size limit" in detail
+    assert f"at least {oversized:,} bytes" in detail
+    assert "max 2 MB" in detail
+    assert "Traceback" not in detail

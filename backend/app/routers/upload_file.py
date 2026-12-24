@@ -7,6 +7,7 @@ from ..utils.upload_config import (
     ALLOWED_EXTENSIONS,
     ALLOWED_MIME_TYPES,
     BLOCKED_EXTENSIONS,
+    build_size_limit_error,
     max_file_size,
 )
 
@@ -40,7 +41,11 @@ async def upload_file(file: UploadFile):
     if filesize > max_file_size:
         raise HTTPException(
             status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-            detail=f"File size should not exceed {max_file_size / (1024 * 1024)} MB",
+            detail=build_size_limit_error(
+                "File exceeds size limit",
+                filesize,
+                max_file_size,
+            ),
         )
 
     try:

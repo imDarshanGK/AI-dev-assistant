@@ -22,7 +22,12 @@ def test_analyze_zip_too_large_via_header():
         "/analyze/zip/", files=files, headers={"Content-Length": str(15 * 1024 * 1024)}
     )
     assert response.status_code == 413
-    assert "ZIP file too large" in response.json()["detail"]
+    detail = response.json()["detail"]
+    assert "ZIP upload request too large" in detail
+    assert "ZIP file too large" not in detail
+    assert "15 MB" in detail
+    assert "max 10 MB" in detail
+    assert "Traceback" not in detail
 
 
 def test_analyze_zip_too_large_via_stream():
@@ -36,7 +41,12 @@ def test_analyze_zip_too_large_via_stream():
         "/analyze/zip/", files=files, headers={"Content-Length": "100"}
     )
     assert response.status_code == 413
-    assert "ZIP file exceeds size limit during upload" in response.json()["detail"]
+    detail = response.json()["detail"]
+    assert "ZIP file exceeds size limit during upload" in detail
+    assert "at least " in detail
+    assert "MB" in detail.split(";")[0]
+    assert "max 10 MB" in detail
+    assert "Traceback" not in detail
 
 
 def test_analyze_zip_valid():
