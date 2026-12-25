@@ -140,6 +140,24 @@ DB_OPERATION_DURATION_SECONDS = Histogram(
     labelnames=("operation",),
 )
 
+CACHE_OPERATIONS_TOTAL = Counter(
+    "qyverixai_cache_operations_total",
+    "Total number of cache operations executed, labelled by operation, backend, and outcome.",
+    labelnames=("operation", "backend", "outcome"),
+)
+
+CACHE_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_cache_operation_duration_seconds",
+    "Latency of cache operations in seconds, labelled by operation and backend.",
+    labelnames=("operation", "backend"),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+
+CACHE_EVICTIONS_TOTAL = Counter(
+    "qyverixai_cache_evictions_total",
+    "Total number of entries evicted from the in-memory LRU cache.",
+)
+
 CODE_ASSISTANT_OPERATIONS_TOTAL = Counter(
     "qyverixai_code_assistant_operations_total",
     "Total number of code assistant operations executed, labelled by operation and status.",
