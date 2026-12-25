@@ -10,21 +10,42 @@ from .upload_config import (
     UPLOAD_ERROR_MESSAGES,
 )
 
+logger = logging.getLogger(__name__)
+
+
+def _clean_filename(filename: str) -> str:
+    """Validate string filename inputs before inspecting suffixes."""
+    if not isinstance(filename, str) or "\x00" in filename:
+        raise ValueError(UPLOAD_ERROR_MESSAGES["invalid_extension"])
+    return filename.strip()
+
+
+def _validate_content_bytes(file_content: bytes) -> bytes:
+    """Ensure uploaded content is bytes-like before MIME detection."""
+    if not isinstance(file_content, (bytes, bytearray)):
+        raise ValueError("File content must be bytes.")
+    return bytes(file_content)
+
 
 def get_file_extension(filename: str) -> str:
-    return Path(filename).suffix.lower()
+    """Return the lowercased file extension for a validated filename."""
+    cleaned = _clean_filename(filename)
+    return Path(cleaned).suffix.lower()
 
 
 def has_double_extension(filename: str) -> bool:
-    suffixes = Path(filename).suffixes
+    """Return True when an earlier filename suffix is a blocked extension."""
+    cleaned = _clean_filename(filename)
+    suffixes = Path(cleaned).suffixes
 
     if len(suffixes) <= 1:
         return False
 
-    return any(ext in BLOCKED_EXTENSIONS for ext in suffixes[:-1])
+    return any(ext.lower() in BLOCKED_EXTENSIONS for ext in suffixes[:-1])
 
 
-def validate_file_extension(filename: str) -> None:
+def validate_file_extension(filename: str) -> str:
+    """Validate filename extension against blocked and allowed lists."""
     extension = get_file_extension(filename)
 
     if not extension:
@@ -42,15 +63,23 @@ def validate_file_extension(filename: str) -> None:
 
 
 def detect_mime_type(file_content: bytes) -> str:
+    """Detect the MIME type of uploaded bytes using libmagic."""
+    payload = _validate_content_bytes(file_content)
     mime = magic.Magic(mime=True)
-    return mime.from_buffer(file_content)
+    return mime.from_buffer(payload)
 
 
-def validate_mime_type(ext: str, filecontent: bytes) -> None:
+def validate_mime_type(ext: str, filecontent: bytes) -> str:
+    """Verify the detected MIME type is permitted for ``ext``."""
+    if not isinstance(ext, str):
+        raise ValueError(UPLOAD_ERROR_MESSAGES["invalid_extension"])
+    allowed_mimes = ALLOWED_MIME_TYPES.get(ext.strip().lower())
+    if not allowed_mimes:
+        raise ValueError(UPLOAD_ERROR_MESSAGES["invalid_extension"])
+
     detected_mime = detect_mime_type(filecontent)
-    logger = logging.getLogger(__name__)
     logger.debug("Detected MIME Type: %s", detected_mime)
-    if detected_mime not in ALLOWED_MIME_TYPES[ext]:
+    if detected_mime not in allowed_mimes:
         raise ValueError(
             f"{UPLOAD_ERROR_MESSAGES['invalid_mime']}"
             f"Detected MIME Type : {detected_mime}"
@@ -58,8 +87,7 @@ def validate_mime_type(ext: str, filecontent: bytes) -> None:
     return detected_mime
 
 
-def validate_file(filename: str, filecontent: bytes) -> None:
+def validate_file(filename: str, filecontent: bytes) -> str:
+    """Validate filename extension and byte-level MIME type."""
     ext = validate_file_extension(filename)
-    mime_type = validate_mime_type(ext=ext, filecontent=filecontent)
-
-    return mime_type
+    return validate_mime_type(ext=ext, filecontent=filecontent)
