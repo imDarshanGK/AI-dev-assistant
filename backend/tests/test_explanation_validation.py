@@ -51,7 +51,7 @@ def test_explanation_strips_null_bytes_and_ansi_before_analysis(monkeypatch):
 
     monkeypatch.setattr(explanation_router, "detect_language", fake_detect)
 
-    dirty_code = '\x1b[31mdef add(a, b):\n    return a + b\x00\x1b[0m\n'
+    dirty_code = "\x1b[31mdef add(a, b):\n    return a + b\x00\x1b[0m\n"
     r = client.post(
         "/explanation/",
         json={"code": dirty_code, "language": "  python\x07\x1b[31m  "},
