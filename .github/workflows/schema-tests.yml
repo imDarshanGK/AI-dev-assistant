@@ -21,7 +21,7 @@ on:
 jobs:
   schema-smoke:
     name: Schema Smoke Tests (PostgreSQL 16)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
       run:
@@ -70,6 +70,6 @@ jobs:
 
       - name: Run schema smoke tests
         env:
-          DATABASE_URL: postgresql://smoke:smoke@localhost:5432/smoke_db
+          DATABASE_URL: postgresql+psycopg2://smoke:smoke@localhost:5432/smoke_db
           RATE_LIMIT_PER_MINUTE: 300
         run: python -m pytest tests/test_schema_smoke.py -v --tb=short

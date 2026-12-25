@@ -27,6 +27,7 @@ import logging
 import logging.config
 import os
 from datetime import UTC, datetime
+from typing import Any
 
 from .config import settings
 
@@ -85,8 +86,8 @@ def _log_record_factory_with_message(
     fn: str,
     lno: int,
     msg: object,
-    args: object,
-    exc_info: object,
+    args: Any,
+    exc_info: Any,
     func: str | None = None,
     extra: dict[str, object] | None = None,
     sinfo: str | None = None,
@@ -127,6 +128,10 @@ class _JsonFormatter(logging.Formatter):
             "logger": record.name,
             "message": record.getMessage(),
         }
+
+        for field in ("email_type", "status", "duration_ms", "failure_type"):
+            if hasattr(record, field):
+                payload[field] = getattr(record, field)
         if record.exc_info:
             payload["exception"] = self.formatException(record.exc_info)
         return json.dumps(payload)
