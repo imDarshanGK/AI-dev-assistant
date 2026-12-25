@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException
 from ..observability import ENDPOINT_EXPLANATION, observe_analyze_latency
 from ..schemas import CodeRequest, ExplanationResponse
 from ..services.code_assistant import detect_language, run_explanation
+from .shared import prepare_code_request
 
 router = APIRouter()
 
@@ -13,10 +14,13 @@ router = APIRouter()
     "/", response_model=ExplanationResponse, summary="Explain code in plain English"
 )
 async def explain(req: CodeRequest):
+    # Outside the try block so the 422 is not turned into a 500.
+    code, language_hint = prepare_code_request(req)
+
     with observe_analyze_latency(ENDPOINT_EXPLANATION):
         try:
-            lang = detect_language(req.code, req.language)
-            return run_explanation(req.code, lang)
+            lang = detect_language(code, language_hint)
+            return run_explanation(code, lang)
         except Exception:
             raise HTTPException(
                 status_code=500,
