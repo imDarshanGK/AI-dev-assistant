@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import html
-import logging
+
+
 import re
 import json
 import logging
@@ -78,7 +78,7 @@ def _validate_digest_stats(stats: object) -> dict | None:
         return None
     if not isinstance(stats["total_issues"], int) or isinstance(stats["total_issues"], bool) or stats["total_issues"] < 0:
         return None
-    if not isinstance(stats["languages"], list) or not all(isinstance(l, str) for l in stats["languages"]):
+    if not isinstance(stats["languages"], list) or not all(isinstance(lang, str) for lang in stats["languages"]):
         return None
     if not isinstance(stats["week_start"], str) or not stats["week_start"].strip():
         return None
@@ -388,8 +388,6 @@ def _record_send_metrics(start_time: float, status: str) -> None:
         duration = time.perf_counter() - start_time
         EMAIL_SEND_DURATION_SECONDS.labels(type="digest").observe(duration)
         EMAIL_SENT_TOTAL.labels(type="digest", status=status).inc()
-
-
 def send_digest_result(stats: dict, unsubscribe_token: str) -> DigestSendResult:
     """Build and send a weekly digest email via SMTP; never raises.
 
@@ -397,19 +395,6 @@ def send_digest_result(stats: dict, unsubscribe_token: str) -> DigestSendResult:
     The log line carries the reason and exception *type* only: SMTP error text
     can echo recipient addresses and server banners, so it is not logged.
     """
-    
-    if not settings.digest_enabled or not settings.smtp_host:
-        return False
-
-    validated = _validate_digest_stats(stats)
-    if validated is None or not _is_valid_token(unsubscribe_token):
-        logger.warning("Rejected invalid digest payload or unsubscribe token")
-        return False
-
-    email = validated["email"].strip()
-    token = unsubscribe_token.strip()
-    unsubscribe_url = _build_unsubscribe_url(email, token)
-    
     if not settings.digest_enabled or not settings.smtp_host:
         log.warning(
             "event=digest_send_failed reason=not_configured "
@@ -419,10 +404,18 @@ def send_digest_result(stats: dict, unsubscribe_token: str) -> DigestSendResult:
         )
         return DigestSendResult(ok=False, reason="not_configured", retryable=False)
 
+    validated = _validate_digest_stats(stats)
+    if validated is None or not _is_valid_token(unsubscribe_token):
+    logger.warning("Rejected invalid digest payload or unsubscribe token")
+        return DigestSendResult(ok=False, reason="invalid_stats", retryable=False)
+
+    email = validated["email"].strip()
+    token = unsubscribe_token.strip()
+    
     start_time = time.perf_counter()
     try:
-        recipient = stats["email"]
-        unsubscribe_url = _build_unsubscribe_url(recipient, unsubscribe_token)
+    recipient = email
+unsubscribe_url = _build_unsubscribe_url(recipient, token)
 
         msg = MIMEMultipart("alternative")
         msg["Subject"] = (
