@@ -258,6 +258,19 @@ USER_DATA_FAVORITE_OPERATIONS_TOTAL = Counter(
     labelnames=("operation", "result"),
 )
 
+AUTH_OPERATIONS_TOTAL = Counter(
+    "qyverixai_auth_operations_total",
+    "Total number of authentication operations executed, labelled by operation and result.",
+    labelnames=("operation", "result"),
+)
+
+AUTH_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_auth_operation_duration_seconds",
+    "Latency of authentication endpoint operations in seconds, labelled by operation.",
+    labelnames=("operation",),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+
 LLM_PROVIDER_RETRIES_TOTAL = Counter(
     "qyverixai_llm_provider_retries_total",
     "Total number of LLM provider call retries, labelled by provider and failure type.",
