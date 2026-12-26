@@ -44,6 +44,9 @@ All notable changes to QyverixAI are documented in this file.
   parse failures.
 
 ### Fixed
+- `POST /history/` now returns 422 instead of 500 for text that is not valid
+  Unicode, and `GET /history/search` treats `%`, `_` and `\` as plain text
+  instead of `LIKE` wildcards (#1308).
 - Consolidated responsive CSS breakpoints (`1024px`, `900px`, `640px`,
   `480px`, and short-height landscape mobile) in `frontend/index.html` and
   fixed `601px–900px` workspace/panel grid stacking and control wrapping across
