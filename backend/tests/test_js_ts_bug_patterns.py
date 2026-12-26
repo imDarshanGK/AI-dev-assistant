@@ -74,3 +74,41 @@ def test_await_without_try_catch_flagged():
         "await promise;",
     ):
         assert AWAIT_RULE in _issue_types(code), code
+
+
+def test_invalid_javascript_reports_syntax_error():
+    issues = run_bug_detection('.log("Hello, World!");', "JavaScript")
+    syntax_errors = [issue for issue in issues if issue["type"] == "Syntax Error"]
+
+    assert len(syntax_errors) == 1
+    assert syntax_errors[0]["severity"] == "error"
+    assert syntax_errors[0]["line"] == 1
+
+
+def test_valid_javascript_is_not_reported_as_a_syntax_error():
+    issues = run_bug_detection('console.log("Hello World")', "JavaScript")
+
+    assert issues == []
+
+
+def test_invalid_typescript_reports_syntax_error():
+    issues = run_bug_detection("const value: = 1;", "TypeScript")
+
+    assert any(issue["type"] == "Syntax Error" for issue in issues)
+
+
+@pytest.mark.parametrize(
+    ("code", "language", "grammar_module"),
+    [
+        ("public class Main { void run( { } }", "Java", "tree_sitter_java"),
+        ("int main( { return 0; }", "C++", "tree_sitter_cpp"),
+    ],
+)
+def test_invalid_java_and_cpp_report_syntax_errors(code, language, grammar_module):
+    pytest.importorskip(grammar_module)
+    issues = run_bug_detection(code, language)
+
+    assert any(
+        issue["type"] == "Syntax Error" and issue["severity"] == "error"
+        for issue in issues
+    )

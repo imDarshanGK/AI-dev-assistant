@@ -72,6 +72,44 @@ def test_post_analyze_returns_full_analysis_and_cache_headers():
     assert second.json() == body
 
 
+def test_post_analyze_honors_selected_javascript_and_reports_code_errors():
+    mismatch = client.post(
+        "/analyze/",
+        json={"code": 'print("Hello world")', "language": "javascript"},
+    )
+    assert mismatch.status_code == 200
+    mismatch_data = mismatch.json()
+    assert mismatch_data["explanation"]["language"] == "JavaScript"
+    assert any(
+        issue["type"] == "Language Mismatch" and issue["severity"] == "error"
+        for issue in mismatch_data["debugging"]["issues"]
+    )
+
+    invalid = client.post(
+        "/analyze/",
+        json={"code": '.log("Hello, World!");', "language": "javascript"},
+    )
+    assert invalid.status_code == 200
+    invalid_data = invalid.json()
+    assert invalid_data["explanation"]["language"] == "JavaScript"
+    assert any(
+        issue["type"] == "Syntax Error" and issue["severity"] == "error"
+        for issue in invalid_data["debugging"]["issues"]
+    )
+
+    java = client.post(
+        "/analyze/",
+        json={"code": 'print("Hello world")', "language": "java"},
+    )
+    assert java.status_code == 200
+    java_data = java.json()
+    assert java_data["explanation"]["language"] == "Java"
+    assert any(
+        issue["type"] == "Language Mismatch" and issue["severity"] == "error"
+        for issue in java_data["debugging"]["issues"]
+    )
+
+
 def test_post_analyze_separates_v2_cache_namespaces_by_mode():
     """Rule-based and hybrid modes use isolated analyze:v2:* cache namespaces."""
     payload = {"code": "x = 42\nprint(x)\n", "language": "python"}
