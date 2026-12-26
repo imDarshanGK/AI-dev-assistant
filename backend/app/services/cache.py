@@ -6,8 +6,29 @@ from collections import OrderedDict
 from threading import Lock
 
 from ..config import settings
+from ..observability import (
+    CACHE_EVICTIONS_TOTAL,
+    CACHE_OPERATION_DURATION_SECONDS,
+    CACHE_OPERATIONS_TOTAL,
+    metrics_enabled,
+)
 
 logger = logging.getLogger("ai_assistant.api")
+
+
+def _record_cache_metric(
+    operation: str, backend: str, outcome: str, start_time: float
+) -> None:
+    """Record cache operation count and latency when metrics are enabled."""
+    if not metrics_enabled():
+        return
+    duration = max(0.0, time.perf_counter() - start_time)
+    CACHE_OPERATION_DURATION_SECONDS.labels(
+        operation=operation, backend=backend
+    ).observe(duration)
+    CACHE_OPERATIONS_TOTAL.labels(
+        operation=operation, backend=backend, outcome=outcome
+    ).inc()
 
 
 class AppCache:
@@ -48,8 +69,15 @@ class AppCache:
         return f"ai-assistant:v2:{ns}:{digest}"
 
     def get(self, namespace: str, key: str):
-        cache_key = self._get_valid_key(namespace, key)
+        start_time = time.perf_counter()
+        try:
+            cache_key = self._get_valid_key(namespace, key)
+        except CacheValidationError:
+            _record_cache_metric("get", self._backend, "validation_error", start_time)
+            raise
+
         if not cache_key:
+            _record_cache_metric("get", "disabled", "skipped", start_time)
             return None
 
         if self._redis_client is not None:
@@ -58,27 +86,40 @@ class AppCache:
                 if raw:
                     if isinstance(raw, (bytes, bytearray)):
                         raw = raw.decode("utf-8")
-                    return json.loads(raw)
+                    payload = json.loads(raw)
+                    _record_cache_metric("get", "redis", "hit", start_time)
+                    return payload
             except Exception as exc:  # noqa: BLE001
                 logger.warning("redis_get_failed key=%s detail=%s", cache_key, str(exc))
+                _record_cache_metric("get", "redis", "error", start_time)
 
         with self._memory_lock:
             record = self._memory_store.get(cache_key)
             if not record:
+                _record_cache_metric("get", self._backend, "miss", start_time)
                 return None
 
             expires_at, payload = record
             if time.time() >= expires_at:
                 self._memory_store.pop(cache_key, None)
+                _record_cache_metric("get", "memory", "miss", start_time)
                 return None
 
             self._memory_store.move_to_end(cache_key)
+            _record_cache_metric("get", "memory", "hit", start_time)
             return payload
 
     def set(self, namespace: str, key: str, payload: dict) -> None:
-        _validate_payload(payload)
-        cache_key = self._get_valid_key(namespace, key)
+        start_time = time.perf_counter()
+        try:
+            _validate_payload(payload)
+            cache_key = self._get_valid_key(namespace, key)
+        except CacheValidationError:
+            _record_cache_metric("set", self._backend, "validation_error", start_time)
+            raise
+
         if not cache_key:
+            _record_cache_metric("set", "disabled", "skipped", start_time)
             return
 
         ttl = int(getattr(settings, "cache_ttl_seconds", 0) or 0)
@@ -89,9 +130,11 @@ class AppCache:
                     self._redis_client.setex(cache_key, ttl, json.dumps(payload))
                 else:
                     self._redis_client.set(cache_key, json.dumps(payload))
+                _record_cache_metric("set", "redis", "stored", start_time)
                 return
             except Exception as exc:  # noqa: BLE001
                 logger.warning("redis_set_failed key=%s detail=%s", cache_key, str(exc))
+                _record_cache_metric("set", "redis", "error", start_time)
 
         if ttl <= 0:
             expires_at = 0.0  # Expire immediately!
@@ -105,6 +148,10 @@ class AppCache:
 
             while len(self._memory_store) > getattr(settings, "cache_max_entries", 100):
                 self._memory_store.popitem(last=False)
+                if metrics_enabled():
+                    CACHE_EVICTIONS_TOTAL.inc()
+
+        _record_cache_metric("set", "memory", "stored", start_time)
 
     def clear_memory(self) -> None:
         with self._memory_lock:
