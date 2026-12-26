@@ -22,7 +22,7 @@ Analyze, debug, and explain code directly from VS Code using the [QyverixAI](htt
    - **QyverixAI: Clear Diagnostics**
    - **QyverixAI: Open Settings**
 
-   Analyze, Debug, and Suggest Improvements are also available by right-clicking in the editor.
+   Analyze, Debug, Explain, and Suggest Improvements are also available by right-clicking in the editor.
 
 3. A WebView panel opens beside your editor with the results.
 4. For **Analyze** and **Debug**, squiggly lines appear in the editor at the locations of detected issues. Open the **Problems** panel (`Ctrl+Shift+M`) to see the full list.
@@ -44,7 +44,7 @@ This extension contributes the following settings:
 ## Known Issues
 
 - The API works best with complete, syntactically valid files.
-- Very large files (>50 KB) may be truncated by the API's 50 000 character limit.
+- Very large files (>50,000 characters) are rejected by the API with HTTP `422`.
 
 ## Development
 
@@ -139,7 +139,7 @@ If a launch configuration is not automatically generated, create `.vscode/launch
 
 ## Testing Tips
 
-* Run all three extension commands after making changes.
+* Run all six extension commands after making changes.
 * Verify diagnostics appear in the editor and Problems panel.
 * Test with multiple programming languages when possible.
 * Use `Ctrl+Shift+P → Developer: Reload Window` after rebuilding.
