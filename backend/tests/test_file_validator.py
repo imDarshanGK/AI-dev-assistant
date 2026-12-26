@@ -48,13 +48,11 @@ def test_get_file_extension(filename: str, expected: str):
         ("malware.exe", False),
         ("README", False),
         ("payload.exe.py", True),
+        ("payload.EXE.py", True),
         ("dropper.sh.txt", True),
         ("nested.bat.old.js", True),
         ("archive.zip.py", False),
         ("report.v1.2.py", False),
-        # Current behavior documented in UPLOAD_CONFIG_EDGE_CASES.md:
-        # suffixes[:-1] are not lowercased before checking BLOCKED_EXTENSIONS.
-        ("payload.EXE.py", False),
     ],
 )
 def test_has_double_extension(filename: str, expected: bool):
@@ -65,10 +63,24 @@ def test_has_double_extension(filename: str, expected: bool):
 def test_validate_file_extension_accepts_allowed_extensions(ext: str):
     assert file_validator.validate_file_extension(f"sample{ext}") == ext
     assert file_validator.validate_file_extension(f"SAMPLE{ext.upper()}") == ext
+    assert file_validator.validate_file_extension(f"  sample{ext}  ") == ext
 
 
-@pytest.mark.parametrize("filename", ["README", "", ".py", "report.pdf", "notes.md"])
-def test_validate_file_extension_rejects_missing_or_unsupported(filename: str):
+@pytest.mark.parametrize(
+    "filename",
+    [
+        "README",
+        "",
+        "   ",
+        ".py",
+        "report.pdf",
+        "notes.md",
+        "bad\x00.py",
+        None,
+        123,
+    ],
+)
+def test_validate_file_extension_rejects_missing_or_unsupported(filename):
     with pytest.raises(
         ValueError, match=re.escape(UPLOAD_ERROR_MESSAGES["invalid_extension"])
     ):
@@ -82,6 +94,7 @@ def test_validate_file_extension_rejects_missing_or_unsupported(filename: str):
         "RUN.EXE",
         "install.apk",
         "invoice.scr.txt",
+        "payload.EXE.py",
         *(f"bad{ext}" for ext in BLOCKED_EXTENSIONS),
     ],
 )
@@ -136,10 +149,26 @@ def test_validate_mime_type_with_stubbed_detector(monkeypatch, ext: str):
         file_validator.validate_mime_type(ext, b"MZ")
 
 
-def test_validate_mime_type_raises_key_error_on_unmapped_extension(monkeypatch):
+def test_validate_mime_type_rejects_unmapped_extension(monkeypatch):
     monkeypatch.setattr(file_validator, "detect_mime_type", lambda _b: "text/plain")
-    with pytest.raises(KeyError):
+    with pytest.raises(
+        ValueError, match=re.escape(UPLOAD_ERROR_MESSAGES["invalid_extension"])
+    ):
         file_validator.validate_mime_type(".pdf", b"hello")
+
+    with pytest.raises(
+        ValueError, match=re.escape(UPLOAD_ERROR_MESSAGES["invalid_extension"])
+    ):
+        file_validator.validate_mime_type(None, b"hello")
+
+
+@pytest.mark.parametrize("bad_content", [None, "print('hi')", 123])
+def test_detect_and_validate_reject_non_bytes_content(bad_content):
+    with pytest.raises(ValueError, match="File content must be bytes"):
+        file_validator.detect_mime_type(bad_content)
+
+    with pytest.raises(ValueError, match="File content must be bytes"):
+        file_validator.validate_file("ok.py", bad_content)
 
 
 # ── End-to-end validate_file and router integration ───────────────────────────
