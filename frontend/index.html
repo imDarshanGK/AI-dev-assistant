@@ -4356,12 +4356,20 @@ cursor:pointer;
 
       function getApiBase() {
         const configuredBase = ((apiUrlInput && apiUrlInput.value) || readStorageValue('qyx_apiUrl')).trim();
-        if (configuredBase) return configuredBase.replace(/\/$/, '');
-        return getDefaultApiBase(window.location);
+        return resolveApiBase(configuredBase, window.location);
+      }
+
+      function resolveApiBase(configuredBase, location) {
+        const normalizedBase = String(configuredBase || '').trim().replace(/\/$/, '');
+        const isLocalPage = location.protocol === 'file:' ||
+          location.hostname === 'localhost' ||
+          location.hostname === '127.0.0.1';
+        if (isLocalPage && normalizedBase === REMOTE_API_BASE) return LOCAL_API_BASE;
+        return normalizedBase || getDefaultApiBase(location);
       }
 
       function getDefaultApiBase(location) {
-        if (location.protocol === 'file:') return REMOTE_API_BASE;
+        if (location.protocol === 'file:') return LOCAL_API_BASE;
         // The backend serves this page at /app, so its API is on the same origin.
         if (/^\/app(\/|$)/.test(location.pathname)) return location.origin;
         return LOCAL_API_BASE;
@@ -4655,6 +4663,7 @@ cursor:pointer;
       function setLanguage(lang) {
         selectedLang = lang;
         writeStorageValue('qyx_selected_lang', lang);
+        renderAnalytics();
 
         // 1. Update the visual tabs
         document.querySelectorAll('.lang-tab').forEach(t => {
@@ -5646,65 +5655,73 @@ cursor:pointer;
         setAnalysisStatus('idle');
       }
 
-      function renderAnalytics() {
-        const entries = analyticsHistory.length ? analyticsHistory : history;
-        const total = entries.length;
+      function normalizeAnalyticsLanguage(language) {
+        const normalized = String(language || '').trim().toLowerCase();
+        if (['cpp', 'c++', 'cc', 'cxx'].includes(normalized)) return 'c++';
+        if (normalized === 'js') return 'javascript';
+        if (normalized === 'ts') return 'typescript';
+        if (normalized === 'py') return 'python';
+        return normalized;
+      }
 
-        document.getElementById('analyticsTotal').textContent = total;
-
-        if (!total) {
-          document.getElementById('analyticsLanguage').textContent = '-';
-          document.getElementById('analyticsScore').textContent = '0';
-          document.getElementById('analyticsIssues').textContent = '0';
-          return;
-        }
-
-        const languageCounts = {};
+      function summarizeAnalytics(entries, selectedLanguage) {
+        const selected = normalizeAnalyticsLanguage(selectedLanguage);
+        const languageLabels = {
+          python: 'Python',
+          javascript: 'JavaScript',
+          typescript: 'TypeScript',
+          java: 'Java',
+          'c++': 'C++',
+        };
+        const selectedEntries = (Array.isArray(entries) ? entries : []).filter(entry => {
+          const entryLanguage =
+            entry?.lang ||
+            entry?.language ||
+            entry?.result?.explanation?.language ||
+            '';
+          return normalizeAnalyticsLanguage(entryLanguage) === selected;
+        });
         let totalScore = 0;
-        let totalIssues = 0;
         let scoreCount = 0;
-        let issueCount = 0;
+        let totalIssues = 0;
 
-        entries.forEach(entry => {
-
-        const lang = entry.lang || entry.language || "Unknown";
-        languageCounts[lang] = (languageCounts[lang] || 0) + 1;
-
-        const score =
+        selectedEntries.forEach(entry => {
+          const score =
             entry.score ??
             entry.result?.suggestions?.overall_score ??
             entry.result?.suggestions?.quality_score ??
             entry.result?.overall_project_score ??
             entry.result?.quality_score;
 
-        if (typeof score === "number") {
+          if (typeof score === 'number' && Number.isFinite(score)) {
             totalScore += score;
             scoreCount++;
-        }
+          }
 
-        const issues =
+          const issues =
             entry.issue_count ??
             entry.result?.debugging?.issues?.length ??
             0;
+          const issueCount = Number(issues);
+          if (Number.isFinite(issueCount)) totalIssues += issueCount;
+        });
 
-        totalIssues += issues;
-        issueCount++;
-      });
+        return {
+          totalAnalyses: selectedEntries.length,
+          language: languageLabels[selected] || selectedLanguage || '-',
+          averageScore: scoreCount ? (totalScore / scoreCount).toFixed(1) : '0',
+          totalIssues,
+        };
+      }
 
-        const topLanguage =
-          Object.entries(languageCounts)
-            .sort((a, b) => b[1] - a[1])[0]?.[0] || '-';
+      function renderAnalytics() {
+        const entries = analyticsHistory.length ? analyticsHistory : history;
+        const summary = summarizeAnalytics(entries, selectedLang);
 
-        document.getElementById("analyticsLanguage").textContent =
-          topLanguage === "-"
-              ? "-"
-              : topLanguage.charAt(0).toUpperCase() + topLanguage.slice(1);
-
-        document.getElementById('analyticsScore').textContent =
-          scoreCount ? (totalScore / scoreCount).toFixed(1) : '0';
-
-        document.getElementById('analyticsIssues').textContent =
-          issueCount ? (totalIssues / issueCount).toFixed(1) : '0';
+        document.getElementById('analyticsTotal').textContent = summary.totalAnalyses;
+        document.getElementById('analyticsLanguage').textContent = summary.language;
+        document.getElementById('analyticsScore').textContent = summary.averageScore;
+        document.getElementById('analyticsIssues').textContent = summary.totalIssues;
       }
 
       /* ═══════════════════════════════════════════════════════════════
