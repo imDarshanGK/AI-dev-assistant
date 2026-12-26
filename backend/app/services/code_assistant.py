@@ -8,6 +8,7 @@ from __future__ import annotations
 import ast
 import logging
 import re
+import sys
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -1292,7 +1293,7 @@ def run_bug_detection(code: str, language: str) -> list[dict]:
 # ── Dependency Extractor ───────────────────────────────────────────────────────
 # Keyed by the same title-cased language names `detect_language` returns.
 _DEP_PATTERNS: dict[str, str] = {
-    "Python": r"^\s*(?:import|from)\s+([\w]+)",
+    "Python": r"^[ \t]*(?:import[ \t]+([^#;\n]+)|from[ \t]+(\w+)[\w.]*[ \t]+import\b)",
     "JavaScript": (
         r'require\s*\(\s*["\']([^"\'./][^"\']*)["\']'
         r'|(?:import|export)\s+[^"\']*\s+from\s+["\']([^"\'./][^"\']*)["\']'
@@ -1309,29 +1310,7 @@ _DEP_PATTERNS: dict[str, str] = {
 
 _STDLIB_BY_LANG: dict[str, set[str]] = {
     "Python": {
-        "os",
-        "sys",
-        "re",
-        "json",
-        "time",
-        "math",
-        "abc",
-        "io",
-        "logging",
-        "pathlib",
-        "typing",
-        "collections",
-        "itertools",
-        "functools",
-        "hashlib",
-        "threading",
-        "asyncio",
-        "dataclasses",
-        "unittest",
-        "contextlib",
-        "copy",
-        "enum",
-        "warnings",
+        *sys.stdlib_module_names,
     },
     "JavaScript": {
         "fs",
@@ -1369,6 +1348,20 @@ _STDLIB_BY_LANG: dict[str, set[str]] = {
 }
 
 
+_PYTHON_IMPORT_RE = re.compile(r"(\w+)(?:\.\w+)*(?:\s+as\s+\w+)?")
+
+
+def _python_import_names(clause: str) -> list[str]:
+    """Return the top-level packages in the text after ``import``.
+
+    ``os.path as p, requests`` -> ``["os", "requests"]``. Text that is not a
+    list of modules, such as a docstring line starting with "import", gives an
+    empty list.
+    """
+    matches = [_PYTHON_IMPORT_RE.fullmatch(part.strip()) for part in clause.split(",")]
+    return [m.group(1) for m in matches if m] if all(matches) else []
+
+
 def _npm_package_name(specifier: str) -> str:
     """Reduce a module specifier to its installable package name.
 
@@ -1395,6 +1388,10 @@ def _extract_dependencies(code: str, language: str) -> list[str]:
     for match in re.finditer(pattern, code, re.MULTILINE):
         raw = next((g for g in match.groups() if g), None)
         if not raw:
+            continue
+        if language == "Python":
+            names = _python_import_names(raw)
+            deps.update(n for n in names if n not in stdlib)
             continue
         name = (
             _npm_package_name(raw) if language in ("JavaScript", "TypeScript") else raw
