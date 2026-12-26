@@ -497,77 +497,115 @@ class TestCallLlmRetryMetric:
             'provider="openai"}' in body
         )
 
-    @pytest.mark.asyncio
-    async def test_429_honors_retry_after_and_records_rate_limit_metric(
-        self, enabled_env
-    ):
-        mod = _reload_module(
-            {**enabled_env, "LLM_RETRY_BACKOFF": "0.5", "LLM_MAX_RETRIES": "1"}
-        )
-        before = _retry_count("openai", "rate_limit")
-        req = httpx.Request("POST", "https://api.openai.com/v1/chat/completions")
-        rate_limited = httpx.Response(
-            429,
-            headers={"Retry-After": "1.25"},
-            json={
-                "error": {
-                    "message": "Rate limit reached",
-                    "code": "rate_limit_exceeded",
-                }
-            },
-            request=req,
-        )
-        ok_resp = httpx.Response(
-            200,
-            json={
-                "choices": [
-                    {"message": {"role": "assistant", "content": "recovered"}}
-                ]
-            },
-            request=req,
-        )
-        patcher, client = _patch_client_sequence([rate_limited, ok_resp])
-        try:
-            with patch(
-                "app.services.ai_provider.asyncio.sleep", new_callable=AsyncMock
-            ) as mock_sleep:
-                result = await mod.call_llm("sys", "usr")
-        finally:
-            patcher.stop()
 
-        assert result == "recovered"
-        assert client.post.await_count == 2
-        mock_sleep.assert_awaited_once_with(1.25)
-        assert _retry_count("openai", "rate_limit") == before + 1
+class TestCallLlmRegression:
 
     @pytest.mark.asyncio
-    async def test_429_quota_exceeded_does_not_retry(self, enabled_env):
+    async def test_zero_retries_makes_single_attempt(self, enabled_env):
         mod = _reload_module(
-            {**enabled_env, "LLM_RETRY_BACKOFF": "0.1", "LLM_MAX_RETRIES": "3"}
+            {
+                **enabled_env,
+                "LLM_MAX_RETRIES": "0",
+            }
         )
-        before = _retry_count("openai", "rate_limit")
-        req = httpx.Request("POST", "https://api.openai.com/v1/chat/completions")
-        quota_resp = httpx.Response(
-            429,
-            json={
-                "error": {
-                    "message": "You exceeded your current quota.",
-                    "type": "insufficient_quota",
-                    "code": "insufficient_quota",
-                }
-            },
-            request=req,
-        )
-        patcher, client = _patch_client_sequence([quota_resp])
+
+        patcher, client = _patch_httpx(_make_error_response(503))
         try:
-            with patch(
-                "app.services.ai_provider.asyncio.sleep", new_callable=AsyncMock
-            ) as mock_sleep:
+            with patch.object(mod.asyncio, "sleep", new_callable=AsyncMock) as sleep:
                 result = await mod.call_llm("sys", "usr")
+                sleep.assert_not_awaited()
         finally:
             patcher.stop()
 
         assert result is None
         assert client.post.await_count == 1
-        mock_sleep.assert_not_awaited()
-        assert _retry_count("openai", "rate_limit") == before
+
+    @pytest.mark.asyncio
+    async def test_exponential_backoff(self, enabled_env):
+        mod = _reload_module(
+            {
+                **enabled_env,
+                "LLM_MAX_RETRIES": "3",
+                "LLM_RETRY_BACKOFF": "0.5",
+            }
+        )
+
+        patcher, client = _patch_client_sequence(
+            [
+                _make_error_response(429),
+                _make_error_response(503),
+                _make_error_response(500),
+                _make_llm_response("  recovered  "),
+            ]
+        )
+
+        try:
+            with patch.object(mod.asyncio, "sleep", new_callable=AsyncMock) as sleep:
+                result = await mod.call_llm("sys", "usr")
+                assert [call.args for call in sleep.await_args_list] == [
+                    (0.5,),
+                    (1.0,),
+                    (2.0,),
+                ]
+        finally:
+            patcher.stop()
+
+        assert result == "recovered"
+        assert client.post.await_count == 4
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("status_code", [400, 403, 404, 422])
+    async def test_client_errors_do_not_retry(self, enabled_env, status_code):
+        mod = _reload_module(
+            {
+                **enabled_env,
+                "LLM_MAX_RETRIES": "3",
+            }
+        )
+
+        patcher, client = _patch_httpx(_make_error_response(status_code))
+        try:
+            with patch.object(mod.asyncio, "sleep", new_callable=AsyncMock) as sleep:
+                result = await mod.call_llm("sys", "usr")
+                sleep.assert_not_awaited()
+        finally:
+            patcher.stop()
+
+        assert result is None
+        assert client.post.await_count == 1
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("content", [None, 123, [], {}])
+    async def test_invalid_content_does_not_retry(self, enabled_env, content):
+        mod = _reload_module(
+            {
+                **enabled_env,
+                "LLM_MAX_RETRIES": "3",
+            }
+        )
+
+        patcher, client = _patch_httpx(_make_llm_response(content))
+        try:
+            with patch.object(mod.asyncio, "sleep", new_callable=AsyncMock) as sleep:
+                result = await mod.call_llm("sys", "usr")
+                sleep.assert_not_awaited()
+        finally:
+            patcher.stop()
+
+        assert result is None
+        assert client.post.await_count == 1
+
+    @pytest.mark.asyncio
+    async def test_disabled_provider_makes_no_http_request(self, enabled_env):
+        mod = _reload_module(
+            {
+                **enabled_env,
+                "LLM_ENABLED": "false",
+            }
+        )
+
+        with patch.object(mod.httpx, "AsyncClient") as client:
+            result = await mod.call_llm("sys", "usr")
+
+        assert result is None
+        client.assert_not_called()

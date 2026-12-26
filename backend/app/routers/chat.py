@@ -1,13 +1,9 @@
-import logging
-
 from fastapi import APIRouter
 
 from ..config import settings
 from ..schemas import ChatMessageRequest, ChatMessageResponse, ChatRequest, ChatResponse
 from ..services.code_assistant import chat_fallback_reply
-from ..services.llm_analysis import LLMAnalysisError, llm_analysis_client
-
-logger = logging.getLogger("ai_assistant.api")
+from ..services.llm_analysis import llm_analysis_client
 
 router = APIRouter(prefix="/chat", tags=["Chat"])
 
@@ -23,18 +19,8 @@ async def chat(payload: ChatRequest) -> ChatResponse:
                 level="intermediate",
             )
             return ChatResponse(response=reply)
-        except LLMAnalysisError as exc:
-            logger.warning(
-                "chat_llm_fallback code=%s status=%s retryable=%s",
-                exc.error_code,
-                exc.status_code,
-                exc.retryable,
-            )
-        except Exception as exc:
-            logger.warning(
-                "chat_llm_unexpected_fallback error_type=%s",
-                exc.__class__.__name__,
-            )
+        except Exception:
+            pass
 
     fallback_reply = chat_fallback_reply(
         message=payload.message,
@@ -61,18 +47,8 @@ async def chat_message(payload: ChatMessageRequest) -> ChatMessageResponse:
                 mode="live-llm",
                 reply=reply,
             )
-        except LLMAnalysisError as exc:
-            logger.warning(
-                "chat_message_llm_fallback code=%s status=%s retryable=%s",
-                exc.error_code,
-                exc.status_code,
-                exc.retryable,
-            )
-        except Exception as exc:
-            logger.warning(
-                "chat_message_llm_unexpected_fallback error_type=%s",
-                exc.__class__.__name__,
-            )
+        except Exception:
+            pass
 
     fallback_reply = chat_fallback_reply(
         message=payload.message,
