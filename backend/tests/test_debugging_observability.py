@@ -31,7 +31,7 @@ def test_debugging_logs_structured_completion_without_code(caplog):
 
 def test_debugging_logs_empty_code_rejection(caplog):
     with caplog.at_level(logging.WARNING, logger=debugging_router.logger.name):
-                response = client.post("/debugging/", json={"code": "\x00"})
+        response = client.post("/debugging/", json={"code": "\x00"})
     assert response.status_code == 422
     assert "debugging_request_rejected reason=empty_code" in caplog.text
 
