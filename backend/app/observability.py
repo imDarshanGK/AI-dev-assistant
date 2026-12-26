@@ -116,6 +116,18 @@ APP_INFO = Gauge(
     labelnames=("version", "ai_provider"),
 )
 
+ERROR_TRACKING_INIT_TOTAL = Counter(
+    "qyverixai_error_tracking_init_total",
+    "Total number of Sentry error-tracking initialisation attempts, labelled by outcome.",
+    labelnames=("outcome",),
+)
+
+ERROR_TRACKING_RATE_CLAMPS_TOTAL = Counter(
+    "qyverixai_error_tracking_rate_clamps_total",
+    "Total number of times Sentry traces_sample_rate was clamped to [0.0, 1.0].",
+    labelnames=("bound",),
+)
+
 EMAIL_SENT_TOTAL = Counter(
     "qyverixai_email_sent_total",
     "Total number of emails sent, labelled by type and status.",
@@ -274,6 +286,19 @@ USER_DATA_FAVORITE_OPERATIONS_TOTAL = Counter(
     "qyverixai_user_data_favorite_operations_total",
     "Total number of favorite record operations via the user data router, labelled by operation and result.",
     labelnames=("operation", "result"),
+)
+
+AUTH_OPERATIONS_TOTAL = Counter(
+    "qyverixai_auth_operations_total",
+    "Total number of authentication operations executed, labelled by operation and result.",
+    labelnames=("operation", "result"),
+)
+
+AUTH_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_auth_operation_duration_seconds",
+    "Latency of authentication endpoint operations in seconds, labelled by operation.",
+    labelnames=("operation",),
+    buckets=_LATENCY_BUCKETS_SECONDS,
 )
 
 LLM_PROVIDER_RETRIES_TOTAL = Counter(
