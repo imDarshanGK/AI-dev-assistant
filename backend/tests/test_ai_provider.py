@@ -496,3 +496,20 @@ class TestCallLlmRetryMetric:
             'qyverixai_llm_provider_retries_total{failure_type="http_error",'
             'provider="openai"}' in body
         )
+
+class TestGetProviderName:
+    @pytest.mark.parametrize(
+        ("base_url", "expected"),
+        [
+            ("https://api.openai.com/v1", "openai"),
+            ("https://api.groq.com/openai/v1", "groq"),
+            ("https://api.together.xyz/v1", "together"),
+            ("http://localhost:11434/v1", "ollama"),
+            ("http://127.0.0.1:11434/v1", "ollama"),
+            ("https://api.anthropic.com/v1", "unknown"),
+        ],
+    )
+    def test_detects_provider_from_base_url(self, base_url, expected):
+        from app.services.ai_provider import _get_provider_name
+
+        assert _get_provider_name(base_url) == expected
