@@ -1,12 +1,29 @@
 import logging
 
 from ..config import settings
+from ..observability import (
+    ERROR_TRACKING_INIT_TOTAL,
+    ERROR_TRACKING_RATE_CLAMPS_TOTAL,
+    metrics_enabled,
+)
 
 logger = logging.getLogger("ai_assistant.api")
 
 _VALID_DSN_PREFIXES = ("https://", "http://")
 _MIN_SAMPLE_RATE = 0.0
 _MAX_SAMPLE_RATE = 1.0
+
+
+def _record_init_outcome(outcome: str) -> None:
+    """Increment error-tracking initialization counter when metrics are enabled."""
+    if metrics_enabled():
+        ERROR_TRACKING_INIT_TOTAL.labels(outcome=outcome).inc()
+
+
+def _record_rate_clamp(bound: str) -> None:
+    """Increment sample-rate clamp counter when metrics are enabled."""
+    if metrics_enabled():
+        ERROR_TRACKING_RATE_CLAMPS_TOTAL.labels(bound=bound).inc()
 
 
 def _validate_dsn(dsn: str | None) -> str | None:
@@ -40,6 +57,7 @@ def _clamp_sample_rate(rate: float) -> float:
             rate,
             _MIN_SAMPLE_RATE,
         )
+        _record_rate_clamp("min")
         return _MIN_SAMPLE_RATE
     if rate > _MAX_SAMPLE_RATE:
         logger.warning(
@@ -47,6 +65,7 @@ def _clamp_sample_rate(rate: float) -> float:
             rate,
             _MAX_SAMPLE_RATE,
         )
+        _record_rate_clamp("max")
         return _MAX_SAMPLE_RATE
     return rate
 
@@ -66,10 +85,15 @@ def init_error_tracking() -> bool:
     failure is logged as a warning and False is returned — the rest of
     the application continues normally.
     """
-    dsn = _validate_dsn(settings.sentry_dsn)
+    raw_dsn = settings.sentry_dsn
+    dsn = _validate_dsn(raw_dsn)
 
     if not dsn:
-        logger.info("sentry_disabled reason=no_dsn")
+        has_non_empty_raw = isinstance(raw_dsn, str) and bool(raw_dsn.strip())
+        outcome = "invalid_dsn" if has_non_empty_raw else "disabled"
+        _record_init_outcome(outcome)
+        if outcome == "disabled":
+            logger.info("sentry_disabled reason=no_dsn")
         return False
 
     sample_rate = _clamp_sample_rate(settings.sentry_traces_sample_rate)
@@ -81,8 +105,14 @@ def init_error_tracking() -> bool:
             dsn=dsn,
             traces_sample_rate=sample_rate,
         )
-        logger.info("sentry_enabled")
+        _record_init_outcome("enabled")
+        logger.info("sentry_enabled traces_sample_rate=%.4f", sample_rate)
         return True
     except Exception as exc:
-        logger.warning("sentry_init_failed detail=%s", str(exc))
+        _record_init_outcome("failed")
+        logger.warning(
+            "sentry_init_failed error_type=%s detail=%s",
+            type(exc).__name__,
+            str(exc),
+        )
         return False

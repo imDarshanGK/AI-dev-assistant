@@ -3,7 +3,9 @@ Tests for weekly email digest — subscribe / unsubscribe / scheduler.
 Run: cd backend && pytest test_digest.py -v
 """
 
+import logging
 import os
+import smtplib
 import sys
 from urllib.parse import parse_qs, urlparse
 
@@ -11,16 +13,14 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 from app.database import Base, get_db
-
-# Now import the FastAPI app and wire up the test DB override.
 from app.main import app as fastapi_app
 from app.models import DigestSubscription
 from app.services import email_service
-from sqlalchemy.pool import StaticPool
 
 TEST_ENGINE = create_engine(
     "sqlite:///:memory:",
@@ -78,6 +78,7 @@ def test_subscribe_re_activates_after_unsubscribe():
             .filter(DigestSubscription.email == "test@example.com")
             .first()
         )
+        assert sub is not None
         token = sub.unsubscribe_token
     finally:
         db.close()
@@ -101,6 +102,7 @@ def test_unsubscribe_success():
             .filter(DigestSubscription.email == "test@example.com")
             .first()
         )
+        assert sub is not None
         token = sub.unsubscribe_token
     finally:
         db.close()
@@ -138,6 +140,7 @@ def test_get_unsubscribe_link():
             .filter(DigestSubscription.email == "test@example.com")
             .first()
         )
+        assert sub is not None
         token = sub.unsubscribe_token
     finally:
         db.close()
@@ -268,10 +271,11 @@ def test_unsubscribe_url_encodes_query_parameters(monkeypatch):
     assert query["token"] == ["token/value+with symbols"]
 
 
-def test_email_observability_metrics_on_success(monkeypatch):
+def test_email_observability_metrics_on_success(monkeypatch, caplog):
     from prometheus_client import REGISTRY
 
-    # 1. Capture baseline metrics values
+    caplog.set_level(logging.INFO, logger=email_service.logger.name)
+
     baseline_success = (
         REGISTRY.get_sample_value(
             "qyverixai_email_sent_total", {"type": "digest", "status": "success"}
@@ -325,7 +329,6 @@ def test_email_observability_metrics_on_success(monkeypatch):
 
     assert email_service.send_digest(stats, "token-value") is True
 
-    # 2. Check metrics are incremented
     new_success = (
         REGISTRY.get_sample_value(
             "qyverixai_email_sent_total", {"type": "digest", "status": "success"}
@@ -342,11 +345,23 @@ def test_email_observability_metrics_on_success(monkeypatch):
     assert new_success == baseline_success + 1.0
     assert new_duration_count == baseline_duration_count + 1.0
 
+    success_logs = [
+        record
+        for record in caplog.records
+        if record.message == "event=digest_send_succeeded"
+    ]
 
-def test_email_observability_metrics_on_failure(monkeypatch):
+    assert len(success_logs) == 1
+    assert success_logs[0].email_type == "digest"
+    assert success_logs[0].status == "success"
+    assert isinstance(success_logs[0].duration_ms, (int, float))
+
+
+def test_email_observability_metrics_on_failure(monkeypatch, caplog):
     from prometheus_client import REGISTRY
 
-    # 1. Capture baseline metrics values
+    caplog.set_level(logging.INFO, logger=email_service.logger.name)
+
     baseline_failed = (
         REGISTRY.get_sample_value(
             "qyverixai_email_sent_total", {"type": "digest", "status": "failed"}
@@ -400,7 +415,6 @@ def test_email_observability_metrics_on_failure(monkeypatch):
 
     assert email_service.send_digest(stats, "token-value") is False
 
-    # 2. Check metrics are incremented
     new_failed = (
         REGISTRY.get_sample_value(
             "qyverixai_email_sent_total", {"type": "digest", "status": "failed"}
@@ -416,3 +430,142 @@ def test_email_observability_metrics_on_failure(monkeypatch):
 
     assert new_failed == baseline_failed + 1.0
     assert new_duration_count == baseline_duration_count + 1.0
+
+    failure_logs = [
+        record
+        for record in caplog.records
+        if record.message.startswith("event=digest_send_failed")
+    ]
+
+    assert len(failure_logs) == 1
+    assert failure_logs[0].email_type == "digest"
+    assert failure_logs[0].status == "failed"
+    assert isinstance(failure_logs[0].failure_type, str)
+
+
+# ── Stable send failures ─────────────────────────────────────────────────────
+
+SEND_STATS = {
+    "email": "private.person@example.com",
+    "total_analyses": 1,
+    "languages": ["Python"],
+    "avg_score": 90,
+    "prev_avg": None,
+    "improvement": None,
+    "trend": "stable",
+    "top_bug": None,
+    "total_issues": 0,
+    "week_start": "May 19",
+    "week_end": "May 26, 2026",
+}
+
+
+def _configure_smtp(monkeypatch, smtp_class):
+    monkeypatch.setattr(email_service.settings, "digest_enabled", True)
+    monkeypatch.setattr(email_service.settings, "smtp_host", "smtp.example.com")
+    monkeypatch.setattr(email_service.settings, "smtp_port", 2525)
+    monkeypatch.setattr(email_service.smtplib, "SMTP", smtp_class)
+
+
+def _failing_smtp(error):
+    class FailingSMTP:
+        def __init__(self, host, port, timeout):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return False
+
+        def send_message(self, message):
+            raise error
+
+    return FailingSMTP
+
+
+def test_send_digest_result_success(monkeypatch):
+    class OkSMTP:
+        def __init__(self, host, port, timeout):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return False
+
+        def send_message(self, message):
+            pass
+
+    _configure_smtp(monkeypatch, OkSMTP)
+
+    result = email_service.send_digest_result(SEND_STATS, "token-value")
+
+    assert (result.ok, result.reason, result.retryable) == (True, None, False)
+
+
+@pytest.mark.parametrize(
+    ("error", "reason", "retryable"),
+    [
+        (TimeoutError("timed out"), "timeout", True),
+        (smtplib.SMTPServerDisconnected("gone"), "connection_error", True),
+        (ConnectionRefusedError("refused"), "connection_error", True),
+        (smtplib.SMTPAuthenticationError(535, b"bad credentials"), "auth_error", False),
+        (
+            smtplib.SMTPRecipientsRefused({"x@example.com": (550, b"no such user")}),
+            "recipient_rejected",
+            False,
+        ),
+        (smtplib.SMTPDataError(451, b"try later"), "provider_error", True),
+        (RuntimeError("boom"), "unexpected_error", False),
+    ],
+)
+def test_send_digest_result_maps_failures_to_stable_reasons(
+    monkeypatch, error, reason, retryable
+):
+    _configure_smtp(monkeypatch, _failing_smtp(error))
+
+    result = email_service.send_digest_result(SEND_STATS, "token-value")
+
+    assert result.ok is False
+    assert result.reason == reason
+    assert result.retryable is retryable
+    assert email_service.send_digest(SEND_STATS, "token-value") is False
+
+
+def test_send_digest_result_not_configured(monkeypatch):
+    monkeypatch.setattr(email_service.settings, "digest_enabled", True)
+    monkeypatch.setattr(email_service.settings, "smtp_host", "")
+
+    result = email_service.send_digest_result(SEND_STATS, "token-value")
+
+    assert (result.ok, result.reason, result.retryable) == (
+        False,
+        "not_configured",
+        False,
+    )
+
+
+def test_send_digest_result_invalid_stats_does_not_raise(monkeypatch):
+    _configure_smtp(monkeypatch, _failing_smtp(RuntimeError("unused")))
+
+    result = email_service.send_digest_result({"week_start": "May 19"}, "token-value")
+
+    assert result.ok is False
+    assert result.reason == "invalid_stats"
+
+
+def test_send_failure_log_has_no_email_or_error_text(monkeypatch, caplog):
+    error = smtplib.SMTPRecipientsRefused(
+        {"private.person@example.com": (550, b"password=hunter2")}
+    )
+    _configure_smtp(monkeypatch, _failing_smtp(error))
+
+    with caplog.at_level(logging.WARNING, logger=email_service.log.name):
+        email_service.send_digest_result(SEND_STATS, "token-value")
+
+    assert "reason=recipient_rejected" in caplog.text
+    assert "error_type=SMTPRecipientsRefused" in caplog.text
+    assert "private.person@example.com" not in caplog.text
+    assert "hunter2" not in caplog.text

@@ -8,11 +8,22 @@ trail never stores secrets, tokens, or password material.
 from __future__ import annotations
 
 import json
+import logging
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from sqlalchemy.orm import Session
 
 from ..models import AuditLog, User
+from ..observability import (
+    AUDIT_OPERATION_DURATION_SECONDS,
+    AUDIT_OPERATIONS_TOTAL,
+    metrics_enabled,
+)
+
+logger = logging.getLogger(__name__)
 
 # Substrings that mark a field as sensitive; matched case-insensitively against
 # the key name. Matching values are replaced with ``REDACTED`` before storage.
@@ -47,6 +58,26 @@ def redact(value: Any) -> Any:
     return value
 
 
+@contextmanager
+def _observe_audit(operation: str) -> Iterator[None]:
+    """Record Prometheus count and duration metrics when metrics are enabled."""
+    if not metrics_enabled():
+        yield
+        return
+
+    start_time = time.perf_counter()
+    status = "success"
+    try:
+        yield
+    except Exception:
+        status = "error"
+        raise
+    finally:
+        duration = time.perf_counter() - start_time
+        AUDIT_OPERATION_DURATION_SECONDS.labels(operation=operation).observe(duration)
+        AUDIT_OPERATIONS_TOTAL.labels(operation=operation, status=status).inc()
+
+
 def record_audit(
     db: Session,
     *,
@@ -62,16 +93,37 @@ def record_audit(
     ``details`` is redacted and serialised to JSON. The caller is responsible
     for committing the surrounding transaction.
     """
-    safe_details = redact(details) if details else None
-    entry = AuditLog(
-        actor_id=actor.id,
-        actor_email=actor.email,
-        action=action,
-        target_type=target_type,
-        target_id=None if target_id is None else str(target_id),
-        details=json.dumps(safe_details) if safe_details is not None else None,
-        ip_address=ip_address,
+    actor_id = getattr(actor, "id", None)
+    with _observe_audit("record_audit"):
+        try:
+            safe_details = redact(details) if details else None
+            entry = AuditLog(
+                actor_id=actor.id,
+                actor_email=actor.email,
+                action=action,
+                target_type=target_type,
+                target_id=None if target_id is None else str(target_id),
+                details=json.dumps(safe_details) if safe_details is not None else None,
+                ip_address=ip_address,
+            )
+            db.add(entry)
+            db.flush()
+        except Exception as exc:
+            logger.error(
+                "audit_record_failed action=%s actor_id=%s target_type=%s error_type=%s",
+                action,
+                actor_id,
+                target_type,
+                type(exc).__name__,
+                exc_info=True,
+            )
+            raise
+
+    logger.info(
+        "audit_recorded action=%s actor_id=%s target_type=%s target_id=%s",
+        action,
+        actor_id,
+        target_type,
+        entry.target_id,
     )
-    db.add(entry)
-    db.flush()
     return entry

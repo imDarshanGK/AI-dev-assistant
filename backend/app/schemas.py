@@ -935,6 +935,27 @@ class ShareRecord(BaseModel):
 
 
 # ── Chat ──────────────────────────────────────────────────────────────────────
+_CHAT_LEVELS = frozenset({"beginner", "intermediate", "advanced"})
+_MAX_CHAT_HISTORY_ITEM_CHARS = 4_000
+
+
+def _validate_chat_message(value: str) -> str:
+    cleaned = validate_stored_action(value)
+    if not cleaned.strip():
+        raise ValueError("message must not be blank")
+    return cleaned
+
+
+def _validate_chat_history_items(items: list[str]) -> list[str]:
+    cleaned = validate_chat_history(items)
+    for item in cleaned:
+        if len(item) > _MAX_CHAT_HISTORY_ITEM_CHARS:
+            raise ValueError(
+                f"history item exceeds {_MAX_CHAT_HISTORY_ITEM_CHARS} characters"
+            )
+    return cleaned
+
+
 class ChatRequest(BaseModel):
     """Request body for the AI chat endpoint."""
 
@@ -961,7 +982,7 @@ class ChatRequest(BaseModel):
     @field_validator("message")
     @classmethod
     def sanitize_message(cls, v: str) -> str:
-        return validate_stored_action(v)
+        return _validate_chat_message(v)
 
     @field_validator("code")
     @classmethod
@@ -973,7 +994,7 @@ class ChatRequest(BaseModel):
     @field_validator("history")
     @classmethod
     def sanitize_history(cls, v: list[str]) -> list[str]:
-        return validate_chat_history(v)
+        return _validate_chat_history_items(v)
 
 
 class ChatResponse(BaseModel):
@@ -1016,7 +1037,7 @@ class ChatMessageRequest(BaseModel):
     @field_validator("message")
     @classmethod
     def sanitize_message(cls, v: str) -> str:
-        return validate_stored_action(v)
+        return _validate_chat_message(v)
 
     @field_validator("code")
     @classmethod
@@ -1028,12 +1049,16 @@ class ChatMessageRequest(BaseModel):
     @field_validator("history")
     @classmethod
     def sanitize_history(cls, v: list[str]) -> list[str]:
-        return validate_chat_history(v)
+        return _validate_chat_history_items(v)
 
     @field_validator("level")
     @classmethod
     def sanitize_level(cls, v: str) -> str:
-        return validate_stored_action(v)
+        normalized = validate_stored_action(v).strip().lower()
+        if normalized not in _CHAT_LEVELS:
+            allowed = ", ".join(sorted(_CHAT_LEVELS))
+            raise ValueError(f"level must be one of: {allowed}")
+        return normalized
 
 
 class ChatMessageResponse(BaseModel):
