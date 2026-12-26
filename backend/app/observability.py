@@ -301,6 +301,19 @@ AUTH_OPERATION_DURATION_SECONDS = Histogram(
     buckets=_LATENCY_BUCKETS_SECONDS,
 )
 
+SHARE_OPERATIONS_TOTAL = Counter(
+    "qyverixai_share_operations_total",
+    "Total number of share router operations executed, labelled by operation and result.",
+    labelnames=("operation", "result"),
+)
+
+SHARE_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_share_operation_duration_seconds",
+    "Latency of share router operations in seconds, labelled by operation.",
+    labelnames=("operation",),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+
 LLM_PROVIDER_RETRIES_TOTAL = Counter(
     "qyverixai_llm_provider_retries_total",
     "Total number of LLM provider call retries, labelled by provider and failure type.",
