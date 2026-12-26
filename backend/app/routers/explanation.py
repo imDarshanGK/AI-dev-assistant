@@ -1,5 +1,7 @@
 """Explanation router — POST /explanation/"""
 
+import logging
+
 from fastapi import APIRouter, HTTPException
 
 from ..observability import ENDPOINT_EXPLANATION, observe_analyze_latency
@@ -7,6 +9,7 @@ from ..schemas import CodeRequest, ExplanationResponse
 from ..services.code_assistant import detect_language, run_explanation
 from .shared import prepare_code_request
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
@@ -22,6 +25,7 @@ async def explain(req: CodeRequest):
             lang = detect_language(code, language_hint)
             return run_explanation(code, lang)
         except Exception:
+            logger.exception("Explanation analysis failed")
             raise HTTPException(
                 status_code=500,
                 detail="Failed to generate code explanation.",
