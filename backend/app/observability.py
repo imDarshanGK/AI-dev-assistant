@@ -152,6 +152,24 @@ DB_OPERATION_DURATION_SECONDS = Histogram(
     labelnames=("operation",),
 )
 
+CACHE_OPERATIONS_TOTAL = Counter(
+    "qyverixai_cache_operations_total",
+    "Total number of cache operations executed, labelled by operation, backend, and outcome.",
+    labelnames=("operation", "backend", "outcome"),
+)
+
+CACHE_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_cache_operation_duration_seconds",
+    "Latency of cache operations in seconds, labelled by operation and backend.",
+    labelnames=("operation", "backend"),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+
+CACHE_EVICTIONS_TOTAL = Counter(
+    "qyverixai_cache_evictions_total",
+    "Total number of entries evicted from the in-memory LRU cache.",
+)
+
 CODE_ASSISTANT_OPERATIONS_TOTAL = Counter(
     "qyverixai_code_assistant_operations_total",
     "Total number of code assistant operations executed, labelled by operation and status.",
@@ -447,5 +465,23 @@ DIGEST_JOB_DURATION_SECONDS = Histogram(
 DIGEST_LAST_RUN_TIMESTAMP = Gauge(
     "qyverixai_digest_last_run_timestamp_seconds",
     "Unix timestamp of the last weekly digest job run.",
+    labelnames=(),
+)
+
+ERASE_JOBS_TOTAL = Counter(
+    "qyverixai_erase_jobs_total",
+    "Total number of account erasure jobs triggered, labelled by result.",
+    labelnames=("result",),
+)
+
+ERASE_JOB_DURATION_SECONDS = Histogram(
+    "qyverixai_erase_job_duration_seconds",
+    "Duration of the account erasure job in seconds.",
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+
+ERASE_LAST_RUN_TIMESTAMP = Gauge(
+    "qyverixai_erase_last_run_timestamp_seconds",
+    "Unix timestamp of the last account erasure job run.",
     labelnames=(),
 )
