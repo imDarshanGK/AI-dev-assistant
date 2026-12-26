@@ -11,7 +11,7 @@ client = TestClient(app_main.app, raise_server_exceptions=False)
 @pytest.fixture(autouse=True)
 def _reset_chat_env(monkeypatch):
     app_main._request_counts.clear()
-    monkeypatch.setattr(chat_router.llm_analysis_client, "enabled", False)
+    monkeypatch.setattr(chat_router.settings, "llm_enabled", False)
     yield
     app_main._request_counts.clear()
 
