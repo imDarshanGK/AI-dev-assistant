@@ -496,3 +496,78 @@ class TestCallLlmRetryMetric:
             'qyverixai_llm_provider_retries_total{failure_type="http_error",'
             'provider="openai"}' in body
         )
+
+    @pytest.mark.asyncio
+    async def test_429_honors_retry_after_and_records_rate_limit_metric(
+        self, enabled_env
+    ):
+        mod = _reload_module(
+            {**enabled_env, "LLM_RETRY_BACKOFF": "0.5", "LLM_MAX_RETRIES": "1"}
+        )
+        before = _retry_count("openai", "rate_limit")
+        req = httpx.Request("POST", "https://api.openai.com/v1/chat/completions")
+        rate_limited = httpx.Response(
+            429,
+            headers={"Retry-After": "1.25"},
+            json={
+                "error": {
+                    "message": "Rate limit reached",
+                    "code": "rate_limit_exceeded",
+                }
+            },
+            request=req,
+        )
+        ok_resp = httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {"message": {"role": "assistant", "content": "recovered"}}
+                ]
+            },
+            request=req,
+        )
+        patcher, client = _patch_client_sequence([rate_limited, ok_resp])
+        try:
+            with patch(
+                "app.services.ai_provider.asyncio.sleep", new_callable=AsyncMock
+            ) as mock_sleep:
+                result = await mod.call_llm("sys", "usr")
+        finally:
+            patcher.stop()
+
+        assert result == "recovered"
+        assert client.post.await_count == 2
+        mock_sleep.assert_awaited_once_with(1.25)
+        assert _retry_count("openai", "rate_limit") == before + 1
+
+    @pytest.mark.asyncio
+    async def test_429_quota_exceeded_does_not_retry(self, enabled_env):
+        mod = _reload_module(
+            {**enabled_env, "LLM_RETRY_BACKOFF": "0.1", "LLM_MAX_RETRIES": "3"}
+        )
+        before = _retry_count("openai", "rate_limit")
+        req = httpx.Request("POST", "https://api.openai.com/v1/chat/completions")
+        quota_resp = httpx.Response(
+            429,
+            json={
+                "error": {
+                    "message": "You exceeded your current quota.",
+                    "type": "insufficient_quota",
+                    "code": "insufficient_quota",
+                }
+            },
+            request=req,
+        )
+        patcher, client = _patch_client_sequence([quota_resp])
+        try:
+            with patch(
+                "app.services.ai_provider.asyncio.sleep", new_callable=AsyncMock
+            ) as mock_sleep:
+                result = await mod.call_llm("sys", "usr")
+        finally:
+            patcher.stop()
+
+        assert result is None
+        assert client.post.await_count == 1
+        mock_sleep.assert_not_awaited()
+        assert _retry_count("openai", "rate_limit") == before
