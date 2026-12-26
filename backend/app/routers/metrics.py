@@ -12,10 +12,14 @@ reachable from outside the cluster.
 
 from __future__ import annotations
 
+import hmac
+import logging
+
 from fastapi import APIRouter, HTTPException, Request, Response, status
 
 from ..observability import metrics_auth_token, metrics_enabled, render_metrics
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
@@ -39,12 +43,32 @@ async def metrics(request: Request) -> Response:
                 headers={"WWW-Authenticate": "Bearer"},
             )
         provided = header.split(" ", 1)[1].strip()
-        if provided != required_token:
+        if not provided:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="missing bearer token",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        if not hmac.compare_digest(provided, required_token):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="invalid metrics token",
                 headers={"WWW-Authenticate": "Bearer"},
             )
 
-    payload, content_type = render_metrics()
+    try:
+        payload, content_type = render_metrics()
+    except TimeoutError:
+        logger.warning("Timed out rendering Prometheus metrics")
+        raise HTTPException(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            detail="metrics collection timed out",
+        ) from None
+    except Exception:
+        logger.exception("Failed to render Prometheus metrics")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="metrics temporarily unavailable",
+        ) from None
+
     return Response(content=payload, media_type=content_type)
