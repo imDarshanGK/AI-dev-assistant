@@ -1,9 +1,11 @@
 import logging
 import time
 
+import jwt
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from ..database import get_db
@@ -30,7 +32,7 @@ from ..security import (
 )
 from ..token_denylist import token_denylist
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("app.routers.auth")
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
@@ -44,12 +46,31 @@ def _record_auth_event(operation: str, result: str, start_time: float) -> None:
     AUTH_OPERATIONS_TOTAL.labels(operation=operation, result=result).inc()
 
 
+def _db_unavailable(operation: str, exc: Exception) -> HTTPException:
+    logger.error(
+        "auth_db_operation_failed operation=%s detail=%s",
+        operation,
+        exc,
+        exc_info=True,
+    )
+    return HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail="A database error occurred while processing your request",
+    )
+
+
 @router.post("/signup", response_model=AuthResponse)
 def signup(payload: SignupRequest, db: Session = Depends(get_db)):
     start_time = time.perf_counter()
-    existing = db.execute(
-        select(User).where(User.email == payload.email.lower().strip())
-    ).scalar_one_or_none()
+    email = payload.email.lower().strip()
+    try:
+        existing = db.execute(
+            select(User).where(User.email == email)
+        ).scalar_one_or_none()
+    except SQLAlchemyError as exc:
+        _record_auth_event("signup", "db_error", start_time)
+        raise _db_unavailable("signup_lookup", exc) from exc
+
     if existing is not None:
         _record_auth_event("signup", "conflict", start_time)
         logger.warning("auth_signup_conflict")
@@ -58,12 +79,24 @@ def signup(payload: SignupRequest, db: Session = Depends(get_db)):
         )
 
     user = User(
-        email=payload.email.lower().strip(),
+        email=email,
         password_hash=hash_password(payload.password),
     )
-    db.add(user)
-    db.commit()
-    db.refresh(user)
+    try:
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+    except IntegrityError as exc:
+        db.rollback()
+        _record_auth_event("signup", "conflict", start_time)
+        logger.warning("auth_signup_conflict")
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="Email already exists"
+        ) from exc
+    except SQLAlchemyError as exc:
+        db.rollback()
+        _record_auth_event("signup", "db_error", start_time)
+        raise _db_unavailable("signup", exc) from exc
 
     token = create_access_token(user.id)
     _record_auth_event("signup", "success", start_time)
@@ -74,10 +107,18 @@ def signup(payload: SignupRequest, db: Session = Depends(get_db)):
 @router.post("/login", response_model=AuthResponse)
 def login(payload: LoginRequest, db: Session = Depends(get_db)):
     start_time = time.perf_counter()
-    user = db.execute(
-        select(User).where(User.email == payload.email.lower().strip())
-    ).scalar_one_or_none()
-    if user is None or not verify_password(payload.password, user.password_hash):
+    email = payload.email.lower().strip()
+    try:
+        user = db.execute(select(User).where(User.email == email)).scalar_one_or_none()
+    except SQLAlchemyError as exc:
+        _record_auth_event("login", "db_error", start_time)
+        raise _db_unavailable("login", exc) from exc
+
+    if (
+        user is None
+        or not user.password_hash
+        or not verify_password(payload.password, user.password_hash)
+    ):
         _record_auth_event("login", "invalid_credentials", start_time)
         logger.warning("auth_login_failed reason=invalid_credentials")
         raise HTTPException(
@@ -113,15 +154,24 @@ def logout(
     """Revoke the caller's current access token.
 
     The token's ``jti`` is added to the server-side denylist until the token's
-    own expiry, so any later replay of the same token is rejected with 401. The
-    ``get_current_user`` dependency guarantees the token is valid here, so
-    decoding it again cannot fail.
+    own expiry, so any later replay of the same token is rejected with 401.
     """
     start_time = time.perf_counter()
-    claims = decode_token(credentials.credentials)
+    try:
+        claims = decode_token(credentials.credentials)
+    except (jwt.PyJWTError, AttributeError) as exc:
+        _record_auth_event("logout", "invalid_token", start_time)
+        logger.warning("auth_logout_failed reason=invalid_token")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token"
+        ) from exc
+
     jti = claims.get("jti")
     if jti:
-        expires_at = float(claims.get("exp", time.time()))
+        try:
+            expires_at = float(claims.get("exp", time.time()))
+        except (TypeError, ValueError):
+            expires_at = time.time()
         token_denylist.revoke(jti, expires_at)
     result = "revoked" if jti else "no_jti"
     _record_auth_event("logout", result, start_time)
