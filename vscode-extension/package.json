@@ -27,6 +27,7 @@
   "main": "./extension.js",
   "scripts": {
     "compile": "tsc -p ./",
+    "test": "npm run compile && node --test tests/*.test.cjs",
     "watch": "tsc -watch -p ./"
   },
   "devDependencies": {
