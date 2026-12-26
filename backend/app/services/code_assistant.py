@@ -335,6 +335,8 @@ class BugPattern:
         ]
     )
     detector: str | None = None
+    # Match against source whose comments and string contents are blanked out.
+    code_only: bool = False
 
 
 BUG_PATTERNS: list[BugPattern] = [
@@ -515,6 +517,7 @@ BUG_PATTERNS: list[BugPattern] = [
         "Always use strict equality `===` and `!==`.",
         "warning",
         ["JavaScript", "TypeScript"],
+        code_only=True,
     ),
     BugPattern(
         "Console.log Left In",
@@ -613,6 +616,7 @@ BUG_PATTERNS: list[BugPattern] = [
         "Use `std::unique_ptr<T>` or `std::shared_ptr<T>` for automatic memory management.",
         "error",
         ["C++"],
+        code_only=True,
     ),
     BugPattern(
         "Unsafe gets/scanf",
@@ -887,6 +891,41 @@ def _is_multiline_pattern(pattern: str) -> bool:
     otherwise never fire and remain dead code.
     """
     return any(token in pattern for token in (r"\n", r"[\s\S]", r"[\d\D]", r"[\w\W]"))
+
+
+# Strings come before comments so the `//` in "https://..." is not a comment.
+# The lookbehind keeps a C++ digit separator (1'000) from opening a string.
+_COMMENT_OR_STRING_RE = re.compile(
+    r"""
+      "(?:\\.|[^"\\\n])*"
+    | (?<!\w)'(?:\\.|[^'\\\n])*'
+    | `(?:\\[\s\S]|[^`\\])*`
+    | //[^\n]*
+    | /\*[\s\S]*?(?:\*/|\Z)
+    """,
+    re.VERBOSE,
+)
+_TEMPLATE_EXPRESSION_RE = re.compile(r"(\$\{[^{}]*\})")
+
+
+def _blank_comments_and_strings(code: str) -> str:
+    """Replace comments and string contents in C-style source with spaces.
+
+    Every other character keeps its position, so line numbers do not move.
+    ``${...}`` expressions inside template literals are code and are kept.
+    """
+
+    def blank(match: re.Match[str]) -> str:
+        text = match.group()
+        if not text.startswith("`"):
+            return re.sub(r"\S", " ", text)
+        parts = _TEMPLATE_EXPRESSION_RE.split(text)
+        return "".join(
+            part if index % 2 else re.sub(r"\S", " ", part)
+            for index, part in enumerate(parts)
+        )
+
+    return _COMMENT_OR_STRING_RE.sub(blank, code)
 
 
 def _iter_js_tokens(code: str, punctuation: str = "") -> Iterator[tuple[str, str, int]]:
@@ -1251,6 +1290,7 @@ def run_bug_detection(code: str, language: str) -> list[dict]:
     lines = code.splitlines()
     found: list[dict] = []
     seen: set[str] = set()
+    code_only_lines: list[str] | None = None
 
     if language == "Python":
         for issue in _run_python_analyzer(analyze_python_ast, code):
@@ -1278,7 +1318,13 @@ def run_bug_detection(code: str, language: str) -> list[dict]:
                 _record_issue(found, seen, _build_issue(bp, line_no, lines, code))
             continue
 
-        for i, line in enumerate(lines, start=1):
+        scan_lines = lines
+        if bp.code_only:
+            if code_only_lines is None:
+                code_only_lines = _blank_comments_and_strings(code).splitlines()
+            scan_lines = code_only_lines
+
+        for i, line in enumerate(scan_lines, start=1):
             if re.search(bp.pattern, line, re.IGNORECASE):
                 _record_issue(found, seen, _build_issue(bp, i, lines, code))
 

@@ -71,7 +71,7 @@ The language name that flows between functions is a title-cased key (`"Python"`,
 
 - **Every regex runs with `re.IGNORECASE` on every language.**
   - *Behavior:* the per-line scan (`1029-1031`) uses `re.IGNORECASE`; the full-source scan (`1019-1027`) uses `re.MULTILINE | re.IGNORECASE`.
-  - *Impact:* case-sensitive languages get case-insensitive false positives (`TYPEOF X ==`, `Eval(`), and commented-out code is still scanned because there is no comment stripping.
+  - *Impact:* case-sensitive languages get case-insensitive false positives (`TYPEOF X ==`, `Eval(`), and commented-out code is still scanned by most rules. Only rules marked `code_only` (`== Instead of ===` and `Memory Leak`) skip comments and string contents.
 
 - **`languages` matching is exact, and `"All"` is unused.**
   - *Behavior:* `if language not in bp.languages and "All" not in bp.languages` (`1000`). No `BugPattern` currently sets `["All"]`, so `"Unknown"` yields zero regex issues. Calling `run_bug_detection` directly with lowercase `"python"` also yields zero.
