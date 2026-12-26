@@ -320,3 +320,24 @@ def test_save_entry_rolls_back_when_index_write_fails(temp_db: None) -> None:
     assert [row["id"] for row in asyncio.run(database.search_entries("retry"))] == [
         retry
     ]
+
+
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        ("%", ["rate = '50%'"]),
+        ("_", ["my_var = 1"]),
+        ("y_v", ["my_var = 1"]),
+        ("m%r", []),
+        ("\\", [r"path = 'a\b'"]),
+        ("MY_VAR", ["my_var = 1"]),
+    ],
+)
+def test_search_entries_treats_like_wildcards_as_text(temp_db, query, expected):
+    asyncio.run(database.init_db())
+    for code in ("x = 100", "rate = '50%'", "my_var = 1", r"path = 'a\b'"):
+        asyncio.run(database.save_entry(code, "python", 80, 0))
+
+    results = asyncio.run(database.search_entries(query))
+
+    assert [row["code_preview"] for row in results] == expected
