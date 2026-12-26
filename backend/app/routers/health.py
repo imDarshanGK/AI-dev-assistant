@@ -22,6 +22,8 @@ unchanged for backward compatibility with anything already pointing at them.
 
 from __future__ import annotations
 
+import math
+import re
 import time
 
 from fastapi import APIRouter, Response, status
@@ -54,17 +56,26 @@ async def liveness() -> LivenessResponse:
 # unbounded: driver errors can embed a full DSN (credentials included), a
 # multi-line traceback, or arbitrarily large messages. Cap what we surface.
 _MAX_DB_ERROR_LENGTH = 200
+_URL_CREDS_RE = re.compile(r"([a-zA-Z][a-zA-Z0-9+.-]*://)[^/\s:@]+:[^/\s@]+@")
+_KV_SECRET_RE = re.compile(
+    r"(?i)\b(password|passwd|pwd|secret|token|api_key)\s*([=:])\s*"
+    r"(\"[^\"]*\"|'[^']*'|[^\s,;]+)"
+)
 
 
 def _sanitize_db_error(exc: Exception) -> str:
     """Reduce an arbitrary DB exception to a short, single-line summary.
 
-    Only the exception type and the first line of its message are kept, and
-    the result is capped to ``_MAX_DB_ERROR_LENGTH`` characters, so neither a
-    multi-line traceback nor an oversized/credential-bearing message can leak
-    into the readiness payload.
+    Only the exception type and the first line of its message are kept, inline
+    URL credentials and secret key/value pairs are redacted, and the result is
+    capped to ``_MAX_DB_ERROR_LENGTH`` characters, so neither a multi-line
+    traceback nor an oversized/credential-bearing message can leak into the
+    readiness payload.
     """
-    message = str(exc).strip().splitlines()[0] if str(exc).strip() else "no detail"
+    raw = str(exc).strip() if exc is not None else ""
+    message = raw.splitlines()[0] if raw else "no detail"
+    message = _URL_CREDS_RE.sub(r"\1***:***@", message)
+    message = _KV_SECRET_RE.sub(r"\1\2***", message)
     summary = f"{type(exc).__name__}: {message}"
     if len(summary) > _MAX_DB_ERROR_LENGTH:
         summary = summary[: _MAX_DB_ERROR_LENGTH - 1] + "…"
@@ -78,6 +89,13 @@ def _check_database(timeout_seconds: float = 2.0) -> tuple[bool, str | None, flo
     returned as a failed check so the readiness handler can report it cleanly
     without itself 500'ing.
     """
+    if (
+        isinstance(timeout_seconds, bool)
+        or not isinstance(timeout_seconds, (int, float))
+        or not math.isfinite(timeout_seconds)
+        or timeout_seconds <= 0
+    ):
+        raise ValueError("timeout_seconds must be a positive finite number")
     start = time.perf_counter()
     try:
         # ``connect`` will respect the engine's pool timeout; we rely on that
