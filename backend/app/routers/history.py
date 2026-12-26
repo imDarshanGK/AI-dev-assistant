@@ -7,7 +7,7 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Path, Query
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
 
 from ..services import database
 
@@ -17,12 +17,24 @@ SQLITE_MAX_INTEGER = 2**63 - 1
 HistoryEntryId = Annotated[int, Path(gt=0, le=SQLITE_MAX_INTEGER)]
 
 
+def _require_utf8(value: str) -> str:
+    """Reject text SQLite cannot store, such as an unpaired surrogate."""
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        raise ValueError("must be valid Unicode text") from None
+    return value
+
+
+Utf8Text = Annotated[str, AfterValidator(_require_utf8)]
+
+
 class HistorySaveRequest(BaseModel):
     code: str = Field(..., min_length=1, max_length=50000, pattern=r"\S")
     language: str = Field(..., pattern=r"\S")
     score: int | None = Field(None, ge=0, le=100)
     issue_count: int | None = Field(None, ge=0, le=SQLITE_MAX_INTEGER)
-    result_json: str | None = None
+    result_json: Utf8Text | None = None
 
 
 class HistoryEntry(BaseModel):

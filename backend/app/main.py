@@ -3,6 +3,7 @@ QyverixAI — Backend API
 FastAPI application with advanced middleware, rate limiting, and full analysis engine.
 """
 
+import json
 import logging
 import os
 import time
@@ -10,9 +11,11 @@ from collections import defaultdict
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from .database import Base, engine
@@ -312,6 +315,21 @@ if os.path.isdir(_frontend):
 
 
 # ── Global error handler ──────────────────────────────────────────────────────
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(
+    request: Request, exc: RequestValidationError
+) -> Response:
+    """Return FastAPI's usual 422 body, safe for input that JSON cannot hold.
+
+    The body echoes the rejected input. With the default handler, an unpaired
+    surrogate or a NaN in the input turned the 422 into a 500. Surrogates are
+    escaped, and NaN and Infinity are returned as strings.
+    """
+    body = json.dumps({"detail": jsonable_encoder(exc.errors())})
+    body = json.dumps(json.loads(body, parse_constant=str))
+    return Response(content=body, status_code=422, media_type="application/json")
+
+
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
     logging.exception("Unhandled error")
