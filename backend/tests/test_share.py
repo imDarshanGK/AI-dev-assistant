@@ -1,12 +1,18 @@
+import logging
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from app.database import Base, get_db
 from app.main import app
 from app.models import AuditLog, SharedSnippet, User
+from app.observability import (
+    SHARE_OPERATION_DURATION_SECONDS,
+    SHARE_OPERATIONS_TOTAL,
+)
 from app.security import get_current_user
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select, text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 from sqlalchemy.sql import Select
@@ -431,3 +437,228 @@ def test_get_share_raw_sql_fallback_rejects_malformed_created_at(client):
 
     assert resp.status_code == 404
     assert "not found" in resp.json()["detail"].lower()
+
+
+def _counter_value(operation: str, result: str) -> float:
+    return SHARE_OPERATIONS_TOTAL.labels(
+        operation=operation, result=result
+    )._value.get()
+
+
+def _histogram_count(operation: str) -> float:
+    for metric in SHARE_OPERATION_DURATION_SECONDS.collect():
+        for sample in metric.samples:
+            if (
+                sample.name.endswith("_count")
+                and sample.labels.get("operation") == operation
+            ):
+                return sample.value
+    return 0.0
+
+
+@pytest.fixture
+def share_logs(caplog):
+    app_logger = logging.getLogger("app")
+    prev_propagate = app_logger.propagate
+    app_logger.propagate = True
+    caplog.set_level(logging.INFO, logger="app.routers.share")
+    try:
+        yield caplog
+    finally:
+        app_logger.propagate = prev_propagate
+
+
+def test_share_observability_happy_path_metrics_and_logs(client, share_logs):
+    token, user_id = _signup_and_token(client)
+
+    before_create = _counter_value("create", "success")
+    before_create_hist = _histogram_count("create")
+    before_get = _counter_value("get", "success")
+    before_get_hist = _histogram_count("get")
+    before_delete = _counter_value("delete", "success")
+    before_delete_hist = _histogram_count("delete")
+
+    create_resp = client.post(
+        "/share/",
+        json={"code": "print('obs')", "result": {"ok": True}},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert create_resp.status_code == 200
+    share_id = create_resp.json()["id"]
+
+    assert _counter_value("create", "success") == before_create + 1
+    assert _histogram_count("create") == before_create_hist + 1
+
+    fetch_resp = client.get(f"/share/{share_id}")
+    assert fetch_resp.status_code == 200
+    assert _counter_value("get", "success") == before_get + 1
+    assert _histogram_count("get") == before_get_hist + 1
+
+    delete_resp = client.delete(
+        f"/share/{share_id}",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert delete_resp.status_code == 204
+    assert _counter_value("delete", "success") == before_delete + 1
+    assert _histogram_count("delete") == before_delete_hist + 1
+
+    messages = [
+        r.getMessage() for r in share_logs.records if r.name == "app.routers.share"
+    ]
+    assert any(
+        f"share_created user_id={user_id}" in m and "duration_ms=" in m
+        for m in messages
+    )
+    assert any(
+        "share_fetched source=orm" in m and "duration_ms=" in m for m in messages
+    )
+    assert any(
+        f"share_deleted actor_id={user_id}" in m and "duration_ms=" in m
+        for m in messages
+    )
+    # Full secret share token must never appear in log messages
+    assert all(share_id not in m for m in messages)
+
+
+def test_share_observability_failure_modes(client, monkeypatch, share_logs):
+    token, _ = _signup_and_token(client)
+
+    # 1. GET not_found
+    before_nf = _counter_value("get", "not_found")
+    assert client.get("/share/missing-share-token-xyz").status_code == 404
+    assert _counter_value("get", "not_found") == before_nf + 1
+
+    # 2. GET expired
+    db = TEST_SESSION_LOCAL()
+    db.add(
+        SharedSnippet(
+            token="expired-token-xyz",
+            code="x = 1",
+            result_json='{"ok": true}',
+            created_at=datetime.now(UTC) - timedelta(days=9),
+        )
+    )
+    db.add(
+        SharedSnippet(
+            token="corrupt-token-xyz",
+            code="x = 1",
+            result_json="{not-valid-json",
+            created_at=datetime.now(UTC),
+        )
+    )
+    db.commit()
+    db.close()
+
+    before_exp = _counter_value("get", "expired")
+    assert client.get("/share/expired-token-xyz").status_code == 404
+    assert _counter_value("get", "expired") == before_exp + 1
+
+    # 3. GET corrupted_payload
+    before_corrupt = _counter_value("get", "corrupted_payload")
+    assert client.get("/share/corrupt-token-xyz").status_code == 500
+    assert _counter_value("get", "corrupted_payload") == before_corrupt + 1
+
+    # 4. GET raw fallback malformed timestamp -> invalid_timestamp
+    _insert_raw_share("bad-ts-token-xyz", "not-a-timestamp")
+    before_bad_ts = _counter_value("get", "invalid_timestamp")
+    assert _get_via_raw_fallback(client, "bad-ts-token-xyz").status_code == 404
+    assert _counter_value("get", "invalid_timestamp") == before_bad_ts + 1
+
+    # 5. POST token_collision
+    created = client.post(
+        "/share/",
+        json={"code": "x = 1", "result": {"ok": True}},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    taken = created.json()["id"]
+    monkeypatch.setattr("app.routers.share.secrets.token_urlsafe", lambda _n: taken)
+    before_coll = _counter_value("create", "token_collision")
+    assert (
+        client.post(
+            "/share/",
+            json={"code": "x = 2", "result": {"ok": True}},
+            headers={"Authorization": f"Bearer {token}"},
+        ).status_code
+        == 500
+    )
+    assert _counter_value("create", "token_collision") == before_coll + 1
+
+    # 6. DELETE not_found & forbidden
+    before_del_nf = _counter_value("delete", "not_found")
+    assert (
+        client.delete(
+            "/share/missing-delete-token-xyz",
+            headers={"Authorization": f"Bearer {token}"},
+        ).status_code
+        == 404
+    )
+    assert _counter_value("delete", "not_found") == before_del_nf + 1
+
+    db = TEST_SESSION_LOCAL()
+    stranger = User(
+        email="obs_stranger@test.com", password_hash="fake_pass", is_admin=False
+    )
+    db.add(stranger)
+    db.commit()
+    app.dependency_overrides[get_current_user] = lambda: stranger
+    try:
+        before_forbid = _counter_value("delete", "forbidden")
+        assert client.delete(f"/share/{taken}").status_code == 403
+        assert _counter_value("delete", "forbidden") == before_forbid + 1
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+        db.close()
+
+    # 7. DB error on GET
+    class _BrokenSession:
+        def get_bind(self):
+            return TEST_ENGINE
+
+        def execute(self, *_args, **_kwargs):
+            raise SQLAlchemyError("simulated db failure")
+
+    prev_db = app.dependency_overrides.get(get_db)
+    app.dependency_overrides[get_db] = lambda: _BrokenSession()
+    try:
+        before_db_err = _counter_value("get", "db_error")
+        assert client.get("/share/any-token-xyz").status_code == 503
+        assert _counter_value("get", "db_error") == before_db_err + 1
+    finally:
+        if prev_db is None:
+            app.dependency_overrides.pop(get_db, None)
+        else:
+            app.dependency_overrides[get_db] = prev_db
+
+    messages = [
+        r.getMessage() for r in share_logs.records if r.name == "app.routers.share"
+    ]
+    assert any("share_get_miss reason=not_found" in m for m in messages)
+    assert any("share_get_miss reason=expired" in m for m in messages)
+    assert any("share_timestamp_corrupted" in m for m in messages)
+    assert any(
+        "share_create_failed" in m and "reason=token_collision" in m for m in messages
+    )
+    assert any("share_delete_miss reason=not_found" in m for m in messages)
+    assert any("share_delete_forbidden" in m for m in messages)
+    assert any(
+        "share_db_operation_failed operation=get_share" in m for m in messages
+    )
+
+
+def test_share_metrics_respect_metrics_enabled_flag(client, monkeypatch, share_logs):
+    monkeypatch.setenv("METRICS_ENABLED", "false")
+    before_nf = _counter_value("get", "not_found")
+    before_hist = _histogram_count("get")
+
+    resp = client.get("/share/disabled-metrics-token")
+    assert resp.status_code == 404
+
+    assert _counter_value("get", "not_found") == before_nf
+    assert _histogram_count("get") == before_hist
+    messages = [
+        r.getMessage() for r in share_logs.records if r.name == "app.routers.share"
+    ]
+    assert any(
+        "share_get_miss reason=not_found" in m and "duration_ms=" in m
+        for m in messages
+    )
