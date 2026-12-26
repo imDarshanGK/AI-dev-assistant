@@ -693,6 +693,24 @@ In PowerShell, use `npm.cmd` and `npx.cmd` for those commands if script executio
 
 The current frontend CI workflow checks HTML and local links; it does not run the security unit suite or Playwright suite. See [CI workflows](#tech-stack) for the configured checks.
 
+## Cleanup Test Artifacts
+
+To remove stale test and development artifacts, run:
+
+```bash
+python3 scripts/cleanup_tests.py
+```
+
+This removes:
+
+- `__pycache__` directories
+- `.pytest_cache`
+- `.coverage`
+- `htmlcov`
+- `.tox`
+- log files (`*.log`)
+- temporary database files
+
 ---
 
 ## Deployment
