@@ -15,6 +15,8 @@ Run: cd backend && pytest tests/test_llm_analysis.py -v
 from __future__ import annotations
 
 import json
+from datetime import datetime, timedelta, timezone
+from email.utils import format_datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -817,3 +819,125 @@ class TestErrorHandlingHardening:
 
         assert exc_info.value.error_code == "provider_client_error"
         assert mock_http.post.call_count == 1
+
+    @pytest.mark.asyncio
+    async def test_parse_retry_after_supports_http_date_and_provider_headers(self):
+        req = httpx.Request("POST", "https://api.example.com/v1/chat/completions")
+
+        future_dt = datetime.now(timezone.utc) + timedelta(seconds=5)
+        http_date_resp = httpx.Response(
+            429,
+            headers={"Retry-After": format_datetime(future_dt, usegmt=True)},
+            request=req,
+        )
+        delay = LLMAnalysisClient._parse_retry_after(http_date_resp)
+        assert delay is not None
+        assert 2.0 < delay <= 6.0
+
+        ms_resp = httpx.Response(
+            429,
+            headers={"retry-after-ms": "750"},
+            request=req,
+        )
+        assert LLMAnalysisClient._parse_retry_after(ms_resp) == pytest.approx(0.75)
+
+        reset_resp = httpx.Response(
+            429,
+            headers={"x-ratelimit-reset-requests": "1.5s"},
+            request=req,
+        )
+        assert LLMAnalysisClient._parse_retry_after(reset_resp) == pytest.approx(1.5)
+
+        capped_resp = httpx.Response(
+            429,
+            headers={"x-ratelimit-reset-tokens": "2m30s"},
+            request=req,
+        )
+        assert LLMAnalysisClient._parse_retry_after(capped_resp) == 30.0
+
+    @pytest.mark.asyncio
+    async def test_analyze_structured_honors_retry_after_on_429(self, monkeypatch):
+        client = LLMAnalysisClient()
+        monkeypatch.setattr("app.services.llm_analysis.settings.llm_enabled", True)
+        client.api_key = "test-key"
+        client.base_url = "https://api.example.com/v1"
+        client.max_retries = 1
+        client.retry_backoff = 0.25
+
+        req = httpx.Request("POST", "https://api.example.com/v1/chat/completions")
+        rate_limited_resp = httpx.Response(
+            429,
+            headers={"Retry-After": "2.25"},
+            json={"error": "rate limit"},
+            request=req,
+        )
+        ok_resp = httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {"message": {"content": json.dumps(_valid_structured_payload())}}
+                ]
+            },
+            request=req,
+        )
+
+        mock_http = AsyncMock()
+        mock_http.post.side_effect = [rate_limited_resp, ok_resp]
+        mock_cm = AsyncMock()
+        mock_cm.__aenter__.return_value = mock_http
+        mock_cm.__aexit__.return_value = False
+
+        with (
+            patch("httpx.AsyncClient", return_value=mock_cm),
+            patch(
+                "app.services.llm_analysis.asyncio.sleep", new_callable=AsyncMock
+            ) as mock_sleep,
+        ):
+            result = await client.analyze_code_structured("x = 1", "python")
+
+        assert result["explanation"]["summary"] == "adds numbers"
+        assert mock_http.post.call_count == 2
+        mock_sleep.assert_awaited_once_with(2.25)
+
+    @pytest.mark.asyncio
+    async def test_chat_completion_does_not_retry_429_insufficient_quota(
+        self, monkeypatch
+    ):
+        client = LLMAnalysisClient()
+        monkeypatch.setattr("app.services.llm_analysis.settings.llm_enabled", True)
+        client.api_key = "test-key"
+        client.base_url = "https://api.example.com/v1"
+        client.max_retries = 3
+        client.retry_backoff = 0.5
+
+        req = httpx.Request("POST", "https://api.example.com/v1/chat/completions")
+        quota_resp = httpx.Response(
+            429,
+            json={
+                "error": {
+                    "message": "You exceeded your current quota.",
+                    "type": "insufficient_quota",
+                    "code": "insufficient_quota",
+                }
+            },
+            request=req,
+        )
+
+        mock_http = AsyncMock()
+        mock_http.post.return_value = quota_resp
+        mock_cm = AsyncMock()
+        mock_cm.__aenter__.return_value = mock_http
+        mock_cm.__aexit__.return_value = False
+
+        with (
+            patch("httpx.AsyncClient", return_value=mock_cm),
+            patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep,
+            pytest.raises(LLMAnalysisError) as exc_info,
+        ):
+            await client._chat_completion([{"role": "user", "content": "hi"}])
+
+        assert exc_info.value.error_code == "quota_exceeded"
+        assert exc_info.value.status_code == 429
+        assert exc_info.value.retryable is False
+        assert mock_http.post.call_count == 1
+        mock_sleep.assert_not_awaited()

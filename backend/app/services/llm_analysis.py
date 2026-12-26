@@ -8,6 +8,7 @@ import httpx
 
 from ..config import settings
 from ..sanitize import sanitize_code_input, sanitize_language_hint, sanitize_text_input
+from .ai_provider import is_quota_exceeded_response, parse_retry_after
 
 logger = logging.getLogger("ai_assistant.api")
 
@@ -44,11 +45,13 @@ class LLMAnalysisError(Exception):
         error_code: str | None = None,
         retryable: bool = False,
         status_code: int | None = None,
+        retry_after: float | None = None,
     ) -> None:
         super().__init__(message)
         self.error_code = error_code or message.split(":", 1)[0].strip()
         self.retryable = retryable
         self.status_code = status_code
+        self.retry_after = retry_after
 
 
 class LLMAnalysisClient:
@@ -86,19 +89,7 @@ class LLMAnalysisClient:
 
     @staticmethod
     def _parse_retry_after(response: httpx.Response) -> float | None:
-        headers = getattr(response, "headers", None)
-        if not headers or not hasattr(headers, "get"):
-            return None
-        raw = headers.get("Retry-After")
-        if raw is None:
-            return None
-        try:
-            seconds = float(str(raw).strip())
-        except (TypeError, ValueError):
-            return None
-        if seconds <= 0:
-            return None
-        return min(seconds, _MAX_RETRY_AFTER_SECONDS)
+        return parse_retry_after(response, max_seconds=_MAX_RETRY_AFTER_SECONDS)
 
     def _backoff_delay(self, attempt: int, retry_after: float | None = None) -> float:
         if retry_after is not None:
@@ -308,8 +299,25 @@ class LLMAnalysisClient:
                 )
             except httpx.HTTPStatusError as exc:
                 status_code = exc.response.status_code
+                if status_code == 429 and is_quota_exceeded_response(exc.response):
+                    last_error = LLMAnalysisError(
+                        "http_error: status=429 (quota_exceeded)",
+                        error_code="quota_exceeded",
+                        retryable=False,
+                        status_code=429,
+                    )
+                    logger.warning(
+                        "llm_completion_http_error attempt=%s/%s status=%s code=%s retryable=%s",
+                        attempt + 1,
+                        max_attempts,
+                        status_code,
+                        last_error.error_code,
+                        False,
+                    )
+                    raise last_error from exc
+
                 is_retryable = status_code == 429 or status_code >= 500
-                if status_code == 429:
+                if status_code in {429, 503}:
                     retry_after = self._parse_retry_after(exc.response)
                 error_code = (
                     "rate_limited"
@@ -325,6 +333,7 @@ class LLMAnalysisClient:
                     error_code=error_code,
                     retryable=is_retryable,
                     status_code=status_code,
+                    retry_after=retry_after,
                 )
                 logger.warning(
                     "llm_completion_http_error attempt=%s/%s status=%s code=%s retryable=%s",
@@ -538,7 +547,7 @@ class LLMAnalysisClient:
                 )
                 if not exc.retryable or attempt >= max_attempts - 1:
                     break
-                await asyncio.sleep(self._backoff_delay(attempt))
+                await asyncio.sleep(self._backoff_delay(attempt, exc.retry_after))
 
         detail = str(last_error) if last_error else "retries_exhausted"
         logger.warning(
