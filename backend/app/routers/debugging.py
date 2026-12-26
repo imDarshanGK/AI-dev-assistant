@@ -1,6 +1,7 @@
 """Debugging router — POST /debugging/"""
 
 import logging
+import time
 
 from fastapi import APIRouter, HTTPException
 
@@ -42,15 +43,23 @@ router = APIRouter()
 async def debug(req: CodeRequest):
     code = sanitize_code_input(req.code).strip()
     if not code:
+        logger.warning("debugging_request_rejected reason=empty_code")
         raise HTTPException(status_code=422, detail="code must not be empty")
     language_hint = sanitize_language_hint(req.language)
 
+    start = time.perf_counter()
     with observe_analyze_latency(ENDPOINT_DEBUGGING):
         try:
             lang = detect_language(code, language_hint)
             issues = run_bug_detection(code, lang)
         except Exception:
-            logger.exception("Debugging analysis failed")
+            duration_ms = (time.perf_counter() - start) * 1000.0
+            logger.exception(
+                "debugging_failed code_length=%d language_hint=%s duration_ms=%.2f",
+                len(code),
+                language_hint or "none",
+                duration_ms,
+            )
             raise HTTPException(
                 status_code=500,
                 detail="Failed to run code debugging.",
@@ -59,6 +68,17 @@ async def debug(req: CodeRequest):
         errors = sum(1 for i in issues if i.get("severity") == "error")
         warnings = sum(1 for i in issues if i.get("severity") == "warning")
         infos = sum(1 for i in issues if i.get("severity") == "info")
+        duration_ms = (time.perf_counter() - start) * 1000.0
+        logger.info(
+            "debugging_completed language=%s issues=%d errors=%d "
+            "warnings=%d infos=%d duration_ms=%.2f",
+            lang,
+            len(issues),
+            errors,
+            warnings,
+            infos,
+            duration_ms,
+        )
         return {
             "issues": issues,
             "summary": (
