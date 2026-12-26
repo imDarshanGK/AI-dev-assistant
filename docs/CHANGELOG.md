@@ -56,6 +56,9 @@ All notable changes to QyverixAI are documented in this file.
   `safeStorageGetJson`, `safeStorageSetJson`, `classifyApiError`,
   `readApiErrorPayload`) so failures log actionable warnings, produce consistent
   UI-safe messages, and never crash or leak raw internals (#1343).
+- JavaScript/TypeScript dependency extraction no longer reports Node.js built-in
+  modules (`node:fs`, `assert`, `zlib`) as npm packages, and TypeScript files
+  now have their `require()` calls read.
 - Collaboration sync failures and unexpected WebSocket disconnects in
   `frontend/index.html` now surface a **Retry Sync** button (`#collabRetryBtn`)
   and preserve pending local edits across reconnects instead of overwriting the

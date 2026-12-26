@@ -113,10 +113,7 @@ The language name that flows between functions is a title-cased key (`"Python"`,
   - *Behavior:* `^\s*(?:import|from)\s+([\w]+)` (`1072`) takes the first identifier: `import a, b` → `a`; `import pkg.sub` → `pkg`; `from .x import y` → no match; `import __future__` is reported because `__future__` is not in `_STDLIB_BY_LANG` (`1087-1112`).
 
 - **JS/TS path handling.**
-  - *Behavior:* specifiers starting with `.` or `/` are excluded; subpaths are reduced to the package root by `_npm_package_name` (`1149-1157`): `dotenv/config` → `dotenv`, `@scope/pkg/sub` → `@scope/pkg`. `node:fs` is **not** filtered because the stdlib set contains `fs`, not `node:fs`.
-
-- **TypeScript has no `require()` branch.**
-  - *Behavior:* `_DEP_PATTERNS["TypeScript"]` (`1078-1081`) handles only `import`/`export`. A TS file that uses `require('x')` reports nothing for that import, while the same file analyzed as JavaScript does.
+  - *Behavior:* specifiers starting with `.` or `/` are excluded; subpaths are reduced to the package root by `_npm_package_name` (`1149-1157`): `dotenv/config` → `dotenv`, `@scope/pkg/sub` → `@scope/pkg`. Node.js built-ins are skipped, with or without the `node:` prefix.
 
 - **Java reports package roots.**
   - *Behavior:* `import\s+([\w]+)\.` (`1082`) captures `com` from `import com.foo.Bar`, and the stdlib set filters only `java`, `javax`, and `sun`. The reported "dependency" is a package root, not an artifact name.

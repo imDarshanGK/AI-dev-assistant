@@ -1290,6 +1290,52 @@ def run_bug_detection(code: str, language: str) -> list[dict]:
 
 
 # ── Dependency Extractor ───────────────────────────────────────────────────────
+# Modules built into Node.js that can be loaded without the `node:` prefix.
+_NODE_BUILTINS: set[str] = {
+    "assert",
+    "async_hooks",
+    "buffer",
+    "child_process",
+    "cluster",
+    "console",
+    "constants",
+    "crypto",
+    "dgram",
+    "diagnostics_channel",
+    "dns",
+    "domain",
+    "events",
+    "fs",
+    "http",
+    "http2",
+    "https",
+    "inspector",
+    "module",
+    "net",
+    "os",
+    "path",
+    "perf_hooks",
+    "process",
+    "punycode",
+    "querystring",
+    "readline",
+    "repl",
+    "stream",
+    "string_decoder",
+    "sys",
+    "timers",
+    "tls",
+    "trace_events",
+    "tty",
+    "url",
+    "util",
+    "v8",
+    "vm",
+    "wasi",
+    "worker_threads",
+    "zlib",
+}
+
 # Keyed by the same title-cased language names `detect_language` returns.
 _DEP_PATTERNS: dict[str, str] = {
     "Python": r"^\s*(?:import|from)\s+([\w]+)",
@@ -1299,7 +1345,8 @@ _DEP_PATTERNS: dict[str, str] = {
         r'|import\s+["\']([^"\'./][^"\']*)["\']'
     ),
     "TypeScript": (
-        r'(?:import|export)\s+[^"\']*\s+from\s+["\']([^"\'./][^"\']*)["\']'
+        r'require\s*\(\s*["\']([^"\'./][^"\']*)["\']'
+        r'|(?:import|export)\s+[^"\']*\s+from\s+["\']([^"\'./][^"\']*)["\']'
         r'|import\s+["\']([^"\'./][^"\']*)["\']'
     ),
     "Java": r"import\s+([\w]+)\.",
@@ -1333,36 +1380,8 @@ _STDLIB_BY_LANG: dict[str, set[str]] = {
         "enum",
         "warnings",
     },
-    "JavaScript": {
-        "fs",
-        "path",
-        "http",
-        "https",
-        "url",
-        "crypto",
-        "events",
-        "os",
-        "util",
-        "stream",
-        "buffer",
-        "child_process",
-        "net",
-    },
-    "TypeScript": {
-        "fs",
-        "path",
-        "http",
-        "https",
-        "url",
-        "crypto",
-        "events",
-        "os",
-        "util",
-        "stream",
-        "buffer",
-        "child_process",
-        "net",
-    },
+    "JavaScript": _NODE_BUILTINS,
+    "TypeScript": _NODE_BUILTINS,
     "Java": {"java", "javax", "sun"},
     "PHP": set(),
     "Rust": {"std", "core", "alloc"},
@@ -1399,7 +1418,7 @@ def _extract_dependencies(code: str, language: str) -> list[str]:
         name = (
             _npm_package_name(raw) if language in ("JavaScript", "TypeScript") else raw
         )
-        if name and name not in stdlib:
+        if name and name not in stdlib and not name.startswith("node:"):
             deps.add(name)
     return sorted(deps)
 
