@@ -413,17 +413,15 @@ def send_digest_result(stats: dict, unsubscribe_token: str) -> DigestSendResult:
     token = unsubscribe_token.strip()
     
     start_time = time.perf_counter()
-    try:
-    recipient = email
-unsubscribe_url = _build_unsubscribe_url(recipient, token)
-
+   try:
+        recipient = email
+        unsubscribe_url = _build_unsubscribe_url(recipient, token)
         msg = MIMEMultipart("alternative")
         msg["Subject"] = (
             f"QyverixAI Weekly Digest — {stats['week_start']} to {stats['week_end']}"
         )
         msg["From"] = settings.email_from
         msg["To"] = recipient
-
         msg.attach(MIMEText(_build_text(stats, unsubscribe_url), "plain"))
         msg.attach(MIMEText(_build_html(stats, unsubscribe_url), "html"))
 
