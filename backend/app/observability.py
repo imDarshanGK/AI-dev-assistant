@@ -116,6 +116,18 @@ APP_INFO = Gauge(
     labelnames=("version", "ai_provider"),
 )
 
+ERROR_TRACKING_INIT_TOTAL = Counter(
+    "qyverixai_error_tracking_init_total",
+    "Total number of Sentry error-tracking initialisation attempts, labelled by outcome.",
+    labelnames=("outcome",),
+)
+
+ERROR_TRACKING_RATE_CLAMPS_TOTAL = Counter(
+    "qyverixai_error_tracking_rate_clamps_total",
+    "Total number of times Sentry traces_sample_rate was clamped to [0.0, 1.0].",
+    labelnames=("bound",),
+)
+
 EMAIL_SENT_TOTAL = Counter(
     "qyverixai_email_sent_total",
     "Total number of emails sent, labelled by type and status.",
@@ -138,6 +150,24 @@ DB_OPERATION_DURATION_SECONDS = Histogram(
     "qyverixai_db_operation_duration_seconds",
     "Latency of database operations in seconds, labelled by operation.",
     labelnames=("operation",),
+)
+
+CACHE_OPERATIONS_TOTAL = Counter(
+    "qyverixai_cache_operations_total",
+    "Total number of cache operations executed, labelled by operation, backend, and outcome.",
+    labelnames=("operation", "backend", "outcome"),
+)
+
+CACHE_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_cache_operation_duration_seconds",
+    "Latency of cache operations in seconds, labelled by operation and backend.",
+    labelnames=("operation", "backend"),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+
+CACHE_EVICTIONS_TOTAL = Counter(
+    "qyverixai_cache_evictions_total",
+    "Total number of entries evicted from the in-memory LRU cache.",
 )
 
 CODE_ASSISTANT_OPERATIONS_TOTAL = Counter(
@@ -256,6 +286,19 @@ USER_DATA_FAVORITE_OPERATIONS_TOTAL = Counter(
     "qyverixai_user_data_favorite_operations_total",
     "Total number of favorite record operations via the user data router, labelled by operation and result.",
     labelnames=("operation", "result"),
+)
+
+AUTH_OPERATIONS_TOTAL = Counter(
+    "qyverixai_auth_operations_total",
+    "Total number of authentication operations executed, labelled by operation and result.",
+    labelnames=("operation", "result"),
+)
+
+AUTH_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_auth_operation_duration_seconds",
+    "Latency of authentication endpoint operations in seconds, labelled by operation.",
+    labelnames=("operation",),
+    buckets=_LATENCY_BUCKETS_SECONDS,
 )
 
 LLM_PROVIDER_RETRIES_TOTAL = Counter(
@@ -435,5 +478,23 @@ DIGEST_JOB_DURATION_SECONDS = Histogram(
 DIGEST_LAST_RUN_TIMESTAMP = Gauge(
     "qyverixai_digest_last_run_timestamp_seconds",
     "Unix timestamp of the last weekly digest job run.",
+    labelnames=(),
+)
+
+ERASE_JOBS_TOTAL = Counter(
+    "qyverixai_erase_jobs_total",
+    "Total number of account erasure jobs triggered, labelled by result.",
+    labelnames=("result",),
+)
+
+ERASE_JOB_DURATION_SECONDS = Histogram(
+    "qyverixai_erase_job_duration_seconds",
+    "Duration of the account erasure job in seconds.",
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+
+ERASE_LAST_RUN_TIMESTAMP = Gauge(
+    "qyverixai_erase_last_run_timestamp_seconds",
+    "Unix timestamp of the last account erasure job run.",
     labelnames=(),
 )

@@ -216,6 +216,11 @@ async def get_entries(
             raise
 
 
+def _escape_like(text: str) -> str:
+    """Escape LIKE wildcards so user input matches literally (ESCAPE '\\')."""
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 async def search_entries(q: str, limit: int = 20) -> list[dict]:
     await _ensure_history_db_ready()
     with record_db_metric("search_entries"):
@@ -228,17 +233,17 @@ async def search_entries(q: str, limit: int = 20) -> list[dict]:
             async with aiosqlite.connect(DB_PATH) as db:
                 db.row_factory = aiosqlite.Row
 
-                search_term = f"%{q}%"
+                search_term = f"%{_escape_like(q)}%"
 
                 cursor = await db.execute(
-                    """
+                    r"""
                     SELECT id, code_hash, language, score,
                            issue_count, timestamp, code_preview
                     FROM history
-                    WHERE code_preview LIKE ? COLLATE NOCASE
-                       OR code LIKE ? COLLATE NOCASE
-                       OR language LIKE ? COLLATE NOCASE
-                       OR timestamp LIKE ? COLLATE NOCASE
+                    WHERE code_preview LIKE ? ESCAPE '\' COLLATE NOCASE
+                       OR code LIKE ? ESCAPE '\' COLLATE NOCASE
+                       OR language LIKE ? ESCAPE '\' COLLATE NOCASE
+                       OR timestamp LIKE ? ESCAPE '\' COLLATE NOCASE
                     ORDER BY timestamp DESC
                     LIMIT ?
                     """,

@@ -27,7 +27,9 @@ from ..observability import (
     metrics_enabled,
 )
 
+logger = logging.getLogger(__name__)
 log = logging.getLogger(__name__)
+
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
 logger = logging.getLogger(__name__)
@@ -140,7 +142,6 @@ def compute_subscriber_stats(db: Session, email: str) -> dict | None:
     week_ago = now - timedelta(days=7)
     two_weeks_ago = now - timedelta(days=14)
 
-    # This week
     this_week: list[QueryHistory] = (
         db.query(QueryHistory)
         .filter(
@@ -153,7 +154,6 @@ def compute_subscriber_stats(db: Session, email: str) -> dict | None:
     if not this_week:
         return None
 
-    # Last week (for week-over-week comparison)
     last_week: list[QueryHistory] = (
         db.query(QueryHistory)
         .filter(
@@ -176,7 +176,6 @@ def compute_subscriber_stats(db: Session, email: str) -> dict | None:
             if not isinstance(data, dict):
                 raise ValueError("result is not an object")
 
-            # Parse everything first so a bad row contributes nothing.
             explanation = data.get("explanation") or {}
             lang = explanation.get("language") or data.get("language")
             score = (data.get("suggestions") or {}).get("overall_score")
@@ -185,8 +184,8 @@ def compute_subscriber_stats(db: Session, email: str) -> dict | None:
             if not isinstance(issues, list):
                 raise ValueError("issues is not a list")
             issues = [i for i in issues if isinstance(i, dict)]
+
         except (ValueError, TypeError, AttributeError):
-            # JSONDecodeError is a ValueError. Skip the row, keep the digest.
             skipped_rows += 1
             continue
 
@@ -207,16 +206,17 @@ def compute_subscriber_stats(db: Session, email: str) -> dict | None:
 
     avg_score = round(sum(scores) / len(scores), 1) if scores else None
 
-    # Last week average for comparison
     last_scores: list[int] = []
     for h in last_week:
         s = _parse_score(cast(str, h.result_json))
         if s is not None:
             last_scores.append(s)
+
     prev_avg = round(sum(last_scores) / len(last_scores), 1) if last_scores else None
 
     improvement: float | None = None
     trend: str = "stable"
+
     if avg_score is not None and prev_avg is not None and prev_avg > 0:
         improvement = round(((avg_score - prev_avg) / prev_avg) * 100, 1)
         if improvement > 2:
@@ -253,6 +253,7 @@ def _build_html(stats: dict, unsubscribe_url: str) -> str:
         change = ""
         if stats["improvement"] is not None:
             change = f" ({arrow} {abs(stats['improvement'])}% vs last week)"
+
         score_line = f"""
         <tr>
           <td style="padding:8px 12px;border-bottom:1px solid #e0dcd4;"><strong>Average Score</strong></td>
@@ -318,6 +319,7 @@ def _build_text(stats: dict, unsubscribe_url: str) -> str:
         else ""
     )
     bug = f"Most Common Bug: {stats['top_bug']}" if stats["top_bug"] else ""
+
     return (
         f"QyverixAI Weekly Digest\n"
         f"{stats['week_start']} \u2013 {stats['week_end']}\n\n"
@@ -347,7 +349,6 @@ class DigestSendResult:
     retryable: bool = False
 
 
-# Stable failure codes -> whether trying again later can help.
 SEND_FAILURE_REASONS: dict[str, bool] = {
     "not_configured": False,
     "invalid_stats": False,
@@ -392,7 +393,7 @@ def send_digest_result(stats: dict, unsubscribe_token: str) -> DigestSendResult:
     """Build and send a weekly digest email via SMTP; never raises.
 
     Failures are returned as a ``DigestSendResult`` with a stable reason code.
-    The log line carries the reason and exception *type* only: SMTP error text
+    The log line carries the reason and exception type only: SMTP error text
     can echo recipient addresses and server banners, so it is not logged.
     """
     if not settings.digest_enabled or not settings.smtp_host:
@@ -425,25 +426,55 @@ def send_digest_result(stats: dict, unsubscribe_token: str) -> DigestSendResult:
         msg.attach(MIMEText(_build_text(stats, unsubscribe_url), "plain"))
         msg.attach(MIMEText(_build_html(stats, unsubscribe_url), "html"))
 
-        with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=30) as server:
+        with smtplib.SMTP(
+            settings.smtp_host,
+            settings.smtp_port,
+            timeout=30,
+        ) as server:
             if settings.smtp_port == 587:
                 server.starttls()
             if settings.smtp_user:
                 server.login(settings.smtp_user, settings.smtp_pass)
             server.send_message(msg)
+
+        _record_send_metrics(start_time, "success")
+
+        log.info(
+            "event=digest_send_succeeded",
+            extra={
+                "email_type": "digest",
+                "status": "success",
+                "duration_ms": round(
+                    (time.perf_counter() - start_time) * 1000,
+                    2,
+                ),
+            },
+        )
+
     except Exception as exc:
         reason = _classify_send_failure(exc)
         retryable = SEND_FAILURE_REASONS[reason]
+
         _record_send_metrics(start_time, "failed")
+
         log.warning(
             "event=digest_send_failed reason=%s retryable=%s error_type=%s",
             reason,
             retryable,
             type(exc).__name__,
+            extra={
+                "email_type": "digest",
+                "status": "failed",
+                "failure_type": type(exc).__name__,
+            },
         )
-        return DigestSendResult(ok=False, reason=reason, retryable=retryable)
 
-    _record_send_metrics(start_time, "success")
+        return DigestSendResult(
+            ok=False,
+            reason=reason,
+            retryable=retryable,
+        )
+
     return DigestSendResult(ok=True)
 
 
