@@ -10,7 +10,9 @@ import pytest
 from app import observability
 from app.database import Base
 from app.models import DigestSubscription
+from app.services import scheduler
 from app.services.scheduler import _send_weekly_digests
+from app.services.user_deletion import UserDataFinalEraseResult
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -132,15 +134,18 @@ def test_digest_error_increments_error_counter():
     assert after == before + 1
 
 
-def test_digest_last_run_timestamp_is_set():
-    before = observability.DIGEST_LAST_RUN_TIMESTAMP._value.get()
-
-    with patch("app.services.scheduler.settings") as mock_settings:
-        mock_settings.digest_enabled = False
+def test_disabled_digest_records_timing_without_opening_session(monkeypatch):
+    monkeypatch.setattr(scheduler.settings, "digest_enabled", False)
+    with (
+        patch.object(scheduler, "SessionLocal") as session,
+        patch.object(scheduler.DIGEST_LAST_RUN_TIMESTAMP, "set") as timestamp,
+        patch.object(scheduler.DIGEST_JOB_DURATION_SECONDS, "observe") as duration,
+    ):
         _send_weekly_digests()
 
-    after = observability.DIGEST_LAST_RUN_TIMESTAMP._value.get()
-    assert after >= before
+    session.assert_not_called()
+    timestamp.assert_called_once()
+    duration.assert_called_once()
 
 
 def test_digest_skips_invalid_subscribers():
@@ -312,3 +317,66 @@ def test_commit_failure_is_recorded_and_run_continues():
     assert result.sent == 2
     assert result.failures == {"persistence_error": 1}
     db.close()
+
+
+@pytest.mark.parametrize("users_erased", [0, 1, None], ids=["empty", "erased", "error"])
+def test_erase_records_one_outcome_and_closes_session(users_erased):
+    counter = observability.ERASE_JOBS_TOTAL
+    success = _counter_value(counter, result="success")
+    error = _counter_value(counter, result="error")
+    with (
+        patch.object(scheduler, "SessionLocal") as session,
+        patch.object(scheduler, "erase_expired_user_data") as erase,
+        patch.object(scheduler, "time") as clock,
+        patch.object(scheduler.ERASE_LAST_RUN_TIMESTAMP, "set") as timestamp,
+        patch.object(scheduler.ERASE_JOB_DURATION_SECONDS, "observe") as duration,
+    ):
+        clock.perf_counter.side_effect = [10, 10.25]
+        clock.time.return_value = 1700000000
+        if users_erased is None:
+            erase.side_effect = RuntimeError("erasure failed")
+        else:
+            erase.return_value = UserDataFinalEraseResult(users_erased, 0, 0, 0)
+        scheduler._erase_expired_accounts()
+
+    db = session.return_value
+    erase.assert_called_once_with(db)
+    db.close.assert_called_once_with()
+    timestamp.assert_called_once_with(1700000000)
+    duration.assert_called_once_with(0.25)
+    if users_erased is None:
+        db.rollback.assert_called_once_with()
+    else:
+        db.rollback.assert_not_called()
+    assert _counter_value(counter, result="success") == success + (
+        users_erased is not None
+    )
+    assert _counter_value(counter, result="error") == error + (users_erased is None)
+
+
+@pytest.mark.parametrize(
+    "job, prefix",
+    [
+        (scheduler._erase_expired_accounts, "ERASE"),
+        (_send_weekly_digests, "DIGEST"),
+    ],
+)
+def test_session_failure_records_error_and_propagates(job, prefix, monkeypatch):
+    monkeypatch.setattr(scheduler.settings, "digest_enabled", True)
+    with (
+        patch.object(
+            scheduler, "SessionLocal", side_effect=RuntimeError("DB unavailable")
+        ),
+        patch.object(scheduler, "erase_expired_user_data") as erase,
+        patch.object(scheduler, f"{prefix}_JOBS_TOTAL") as jobs,
+        patch.object(scheduler, f"{prefix}_JOB_DURATION_SECONDS") as duration,
+        patch.object(scheduler, f"{prefix}_LAST_RUN_TIMESTAMP") as timestamp,
+    ):
+        with pytest.raises(RuntimeError, match="DB unavailable"):
+            job()
+
+    erase.assert_not_called()
+    jobs.labels.assert_called_once_with(result="error")
+    jobs.labels.return_value.inc.assert_called_once_with()
+    duration.observe.assert_called_once()
+    timestamp.set.assert_called_once()
