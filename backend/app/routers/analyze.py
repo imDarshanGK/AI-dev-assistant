@@ -35,6 +35,7 @@ from ..services.code_assistant import (
 )
 from ..services.llm_analysis import llm_analysis_client
 from ..services.vulnerability_db import correlate_vulnerabilities
+from ..utils.upload_config import build_size_limit_error
 
 router = APIRouter()
 
@@ -300,11 +301,17 @@ async def _execute_zip_analysis(request: Request, file: UploadFile) -> dict:
     # Limit upload size to 10MB (compressed) to prevent OOM/DoS
     MAX_UPLOAD_SIZE = 10 * 1024 * 1024
     content_length = request.headers.get("content-length")
-    if content_length and int(content_length) > MAX_UPLOAD_SIZE:
-        raise HTTPException(
-            status_code=413,
-            detail=f"ZIP file too large (max {MAX_UPLOAD_SIZE // (1024 * 1024)}MB)",
-        )
+    if content_length:
+        declared_size = int(content_length)
+        if declared_size > MAX_UPLOAD_SIZE:
+            raise HTTPException(
+                status_code=413,
+                detail=build_size_limit_error(
+                    "ZIP upload request too large",
+                    declared_size,
+                    MAX_UPLOAD_SIZE,
+                ),
+            )
 
     filename = file.filename or ""
 
@@ -322,7 +329,12 @@ async def _execute_zip_analysis(request: Request, file: UploadFile) -> dict:
         if total_read > MAX_UPLOAD_SIZE:
             raise HTTPException(
                 status_code=413,
-                detail=f"ZIP file exceeds size limit during upload (max {MAX_UPLOAD_SIZE // (1024 * 1024)}MB)",
+                detail=build_size_limit_error(
+                    "ZIP file exceeds size limit during upload",
+                    total_read,
+                    MAX_UPLOAD_SIZE,
+                    is_lower_bound=True,
+                ),
             )
         buffer.write(chunk)
 
@@ -390,13 +402,22 @@ async def _execute_zip_analysis(request: Request, file: UploadFile) -> dict:
             if info.file_size > MAX_PER_FILE_BYTES:
                 raise HTTPException(
                     status_code=400,
-                    detail=f"File '{safe_name}' exceeds 2MB limit after decompression",
+                    detail=build_size_limit_error(
+                        f"File '{safe_name}' exceeds decompressed size limit",
+                        info.file_size,
+                        MAX_PER_FILE_BYTES,
+                    ),
                 )
 
             if total_size + info.file_size > MAX_ZIP_TOTAL_BYTES:
                 raise HTTPException(
                     status_code=400,
-                    detail="ZIP source files exceed the 5MB total limit",
+                    detail=build_size_limit_error(
+                        "ZIP source files exceed total size limit",
+                        total_size + info.file_size,
+                        MAX_ZIP_TOTAL_BYTES,
+                        is_lower_bound=True,
+                    ),
                 )
 
             if info.flag_bits & _ZIP_ENCRYPTED_FLAG:
@@ -420,7 +441,12 @@ async def _execute_zip_analysis(request: Request, file: UploadFile) -> dict:
             if decompressed_size > MAX_PER_FILE_BYTES:
                 raise HTTPException(
                     status_code=400,
-                    detail=f"File '{safe_name}' exceeds 2MB limit after decompression",
+                    detail=build_size_limit_error(
+                        f"File '{safe_name}' exceeds decompressed size limit",
+                        decompressed_size,
+                        MAX_PER_FILE_BYTES,
+                        is_lower_bound=True,
+                    ),
                 )
 
             total_size += decompressed_size

@@ -66,6 +66,27 @@ describe('API and persistence error handling', () => {
     const valResult = await SEC.readApiErrorPayload(validationList, 'Validation failed');
     assert.equal(valResult.kind, 'http');
     assert.equal(valResult.message, 'code must not be empty');
+
+    const uploadTooLarge = {
+      status: 413,
+      headers: { get: () => 'application/json' },
+      json: async () => ({ detail: 'ZIP upload request too large (15 MB; max 10 MB).' }),
+    };
+    const sizeResult = await SEC.readApiErrorPayload(uploadTooLarge, 'ZIP analysis failed');
+    assert.deepEqual({ ...sizeResult }, {
+      status: 413,
+      kind: 'http',
+      message: 'ZIP upload request too large (15 MB; max 10 MB).',
+    });
+    const statusState = SEC.buildAnalysisStatusState({
+      state: 'error',
+      filename: 'project.zip',
+      errorMessage: sizeResult.message,
+    });
+    assert.equal(
+      statusState.messageText,
+      'Analysis failed: ZIP upload request too large (15 MB; max 10 MB).',
+    );
   });
 
   // Malformed JSON and blocked/full Web Storage never crash persistence reads or writes.

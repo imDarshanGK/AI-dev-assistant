@@ -38,6 +38,10 @@ All notable changes to QyverixAI are documented in this file.
   (`DELETE /admin/users/{id}`).
 
 ### Changed
+- Included both the observed file size and the configured size limit in
+  human-readable units across `POST /upload/validate` and `POST /analyze/zip/`
+  validation errors via shared helpers in `backend/app/utils/upload_config.py`
+  (#1368).
 - Linked the changelog from `README.md` for faster discoverability.
 - Hardened LLM structured JSON parsing in `llm_analysis.py` with safer
   markdown-fence stripping, schema checks, and retries with backoff on
