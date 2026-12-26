@@ -2413,7 +2413,32 @@ details.issue-card[open] {
   .summary-stats { gap: 0.75rem; }
   .stat-item { min-width: 70px; }
   .app { padding: 0 14px 48px; }
-  nav { margin: 0 -14px; padding: 12px 14px; }
+  nav {
+    margin: 0 -14px;
+    padding: 10px 14px;
+    gap: 8px;
+  }
+
+  .nav-links {
+    width: 100%;
+    min-width: 0;
+    gap: 6px;
+  }
+
+  .nav-links .nav-link,
+  .nav-links .theme-btn {
+    flex: 0 0 44px;
+    min-height: 44px;
+    justify-content: center;
+    padding: 8px;
+  }
+
+  .nav-links .lang-select {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 44px;
+    margin-right: 0;
+  }
   .hero h1 { font-size: 1.9rem; }
   .lang-tab { padding: 7px 10px; font-size: 0.72rem; }
   .result-tab { padding: 9px 12px; font-size: 0.75rem; }
