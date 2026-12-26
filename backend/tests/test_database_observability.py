@@ -65,3 +65,17 @@ def test_db_observability_metrics_disabled(monkeypatch):
         assert row_id is not None
     except Exception as e:
         pytest.fail(f"Database operation failed when metrics are disabled: {e}")
+
+
+def test_db_preflight_failure_is_logged(monkeypatch, tmp_path):
+    # A directory exists on disk but cannot be opened as a SQLite database.
+    monkeypatch.setattr(database, "DB_PATH", str(tmp_path))
+
+    warnings = []
+    monkeypatch.setattr(
+        database.logger, "warning", lambda msg, *args: warnings.append(msg % args)
+    )
+
+    asyncio.run(database._ensure_history_db_ready())
+
+    assert warnings[0].startswith("db_preflight_failed")
