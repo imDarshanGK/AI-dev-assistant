@@ -572,6 +572,7 @@ BUG_PATTERNS: list[BugPattern] = [
         "Add null check: `if (obj != null) { ... }` or use `Optional<T>`.",
         "warning",
         ["Java"],
+        detector="null_pointer_risk",
     ),
     BugPattern(
         "Raw Type",
@@ -1168,10 +1169,47 @@ def _malformed_for_loop_lines(code: str) -> list[int]:
     )
 
 
+def _null_pointer_risk_lines(code: str) -> list[int]:
+    """Return lines that call a method on a Java variable that may be null.
+
+    Calls through a type (``Math.max()``, ``System.out.println()``) and direct
+    calls on ``this`` or ``super`` are not reported. Types are recognized by
+    Java naming: a part of the receiver starts with a capital letter.
+    """
+    tokens = list(_iter_js_tokens(code, punctuation=".("))
+    flagged: list[int] = []
+
+    for index, (kind, _, method_position) in enumerate(tokens):
+        if kind != "ident" or not _token_is(tokens, index + 1, "punct", "("):
+            continue
+
+        receiver: list[str] = []
+        next_position = method_position
+        cursor = index
+        while cursor >= 2 and _token_is(tokens, cursor - 1, "punct", "."):
+            part_kind, part, position = tokens[cursor - 2]
+            # A skipped string or `)` between the name and the dot means the
+            # name is not the receiver: `x = "a".equals(b)`.
+            gap = code[position + len(part) : next_position]
+            if part_kind != "ident" or gap.strip() != "." or "\n" in gap:
+                break
+            receiver.append(part)
+            next_position = position
+            cursor -= 2
+
+        if not receiver or receiver in (["this"], ["super"]):
+            continue
+        if any(part[0].isupper() for part in receiver):
+            continue
+        flagged.append(code.count("\n", 0, method_position) + 1)
+    return _unique_lines(iter(flagged))
+
+
 _BUG_DETECTORS = {
     "await_without_try_catch": _await_lines_outside_try,
     "semicolon_after_loop": _semicolon_after_loop_lines,
     "malformed_for_loop": _malformed_for_loop_lines,
+    "null_pointer_risk": _null_pointer_risk_lines,
 }
 
 

@@ -60,6 +60,9 @@ All notable changes to QyverixAI are documented in this file.
   `frontend/index.html` now surface a **Retry Sync** button (`#collabRetryBtn`)
   and preserve pending local edits across reconnects instead of overwriting the
   editor on `session_state` (#1406).
+- `Null Pointer Risk` (Java) no longer reports static calls such as
+  `System.out.println()` and `Math.max()`, calls on `this`/`super`, or text in
+  comments and strings.
 - History entries now encode the stored language label before it is inserted
   into the dashboard list. A crafted `language` value sent to `POST /history/`
   could previously run script in the page on load (#1842).
