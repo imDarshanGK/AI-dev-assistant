@@ -232,10 +232,17 @@ async def test_repeated_disconnect_does_not_skew_metrics():
 @pytest.mark.asyncio
 async def test_error_reply_gives_up_when_send_and_close_both_fail():
     class _DeadSocket:
+        def __init__(self):
+            self.close_calls = 0
+
         async def send_json(self, message):
             raise RuntimeError("send failed")
 
         async def close(self, code):
+            self.close_calls += 1
             raise RuntimeError("close failed")
 
-    assert await _reply_error(_DeadSocket(), "boom") is False
+    socket = _DeadSocket()
+
+    assert await _reply_error(socket, "boom") is False
+    assert socket.close_calls == 1
