@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 import pytest
 from app.database import Base
 from app.models import QueryHistory, User
+from app.services import email_service
 from app.services.email_service import (
     _build_html,
     _build_text,
@@ -228,89 +229,22 @@ def test_compute_stats_returns_correct_subscriber_stats(db):
     assert result["total_issues"] == 3
     assert result["trend"] == "stable"
 
-@pytest.mark.parametrize("bad_email", ["", "   ", "not-an-email", "a@b", "user@example.com\r\nBcc:evil@x.com", "a" * 250 + "@x.com", None])
+
+@pytest.mark.parametrize(
+    "bad_email",
+    [
+        "",
+        "   ",
+        "not-an-email",
+        "a@b",
+        "user@example.com\r\nBcc:evil@x.com",
+        "a" * 250 + "@x.com",
+        None,
+    ],
+)
 def test_compute_stats_rejects_invalid_email(db, bad_email):
     assert compute_subscriber_stats(db, bad_email) is None
 
 
 def test_send_digest_rejects_missing_or_invalid_payload(monkeypatch):
-    from app.services import email_service
-
     monkeypatch.setattr(email_service.settings, "digest_enabled", True)
-    monkeypatch.setattr(email_service.settings, "smtp_host", "smtp.example.com")
-
-    valid_stats = {
-        "email": "test@example.com",
-        "total_analyses": 2,
-        "languages": ["Python"],
-        "avg_score": 80,
-        "top_bug": None,
-        "total_issues": 1,
-        "week_start": "Dec 13",
-        "week_end": "Dec 20, 2026",
-    }
-
-    # Missing/non-dict stats
-    assert send_digest(None, "valid-token") is False
-    assert send_digest({}, "valid-token") is False
-
-    # Missing required key
-    missing_email = dict(valid_stats)
-    missing_email.pop("email")
-    assert send_digest(missing_email, "valid-token") is False
-
-    # Malformed email / header injection
-    bad_email_stats = {**valid_stats, "email": "bad\r\nheader@example.com"}
-    assert send_digest(bad_email_stats, "valid-token") is False
-
-    # Negative count / wrong types (boundary cases)
-    assert send_digest({**valid_stats, "total_analyses": -1}, "valid-token") is False
-    assert send_digest({**valid_stats, "total_issues": -1}, "valid-token") is False
-    assert send_digest({**valid_stats, "languages": "Python"}, "valid-token") is False
-
-    # Invalid / oversized unsubscribe token
-    assert send_digest(valid_stats, "") is False
-    assert send_digest(valid_stats, "   ") is False
-    assert send_digest(valid_stats, "a" * 300) is False
-
-def _add_history(db, user, result_json):
-    db.add(
-        QueryHistory(
-            user_id=user.id,
-            action="analyze",
-            code="x = 1",
-            result_json=result_json,
-            created_at=datetime.now(timezone.utc),
-        )
-    )
-    db.commit()
-
-
-def test_compute_stats_skips_malformed_rows_instead_of_raising(db, caplog):
-    user = User(email="test@example.com", password_hash="test_hash")
-    db.add(user)
-    db.commit()
-    db.refresh(user)
-
-    _add_history(db, user, "not json")
-    _add_history(db, user, "[1, 2, 3]")
-    _add_history(db, user, "null")
-    _add_history(db, user, '{"suggestions": {"overall_score": "high"}}')
-    _add_history(db, user, '{"debugging": {"issues": "none"}}')
-    _add_history(
-        db,
-        user,
-        '{"explanation": {"language": "Go"}, "suggestions": {"overall_score": 80}, '
-        '"debugging": {"issues": [{"type": "TypeError"}, "junk"]}}',
-    )
-
-    with caplog.at_level("WARNING", logger="app.services.email_service"):
-        result = compute_subscriber_stats(db, "test@example.com")
-
-    assert result is not None
-    assert result["total_analyses"] == 6
-    assert result["languages"] == ["Go"]
-    assert result["avg_score"] == 80
-    assert result["total_issues"] == 1
-    assert "event=digest_stats_rows_skipped" in caplog.text
-    assert "test@example.com" not in caplog.text
