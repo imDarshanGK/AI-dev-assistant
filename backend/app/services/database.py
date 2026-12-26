@@ -39,9 +39,10 @@ async def _ensure_history_db_ready() -> None:
             ).fetchone()
         if row is None:
             await init_db()
-    except (sqlite3.Error, OSError):
+    except (sqlite3.Error, OSError) as exc:
         # Let the actual DB operation surface the connection issue; avoid
         # triggering an unrelated init_db failure during a preflight check.
+        logger.warning("db_preflight_failed detail=%s", exc)
         return
 
 
