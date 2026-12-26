@@ -116,6 +116,18 @@ APP_INFO = Gauge(
     labelnames=("version", "ai_provider"),
 )
 
+ERROR_TRACKING_INIT_TOTAL = Counter(
+    "qyverixai_error_tracking_init_total",
+    "Total number of Sentry error-tracking initialisation attempts, labelled by outcome.",
+    labelnames=("outcome",),
+)
+
+ERROR_TRACKING_RATE_CLAMPS_TOTAL = Counter(
+    "qyverixai_error_tracking_rate_clamps_total",
+    "Total number of times Sentry traces_sample_rate was clamped to [0.0, 1.0].",
+    labelnames=("bound",),
+)
+
 EMAIL_SENT_TOTAL = Counter(
     "qyverixai_email_sent_total",
     "Total number of emails sent, labelled by type and status.",
