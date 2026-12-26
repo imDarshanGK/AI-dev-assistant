@@ -20,6 +20,9 @@ from ..observability import (
     DIGEST_JOB_DURATION_SECONDS,
     DIGEST_JOBS_TOTAL,
     DIGEST_LAST_RUN_TIMESTAMP,
+    ERASE_JOB_DURATION_SECONDS,
+    ERASE_JOBS_TOTAL,
+    ERASE_LAST_RUN_TIMESTAMP,
 )
 from .email_service import compute_subscriber_stats, send_digest
 from .user_deletion import erase_expired_user_data
@@ -74,15 +77,15 @@ def _send_weekly_digests() -> DigestRunResult:
     stable reason code and logged with the subscriber id (never the email
     address or exception text sent to anyone). Returns a ``DigestRunResult``.
     """
-    start = time.time()
-
-    if not settings.digest_enabled:
-        log.info("event=digest_skipped reason=disabled")
-        DIGEST_JOBS_TOTAL.labels(result="skipped").inc()
-        return DigestRunResult(status="skipped")
-
-    db = SessionLocal()
+    start = time.perf_counter()
+    db = None
     try:
+        if not settings.digest_enabled:
+            log.info("event=digest_skipped reason=disabled")
+            DIGEST_JOBS_TOTAL.labels(result="skipped").inc()
+            return DigestRunResult(status="skipped")
+
+        db = SessionLocal()
         subs = (
             db.query(DigestSubscription)
             .filter(DigestSubscription.is_active.is_(True))
@@ -198,14 +201,17 @@ def _send_weekly_digests() -> DigestRunResult:
             failures=failures,
         )
     except Exception:
+        DIGEST_JOBS_TOTAL.labels(result="error").inc()
+        if db is None:
+            raise
         _rollback_quietly(db)
         log.exception("Error in weekly digest job event=digest_job_failed")
-        DIGEST_JOBS_TOTAL.labels(result="error").inc()
         return DigestRunResult(status="error")
     finally:
         DIGEST_LAST_RUN_TIMESTAMP.set(time.time())
-        DIGEST_JOB_DURATION_SECONDS.observe(time.time() - start)
-        db.close()
+        DIGEST_JOB_DURATION_SECONDS.observe(time.perf_counter() - start)
+        if db is not None:
+            db.close()
 
 
 def _erase_expired_accounts() -> None:
@@ -214,8 +220,10 @@ def _erase_expired_accounts() -> None:
     `POST /user/data-purge` only marks the account as pending deletion and
     promises erasure after the retention period; this job keeps that promise.
     """
-    db = SessionLocal()
+    start = time.perf_counter()
+    db = None
     try:
+        db = SessionLocal()
         result = erase_expired_user_data(db)
         if result.users_erased:
             log.info(
@@ -227,6 +235,9 @@ def _erase_expired_accounts() -> None:
                 result.shares_deleted,
             )
     except Exception:
+        ERASE_JOBS_TOTAL.labels(result="error").inc()
+        if db is None:
+            raise
         try:
             db.rollback()
         except Exception:
@@ -234,8 +245,13 @@ def _erase_expired_accounts() -> None:
                 "event=rollback_failed job=erase_expired_accounts", exc_info=True
             )
         log.exception("Error in account erasure job event=erase_job_failed")
+    else:
+        ERASE_JOBS_TOTAL.labels(result="success").inc()
     finally:
-        db.close()
+        ERASE_LAST_RUN_TIMESTAMP.set(time.time())
+        ERASE_JOB_DURATION_SECONDS.observe(time.perf_counter() - start)
+        if db is not None:
+            db.close()
 
 
 def start_scheduler() -> None:
