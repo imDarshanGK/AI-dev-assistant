@@ -133,7 +133,7 @@ CI enforces consistent Python formatting on every pull request using
 
 ```bash
 cd backend
-pip install black==24.10.0 isort==5.13.2
+pip install black==26.10.1 isort==5.13.2
 ```
 
 ### Format before every PR
