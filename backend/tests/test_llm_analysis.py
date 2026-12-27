@@ -394,14 +394,10 @@ class TestAnalyzeCodeStructured:
     async def test_stops_retrying_when_llm_is_disabled_between_attempts(
         self, enabled_client, monkeypatch
     ):
-        patcher, mock_client = _patch_httpx(
-            _make_llm_response("not json")
-        )
+        patcher, mock_client = _patch_httpx(_make_llm_response("not json"))
 
         async def disable_llm(_delay):
-            monkeypatch.setattr(
-                "app.services.llm_analysis.settings.llm_enabled", False
-            )
+            monkeypatch.setattr("app.services.llm_analysis.settings.llm_enabled", False)
 
         try:
             with (
