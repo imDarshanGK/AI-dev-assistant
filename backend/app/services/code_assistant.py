@@ -13,6 +13,10 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from functools import wraps
 
+import tree_sitter_javascript
+import tree_sitter_typescript
+from tree_sitter import Language, Parser
+
 from ..observability import (
     CODE_ASSISTANT_OPERATION_DURATION_SECONDS,
     CODE_ASSISTANT_OPERATIONS_TOTAL,
@@ -174,33 +178,35 @@ def _resolve_language_hint(hint: str | None) -> str | None:
     return _LANGUAGE_ALIASES.get(normalized.lower())
 
 
+def _language_scores(code: str) -> dict[str, int]:
+    return {
+        lang: sum(1 for pat in patterns if re.search(pat, code, re.MULTILINE))
+        for lang, patterns in LANG_SIGNATURES.items()
+    }
+
+
 def detect_language(code: str, hint: str | None = None) -> str:
     """Detect the programming language of the given code snippet.
 
-    If a language hint is provided, it is treated as a preference—not an
-    absolute override. The actual code is analyzed first, and the hint is only
-    trusted when it agrees with or is not contradicted by the detected syntax.
+    A recognized language hint is the user's explicit selection. Code that
+    appears to use another language is reported separately during analysis.
     """
     if not isinstance(code, str):
         raise ValueError("code must be a string.")
     hint = _normalize_language_hint(hint)
 
-    scores: dict[str, int] = {
-        lang: sum(1 for pat in patterns if re.search(pat, code, re.MULTILINE))
-        for lang, patterns in LANG_SIGNATURES.items()
-    }
+    scores = _language_scores(code)
 
     best_language = max(scores, key=scores.get)
     best_score = scores[best_language]
     hinted = _resolve_language_hint(hint)
 
-    # If no language signatures matched, fall back to the hint (if valid)
-    if best_score == 0:
-        return hinted or "Unknown"
-
-    # If a hint exists, trust it only when it isn't clearly contradicted
-    if hinted and scores.get(hinted, 0) >= best_score - 1:
+    if hinted:
         return hinted
+
+    # Without a recognized selection, infer from source signatures.
+    if best_score == 0:
+        return "Unknown"
 
     return best_language
 
@@ -514,14 +520,6 @@ BUG_PATTERNS: list[BugPattern] = [
         "Loose equality `==` performs type coercion and causes unexpected results.",
         "Always use strict equality `===` and `!==`.",
         "warning",
-        ["JavaScript", "TypeScript"],
-    ),
-    BugPattern(
-        "Console.log Left In",
-        r"console\.(log|warn|error|debug)\s*\(",
-        "Console statement left in production code.",
-        "Remove or replace with a proper logging library.",
-        "info",
         ["JavaScript", "TypeScript"],
     ),
     BugPattern(
@@ -1235,6 +1233,43 @@ def _run_python_analyzer(analyzer, code: str) -> list[dict]:
         return []
 
 
+def _source_syntax_issue(code: str, language: str) -> dict | None:
+    """Return a syntax issue for a supported language when its parser reports one."""
+    if language == "JavaScript":
+        grammar = tree_sitter_javascript.language()
+    elif language == "TypeScript":
+        grammar = tree_sitter_typescript.language_typescript()
+    elif language == "Java":
+        import tree_sitter_java
+
+        grammar = tree_sitter_java.language()
+    elif language == "C++":
+        import tree_sitter_cpp
+
+        grammar = tree_sitter_cpp.language()
+    else:
+        return None
+
+    root = Parser(Language(grammar)).parse(code.encode("utf-8")).root_node
+    if not root.has_error:
+        return None
+
+    pending = [root]
+    while pending:
+        node = pending.pop()
+        if node.is_error or node.is_missing:
+            line = node.start_point.row + 1
+            return {
+                "type": "Syntax Error",
+                "description": f"{language} syntax error near line {line}.",
+                "suggestion": "Fix the syntax error before running further analysis.",
+                "severity": "error",
+                "line": line,
+            }
+        pending.extend(reversed(node.children))
+    return None
+
+
 @_observe_operation("run_bug_detection")
 def run_bug_detection(code: str, language: str) -> list[dict]:
     """Run rule-based bug detection for the provided source code.
@@ -1251,6 +1286,36 @@ def run_bug_detection(code: str, language: str) -> list[dict]:
     lines = code.splitlines()
     found: list[dict] = []
     seen: set[str] = set()
+
+    language_scores = _language_scores(code)
+    inferred_language = max(language_scores, key=language_scores.get)
+    if (
+        language_scores[inferred_language] > language_scores.get(language, 0)
+        and language_scores[inferred_language] > 0
+    ):
+        _record_issue(
+            found,
+            seen,
+            {
+                "type": "Language Mismatch",
+                "description": (
+                    f"The selected language is {language}, but the code appears "
+                    f"to be {inferred_language}."
+                ),
+                "suggestion": (
+                    f"Select {inferred_language} or rewrite the code in {language}."
+                ),
+                "severity": "error",
+                "line": 1,
+            },
+            lines=lines,
+            code=code,
+        )
+
+    if language in ("JavaScript", "TypeScript", "Java", "C++"):
+        syntax_issue = _source_syntax_issue(code, language)
+        if syntax_issue is not None:
+            _record_issue(found, seen, syntax_issue, lines=lines, code=code)
 
     if language == "Python":
         for issue in _run_python_analyzer(analyze_python_ast, code):
@@ -1638,6 +1703,21 @@ def run_suggestions(code: str, language: str) -> dict:
     deductions = sum(_PRIORITY_DEDUCTIONS.get(s["priority"], 5) for s in suggestions)
     score = max(0, min(100, 100 - deductions))
     grade, next_step = _score_to_grade(score)
+    priority_order = ("high", "medium", "low")
+    highest_priority = next(
+        (
+            priority
+            for priority in priority_order
+            if any(suggestion["priority"] == priority for suggestion in suggestions)
+        ),
+        None,
+    )
+    if highest_priority:
+        next_step = {
+            "high": "Address the high-priority items first.",
+            "medium": "Address the medium-priority items next.",
+            "low": "Address the low-priority items when convenient.",
+        }[highest_priority]
 
     if metrics_enabled():
         SUGGESTIONS_PER_RESPONSE.observe(len(suggestions))
