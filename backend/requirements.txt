@@ -18,3 +18,4 @@ prometheus-client>=0.20.0
 # formatting tools (also used by CI)
 black==24.10.0
 isort==5.13.2
+flake8==7.3.0
