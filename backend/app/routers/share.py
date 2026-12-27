@@ -1,6 +1,7 @@
 import datetime as _dt
 import json
 import logging
+import re
 import secrets
 from datetime import datetime, timedelta, timezone
 
@@ -18,6 +19,73 @@ from ..services.audit import record_audit
 logger = logging.getLogger("app.routers.share")
 
 router = APIRouter(prefix="/share", tags=["Share"])
+
+_MAX_ACTION_LEN = 64
+_MAX_CODE_LEN = 200_000
+_MAX_TOKEN_LEN = 64
+_MAX_RESULT_JSON_BYTES = 512_000
+_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+
+
+def _require_non_empty_text(value: str | None, field: str, max_len: int) -> str:
+    if not isinstance(value, str):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"{field} must be a string",
+        )
+    trimmed = value.strip()
+    if not trimmed:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"{field} must not be empty",
+        )
+    if len(trimmed) > max_len:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"{field} exceeds maximum length of {max_len} characters",
+        )
+    return trimmed
+
+
+def _validate_token(token: str | None) -> str:
+    if not isinstance(token, str):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="token must be a string",
+        )
+    cleaned = token.strip()
+    if not cleaned:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="token must not be empty",
+        )
+    if len(cleaned) > _MAX_TOKEN_LEN or not _TOKEN_RE.match(cleaned):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Invalid share token format",
+        )
+    return cleaned
+
+
+def _validate_result_payload(result: object) -> str:
+    if not isinstance(result, dict):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Share result must be a JSON object",
+        )
+    try:
+        serialized = json.dumps(result, allow_nan=False)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Share result must be valid JSON",
+        ) from exc
+    if len(serialized.encode("utf-8")) > _MAX_RESULT_JSON_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"Share result exceeds maximum size of {_MAX_RESULT_JSON_BYTES} bytes",
+        )
+    return serialized
 
 
 def _db_unavailable(operation: str, exc: Exception) -> HTTPException:
@@ -68,13 +136,9 @@ def create_share(
 ):
     from ..database import Base as _Base
 
-    try:
-        serialized_result = json.dumps(payload.result)
-    except (TypeError, ValueError) as exc:
-        raise HTTPException(
-            status_code=422,
-            detail="Share result must be valid JSON",
-        ) from exc
+    action = _require_non_empty_text(payload.action, "action", _MAX_ACTION_LEN)
+    code = _require_non_empty_text(payload.code, "code", _MAX_CODE_LEN)
+    serialized_result = _validate_result_payload(payload.result)
 
     try:
         _Base.metadata.create_all(bind=db.get_bind())
@@ -100,7 +164,7 @@ def create_share(
     record = SharedSnippet(
         token=token,
         user_id=current_user.id,
-        code=payload.code,
+        code=code,
         result_json=serialized_result,
     )
     try:
@@ -114,7 +178,7 @@ def create_share(
     return ShareRecord(
         id=record.token,
         user_id=record.user_id,
-        action=payload.action,
+        action=action,
         code=record.code,
         result=_parse_result_json(record.result_json, token=record.token),
         created_at=record.created_at.isoformat(),
@@ -123,26 +187,25 @@ def create_share(
 
 @router.get("/{token}", response_model=ShareRecord)
 def get_share(token: str, db: Session = Depends(get_db)):
-    # ensure tables exist (test environment may patch engine)
-    # ensure tables exist on the current DB bind (use the session's bind)
+    clean_token = _validate_token(token)
+
     from ..database import Base as _Base
 
     try:
         _Base.metadata.create_all(bind=db.get_bind())
         record = db.execute(
-            select(SharedSnippet).where(SharedSnippet.token == token)
+            select(SharedSnippet).where(SharedSnippet.token == clean_token)
         ).scalar_one_or_none()
     except SQLAlchemyError as exc:
         raise _db_unavailable("get_share", exc) from exc
 
     if record is None:
-        # fallback: try raw SQL in case ORM mapping/env differences hide the record
         try:
             raw = db.execute(
                 text(
                     "SELECT token, user_id, code, result_json, created_at FROM shares WHERE token = :t"
                 ),
-                {"t": token},
+                {"t": clean_token},
             ).first()
         except SQLAlchemyError as exc:
             raise _db_unavailable("get_share_fallback", exc) from exc
@@ -153,7 +216,6 @@ def get_share(token: str, db: Session = Depends(get_db)):
                 detail="Shared result not found or expired",
             )
 
-        # parse created_at which may be string or datetime
         token_val, user_id_val, code_val, result_json_val, created_at_val = raw
 
         created_at = created_at_val
@@ -191,7 +253,6 @@ def get_share(token: str, db: Session = Depends(get_db)):
             created_at=created_at.isoformat(),
         )
 
-    # expire shares older than 7 days — normalize tzinfo if necessary
     created_at = record.created_at
     if created_at.tzinfo is None:
         created_at = created_at.replace(tzinfo=timezone.utc)
@@ -217,9 +278,11 @@ def delete_share(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    clean_token = _validate_token(token)
+
     try:
         record = db.execute(
-            select(SharedSnippet).where(SharedSnippet.token == token)
+            select(SharedSnippet).where(SharedSnippet.token == clean_token)
         ).scalar_one_or_none()
     except SQLAlchemyError as exc:
         raise _db_unavailable("delete_share_lookup", exc) from exc
@@ -229,15 +292,12 @@ def delete_share(
             status_code=status.HTTP_404_NOT_FOUND, detail="Shared result not found"
         )
 
-    # Enforce authorization: only admins or the snippet owner can delete
     if not current_user.is_admin and record.user_id != current_user.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Not authorized to delete this share",
         )
 
-    # The share token is left out: `details` must be a JSON object for the
-    # audit-log API, and audit entries never store tokens.
     try:
         record_audit(
             db,
