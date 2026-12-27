@@ -225,3 +225,8 @@ def test_python_function_with_multiline_return_annotation():
     assert find_function_lines(code, "Python") == [
         {"name": "get_values", "start_line": 1, "end_line": 5, "length": 5}
     ]
+
+
+@pytest.mark.parametrize("start, end", [(1, -1), (1, 0), (-5, -2), (3, 2)])
+def test_get_lines_range_returns_empty_for_invalid_range(start, end):
+    assert get_lines_range("a\nb\nc\nd", start, end) == []
