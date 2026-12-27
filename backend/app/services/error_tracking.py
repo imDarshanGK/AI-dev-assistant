@@ -14,16 +14,28 @@ _MIN_SAMPLE_RATE = 0.0
 _MAX_SAMPLE_RATE = 1.0
 
 
+def _increment_metric(counter, **labels: str) -> None:
+    """Increment a Prometheus counter when metrics are enabled."""
+    if metrics_enabled():
+        counter.labels(**labels).inc()
+
+
 def _record_init_outcome(outcome: str) -> None:
     """Increment error-tracking initialization counter when metrics are enabled."""
-    if metrics_enabled():
-        ERROR_TRACKING_INIT_TOTAL.labels(outcome=outcome).inc()
+    _increment_metric(ERROR_TRACKING_INIT_TOTAL, outcome=outcome)
 
 
 def _record_rate_clamp(bound: str) -> None:
     """Increment sample-rate clamp counter when metrics are enabled."""
-    if metrics_enabled():
-        ERROR_TRACKING_RATE_CLAMPS_TOTAL.labels(bound=bound).inc()
+    _increment_metric(ERROR_TRACKING_RATE_CLAMPS_TOTAL, bound=bound)
+
+
+def _normalize_dsn(dsn: str | None) -> str | None:
+    """Return a stripped non-empty DSN string, or None when absent/blank."""
+    if not isinstance(dsn, str):
+        return None
+    stripped = dsn.strip()
+    return stripped or None
 
 
 def _validate_dsn(dsn: str | None) -> str | None:
@@ -33,9 +45,9 @@ def _validate_dsn(dsn: str | None) -> str | None:
     a recognised scheme — catching the most common misconfiguration
     where a placeholder like 'your-dsn-here' is left in .env.
     """
-    if not dsn or not dsn.strip():
+    stripped = _normalize_dsn(dsn)
+    if not stripped:
         return None
-    stripped = dsn.strip()
     if not any(stripped.startswith(prefix) for prefix in _VALID_DSN_PREFIXES):
         logger.warning(
             "sentry_dsn_invalid reason=unrecognised_scheme dsn_prefix=%s",
@@ -45,6 +57,17 @@ def _validate_dsn(dsn: str | None) -> str | None:
     return stripped
 
 
+def _apply_rate_clamp(original: float, clamped: float, bound: str) -> float:
+    """Log a warning, record the clamp metric, and return the clamped rate."""
+    logger.warning(
+        "sentry_traces_sample_rate_clamped original=%.4f clamped=%.4f",
+        original,
+        clamped,
+    )
+    _record_rate_clamp(bound)
+    return clamped
+
+
 def _clamp_sample_rate(rate: float) -> float:
     """Clamp traces_sample_rate to the valid [0.0, 1.0] range.
 
@@ -52,21 +75,9 @@ def _clamp_sample_rate(rate: float) -> float:
     clamp proactively and log a warning so misconfiguration is visible.
     """
     if rate < _MIN_SAMPLE_RATE:
-        logger.warning(
-            "sentry_traces_sample_rate_clamped original=%.4f clamped=%.4f",
-            rate,
-            _MIN_SAMPLE_RATE,
-        )
-        _record_rate_clamp("min")
-        return _MIN_SAMPLE_RATE
+        return _apply_rate_clamp(rate, _MIN_SAMPLE_RATE, "min")
     if rate > _MAX_SAMPLE_RATE:
-        logger.warning(
-            "sentry_traces_sample_rate_clamped original=%.4f clamped=%.4f",
-            rate,
-            _MAX_SAMPLE_RATE,
-        )
-        _record_rate_clamp("max")
-        return _MAX_SAMPLE_RATE
+        return _apply_rate_clamp(rate, _MAX_SAMPLE_RATE, "max")
     return rate
 
 
@@ -89,8 +100,7 @@ def init_error_tracking() -> bool:
     dsn = _validate_dsn(raw_dsn)
 
     if not dsn:
-        has_non_empty_raw = isinstance(raw_dsn, str) and bool(raw_dsn.strip())
-        outcome = "invalid_dsn" if has_non_empty_raw else "disabled"
+        outcome = "invalid_dsn" if _normalize_dsn(raw_dsn) else "disabled"
         _record_init_outcome(outcome)
         if outcome == "disabled":
             logger.info("sentry_disabled reason=no_dsn")
