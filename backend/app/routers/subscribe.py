@@ -18,11 +18,16 @@ from ..services.email_service import _generate_token
 router = APIRouter(tags=["subscribe"])
 
 
+def _normalize_email(email: str) -> str:
+    """Normalize an email address by stripping whitespace and lowercasing."""
+    return email.strip().lower()
+
+
 def _process_unsubscribe(
     db: Session, email: str, token: str, attempt_counter
 ) -> str | None:
     """Helper function to handle the shared database logic for unsubscribing."""
-    clean_email = email.strip().lower()
+    clean_email = _normalize_email(email)
 
     sub = (
         db.query(DigestSubscription)
@@ -50,7 +55,7 @@ def _process_unsubscribe(
 @router.post("/", response_model=SubscribeResponse)
 def subscribe(body: SubscribeRequest, db: Session = Depends(get_db)):
     """Subscribe an email address to the weekly digest."""
-    email = body.email.strip().lower()
+    email = _normalize_email(body.email)
 
     existing = (
         db.query(DigestSubscription).filter(DigestSubscription.email == email).first()
@@ -102,7 +107,7 @@ def unsubscribe(body: UnsubscribeRequest, db: Session = Depends(get_db)):
 
     return {
         "message": "You've been unsubscribed from the weekly digest.",
-        "email": body.email.strip().lower(),
+        "email": _normalize_email(body.email),
     }
 
 

@@ -6,6 +6,7 @@ import pytest
 from app.database import Base, get_db
 from app.main import app as fastapi_app
 from app.models import DigestSubscription
+from app.routers.subscribe import _normalize_email
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -202,3 +203,20 @@ def test_unsubscribe_get_already_inactive_returns_friendly_message():
 
     assert response.status_code == 200
     assert "not found" in response.json()["message"].lower()
+
+
+# ── _normalize_email helper ───────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("raw_email", "expected"),
+    [
+        ("user@example.com", "user@example.com"),
+        ("UpperCase@Example.COM", "uppercase@example.com"),
+        ("  User@Example.COM  ", "user@example.com"),
+        ("\tUSER@EXAMPLE.COM\n", "user@example.com"),
+        ("   ", ""),
+    ],
+)
+def test_normalize_email(raw_email: str, expected: str):
+    assert _normalize_email(raw_email) == expected
