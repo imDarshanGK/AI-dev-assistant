@@ -21,6 +21,7 @@ Design notes
 
 from __future__ import annotations
 
+import logging
 import os
 import time
 from contextlib import contextmanager
@@ -498,3 +499,60 @@ ERASE_LAST_RUN_TIMESTAMP = Gauge(
     "Unix timestamp of the last account erasure job run.",
     labelnames=(),
 )
+
+
+UPLOAD_CONFIG_OPERATIONS_TOTAL = Counter(
+    "qyverixai_upload_config_operations_total",
+    "Upload configuration operations by operation and outcome.",
+    labelnames=("operation", "outcome"),
+)
+
+UPLOAD_CONFIG_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_upload_config_operation_duration_seconds",
+    "Duration of upload configuration operations in seconds.",
+    labelnames=("operation", "outcome"),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+
+
+@contextmanager
+def observe_upload_config_operation(
+    operation: str,
+    logger: logging.Logger,
+) -> Iterator[Callable[[str], None]]:
+    """Record upload operation duration and outcome."""
+    started = time.perf_counter()
+    outcome = "success"
+
+    def reject(reason: str) -> None:
+        nonlocal outcome
+        outcome = reason
+
+    try:
+        yield reject
+    except Exception:
+        if outcome == "success":
+            outcome = "error"
+        raise
+    finally:
+        elapsed = time.perf_counter() - started
+
+        if metrics_enabled():
+            UPLOAD_CONFIG_OPERATIONS_TOTAL.labels(
+                operation=operation, outcome=outcome
+            ).inc()
+            UPLOAD_CONFIG_OPERATION_DURATION_SECONDS.labels(
+                operation=operation, outcome=outcome
+            ).observe(elapsed)
+
+        log = logger.warning if outcome == "error" else logger.debug
+        log(
+            "event=upload_config_operation operation=%s outcome=%s duration_ms=%.3f",
+            operation,
+            outcome,
+            elapsed * 1000,
+            extra={
+                "status": outcome,
+                "duration_ms": round(elapsed * 1000, 3),
+            },
+        )
