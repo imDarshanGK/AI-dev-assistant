@@ -33,6 +33,20 @@ def _float_env(name: str, default: float) -> float:
     except ValueError:
         return default
 
+def _positive_float_env(name: str, default: float) -> float:
+    raw_value = os.getenv(name)
+    if raw_value is None:
+        return default
+
+    try:
+        value = float(raw_value)
+        if value <= 0 or value != value:
+            return default
+        return value
+    except ValueError:
+        return default
+
+
 
 def _bool_env(name: str, default: bool) -> bool:
     raw_value = os.getenv(name)
@@ -43,7 +57,6 @@ def _bool_env(name: str, default: bool) -> bool:
 
 class Settings:
     """Application settings loaded from environment variables."""
-
     ai_provider: str = os.getenv("AI_PROVIDER", "rule-based")
     ai_model: str = os.getenv("AI_MODEL", "local-rule-engine-v1")
     max_code_chars: int = _int_env("MAX_CODE_CHARS", 20000)
@@ -67,7 +80,7 @@ class Settings:
     llm_api_key: str | None = os.getenv("LLM_API_KEY")
     llm_base_url: str = os.getenv("LLM_BASE_URL", "https://api.openai.com/v1")
     llm_model: str = os.getenv("LLM_MODEL", "gpt-4o-mini")
-    llm_timeout_seconds: int = _int_env("LLM_TIMEOUT_SECONDS", 30)
+    llm_timeout_seconds: float = _positive_float_env("LLM_TIMEOUT_SECONDS", 30.0)
     llm_max_retries: int = _int_env("LLM_MAX_RETRIES", 3)
     llm_retry_backoff: float = _float_env("LLM_RETRY_BACKOFF", 1.0)
     # ── Logging ──────────────────────────────────────────────────

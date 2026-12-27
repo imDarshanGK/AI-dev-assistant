@@ -22,7 +22,27 @@ LLM_ENABLED = os.getenv("LLM_ENABLED", "false").lower() == "true"
 LLM_API_KEY = os.getenv("LLM_API_KEY", "")
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://api.openai.com/v1")
 LLM_MODEL = os.getenv("LLM_MODEL", "gpt-4o-mini")
-LLM_TIMEOUT = int(os.getenv("LLM_TIMEOUT_SECONDS", "30"))
+_DEFAULT_LLM_TIMEOUT_SECONDS = 30.0
+
+
+def _parse_timeout_seconds(
+    raw_value: object, default: float = _DEFAULT_LLM_TIMEOUT_SECONDS
+) -> float:
+    if raw_value is None:
+        return default
+    try:
+        value = float(raw_value)
+        if value <= 0 or value != value:
+            return default
+        return value
+    except (TypeError, ValueError):
+        return default
+
+
+LLM_TIMEOUT = _parse_timeout_seconds(
+    os.getenv("LLM_TIMEOUT_SECONDS"), _DEFAULT_LLM_TIMEOUT_SECONDS
+)
+
 LLM_MAX_RETRIES = int(os.getenv("LLM_MAX_RETRIES", "3"))
 LLM_RETRY_BACKOFF = float(os.getenv("LLM_RETRY_BACKOFF", "1.0"))
 
@@ -85,11 +105,21 @@ def _record_retry_metric(provider_name: str, failure_type: str) -> None:
         ).inc()
 
 
-async def call_llm(system: str, user: str) -> str | None:
+async def call_llm(
+    system: str,
+    user: str,
+    *,
+    timeout_seconds: float | None = None,
+) -> str | None:
     """Return LLM text response or None if disabled/error."""
     if not is_enabled():
         return None
 
+    effective_timeout = (
+        _parse_timeout_seconds(timeout_seconds, LLM_TIMEOUT)
+        if timeout_seconds is not None
+        else _parse_timeout_seconds(LLM_TIMEOUT, _DEFAULT_LLM_TIMEOUT_SECONDS)
+    )
     provider_name = _get_provider_name(LLM_BASE_URL)
     headers = _build_request_headers()
     payload = _build_chat_payload(system, user)
@@ -98,12 +128,19 @@ async def call_llm(system: str, user: str) -> str | None:
         start_time = time.time()
         failure_type = "unexpected_error"
         try:
-            async with httpx.AsyncClient(timeout=LLM_TIMEOUT) as client:
-                r = await client.post(
-                    f"{LLM_BASE_URL}/chat/completions",
-                    headers=headers,
-                    json=payload,
-                )
+            async with httpx.AsyncClient(timeout=effective_timeout) as client:
+                try:
+                    r = await asyncio.wait_for(
+                        client.post(
+                            f"{LLM_BASE_URL}/chat/completions",
+                            headers=headers,
+                            json=payload,
+                        ),
+                        timeout=effective_timeout,
+                    )
+                except asyncio.TimeoutError as exc:
+                    raise httpx.TimeoutException("LLM request timed out") from exc
+
                 r.raise_for_status()
                 data = r.json()
                 logger.info(

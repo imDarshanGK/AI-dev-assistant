@@ -56,9 +56,36 @@ class LLMAnalysisClient:
         self.api_key = settings.llm_api_key
         self.base_url = (settings.llm_base_url or "").strip().rstrip("/")
         self.model = settings.llm_model
+        self._initial_settings_timeout = settings.llm_timeout_seconds
         self.timeout_seconds = settings.llm_timeout_seconds
         self.max_retries = settings.llm_max_retries
         self.retry_backoff = settings.llm_retry_backoff
+
+    def _resolve_timeout_seconds(self, override: float | None = None) -> float:
+        candidate = (
+            override
+            if override is not None
+            else (
+                self.timeout_seconds
+                if self.timeout_seconds != self._initial_settings_timeout
+                else settings.llm_timeout_seconds
+            )
+        )
+        try:
+            value = float(candidate)
+        except (TypeError, ValueError) as exc:
+            raise LLMAnalysisError(
+                "invalid_configuration: invalid llm_timeout_seconds",
+                error_code="invalid_configuration",
+                retryable=False,
+            ) from exc
+        if value <= 0 or value != value:
+            raise LLMAnalysisError(
+                "invalid_configuration: llm_timeout_seconds must be greater than 0",
+                error_code="invalid_configuration",
+                retryable=False,
+            )
+        return value
 
     @property
     def enabled(self) -> bool:
@@ -266,11 +293,14 @@ class LLMAnalysisClient:
         temperature: float = 0.2,
         *,
         retry_transient: bool = True,
+        timeout_seconds: float | None = None,
     ) -> str:
         if not self.enabled:
             raise LLMAnalysisError("llm_disabled", error_code="llm_disabled")
 
         base_url = self._validate_base_url()
+        resolved_timeout = self._resolve_timeout_seconds(timeout_seconds)
+
         self._validate_messages(messages)
         if not isinstance(temperature, (int, float)) or not (0.0 <= temperature <= 2.0):
             raise LLMAnalysisError("invalid_input: temperature out of range")
@@ -294,8 +324,15 @@ class LLMAnalysisClient:
         for attempt in range(max_attempts):
             retry_after: float | None = None
             try:
-                async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
-                    response = await client.post(url, headers=headers, json=payload)
+                async with httpx.AsyncClient(timeout=resolved_timeout) as client:
+                 try:
+                     response = await asyncio.wait_for(
+                         client.post(url, headers=headers, json=payload),
+                         timeout=resolved_timeout,
+                     )
+                 except asyncio.TimeoutError as exc:
+                     raise httpx.TimeoutException("LLM request timed out") from exc
+
                 response.raise_for_status()
                 return self._parse_completion_response(response)
             except LLMAnalysisError as exc:
@@ -443,7 +480,13 @@ class LLMAnalysisClient:
             return LLMAnalysisClient._validate_structured_payload(parsed)
         return parsed
 
-    async def summarize_code(self, code: str, language_guess: str) -> str:
+    async def summarize_code(
+        self,
+        code: str,
+        language_guess: str,
+        *,
+        timeout_seconds: float | None = None,
+    ) -> str:
         if not self.enabled:
             raise LLMAnalysisError("llm_disabled", error_code="llm_disabled")
 
@@ -461,7 +504,7 @@ class LLMAnalysisClient:
         )
 
         try:
-            return await self._chat_completion(
+             return await self._chat_completion(
                 [
                     {"role": "system", "content": prompt},
                     {
@@ -471,7 +514,9 @@ class LLMAnalysisClient:
                     },
                 ],
                 temperature=0.2,
+                timeout_seconds=timeout_seconds,
             )
+
         except LLMAnalysisError as exc:
             logger.warning("llm_summary_failed code=%s", exc.error_code)
             raise
@@ -483,7 +528,13 @@ class LLMAnalysisClient:
                 retryable=False,
             ) from exc
 
-    async def analyze_code_structured(self, code: str, language_guess: str) -> dict:
+    async def analyze_code_structured(
+        self,
+        code: str,
+        language_guess: str,
+        *,
+        timeout_seconds: float | None = None,
+    ) -> dict:
         if not self.enabled:
             raise LLMAnalysisError("llm_disabled", error_code="llm_disabled")
 
@@ -524,8 +575,12 @@ class LLMAnalysisClient:
         for attempt in range(max_attempts):
             try:
                 raw = await self._chat_completion(
-                    messages, temperature=0.1, retry_transient=False
+                    messages,
+                    temperature=0.1,
+                    retry_transient=False,
+                    timeout_seconds=timeout_seconds,
                 )
+
                 return self._extract_json(raw, require_structured_keys=True)
             except LLMAnalysisError as exc:
                 last_error = exc
@@ -551,8 +606,15 @@ class LLMAnalysisClient:
         raise LLMAnalysisError(detail)
 
     async def chat_reply(
-        self, message: str, code: str | None, history: list[str], level: str
+        self,
+        message: str,
+        code: str | None,
+        history: list[str],
+        level: str,
+        *,
+        timeout_seconds: float | None = None,
     ) -> str:
+
         if not self.enabled:
             raise LLMAnalysisError("llm_disabled", error_code="llm_disabled")
 
@@ -591,7 +653,9 @@ class LLMAnalysisClient:
                     },
                 ],
                 temperature=0.2,
+                timeout_seconds=timeout_seconds,
             )
+
         except LLMAnalysisError as exc:
             logger.warning("llm_chat_reply_failed code=%s", exc.error_code)
             raise
