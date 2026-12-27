@@ -38,6 +38,19 @@ def _normalize_dsn(dsn: str | None) -> str | None:
     return stripped or None
 
 
+def _classify_init_error(exc: Exception) -> str:
+    """Map an initialization exception to a stable, non-leaking reason label."""
+    if isinstance(exc, (ImportError, ModuleNotFoundError)):
+        return "sdk_unavailable"
+    if isinstance(exc, TimeoutError):
+        return "timeout"
+    if isinstance(exc, ValueError):
+        return "invalid_config"
+    if isinstance(exc, (ConnectionError, OSError)):
+        return "provider_unreachable"
+    return "unexpected_error"
+
+
 def _validate_dsn(dsn: str | None) -> str | None:
     """Return the DSN if it looks valid, otherwise None.
 
@@ -93,8 +106,9 @@ def init_error_tracking() -> bool:
           sentry_sdk from raising ValueError on out-of-range values.
 
     If sentry_sdk is not installed or init() raises any exception, the
-    failure is logged as a warning and False is returned — the rest of
-    the application continues normally.
+    failure is classified and logged safely without exposing internal
+    exception details, and False is returned so the rest of the
+    application continues normally.
     """
     raw_dsn = settings.sentry_dsn
     dsn = _validate_dsn(raw_dsn)
@@ -119,10 +133,11 @@ def init_error_tracking() -> bool:
         logger.info("sentry_enabled traces_sample_rate=%.4f", sample_rate)
         return True
     except Exception as exc:
+        reason = _classify_init_error(exc)
         _record_init_outcome("failed")
         logger.warning(
-            "sentry_init_failed error_type=%s detail=%s",
+            "sentry_init_failed reason=%s error_type=%s",
+            reason,
             type(exc).__name__,
-            str(exc),
         )
         return False
