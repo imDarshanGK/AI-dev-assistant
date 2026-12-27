@@ -283,6 +283,19 @@ USER_DATA_HISTORY_OPERATIONS_TOTAL = Counter(
     labelnames=("operation", "result"),
 )
 
+HISTORY_OPERATIONS_TOTAL = Counter(
+    "qyverixai_history_operations_total",
+    "Total number of history router operations, labelled by operation and result.",
+    labelnames=("operation", "result"),
+)
+
+HISTORY_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_history_operation_duration_seconds",
+    "Latency of history router operations in seconds, labelled by operation.",
+    labelnames=("operation",),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+
 USER_DATA_FAVORITE_OPERATIONS_TOTAL = Counter(
     "qyverixai_user_data_favorite_operations_total",
     "Total number of favorite record operations via the user data router, labelled by operation and result.",
