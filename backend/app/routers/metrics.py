@@ -49,7 +49,8 @@ async def metrics(request: Request) -> Response:
                 detail="missing bearer token",
                 headers={"WWW-Authenticate": "Bearer"},
             )
-        if not hmac.compare_digest(provided, required_token):
+        # Constant-time comparison; bytes so non-ASCII input cannot raise.
+        if not hmac.compare_digest(provided.encode(), required_token.encode()):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="invalid metrics token",
