@@ -205,3 +205,28 @@ def test_revoking_one_token_leaves_other_sessions_valid(client):
         ).status_code
         == 200
     )
+
+
+def test_signup_normalizes_email_and_login_uses_normalized_email(client):
+    signup_response = client.post(
+        "/auth/signup",
+        json={
+            "email": "  TEST.User@Example.COM  ",
+            "password": "StrongPass123!",
+        },
+    )
+
+    assert signup_response.status_code == 200
+    assert signup_response.json()["email"] == "test.user@example.com"
+
+    login_response = client.post(
+        "/auth/login",
+        json={
+            "email": "TEST.USER@EXAMPLE.COM",
+            "password": "StrongPass123!",
+        },
+    )
+
+    assert login_response.status_code == 200
+    assert login_response.json()["email"] == "test.user@example.com"
+    assert login_response.json()["access_token"]
