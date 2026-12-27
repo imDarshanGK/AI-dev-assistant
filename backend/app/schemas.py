@@ -28,7 +28,8 @@ class CodeRequest(BaseModel):
         default=None,
         description=(
             "Programming language. Accepted values: `python`, `javascript`, `typescript`, `java`, `cpp`. "
-            "If omitted, the engine auto-detects the language from the code."
+            "When supplied, it is treated as the selected language and code that appears to use another "
+            "language is reported as a mismatch. If omitted, the engine auto-detects the language from the code."
         ),
         example="python",
     )
