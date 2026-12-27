@@ -61,10 +61,13 @@ jobs:
           cache: pip
 
       - name: Install Ruff
-        run: pip install ruff
+        run: pip install ruff flake8==7.3.0
 
       - name: Run Ruff lint
         run: ruff check backend/app --select E,F,W --ignore E501
+
+      - name: Run Flake8
+        run: python -m flake8 backend/app
 
   frontend-check:
     name: Frontend Check
@@ -79,6 +82,21 @@ jobs:
         run: |
           test -f frontend/index.html
           echo "Frontend files verified"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Run ESLint
+        working-directory: frontend
+        run: npm run lint
 
   secret-scan:
     name: Secret Scan
