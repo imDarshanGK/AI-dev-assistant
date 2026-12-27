@@ -308,6 +308,25 @@ LLM_PROVIDER_RETRIES_TOTAL = Counter(
     labelnames=("provider", "failure_type"),
 )
 
+LLM_ANALYSIS_OPERATIONS_TOTAL = Counter(
+    "qyverixai_llm_analysis_operations_total",
+    "Total number of LLM analysis service operations executed, labelled by operation and status.",
+    labelnames=("operation", "status"),
+)
+
+LLM_ANALYSIS_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_llm_analysis_operation_duration_seconds",
+    "Latency of LLM analysis service operations in seconds, labelled by operation.",
+    labelnames=("operation",),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+
+LLM_ANALYSIS_RETRIES_TOTAL = Counter(
+    "qyverixai_llm_analysis_retries_total",
+    "Total number of LLM structured analysis retries, labelled by operation.",
+    labelnames=("operation",),
+)
+
 
 def initialise_app_info(version: str, ai_provider: str) -> None:
     """Set the app_info gauge once at startup so dashboards can display it."""
