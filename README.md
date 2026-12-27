@@ -57,7 +57,7 @@ QyverixAI is a code analysis workspace. Paste any code - or drop a whole project
 | **Ask AI** | Chat about your specific code - answered by an LLM when configured, or a rule-based fallback when not |
 | **Collaborate Live** | Open a shared session and edit code, see teammates' cursors, and leave comments together in real time over WebSockets |
 
-No account required for the core analysis. No API key needed. Works fully offline. Fully open source. An optional account unlocks server-side synced history and favorites across devices.
+No account required for the core analysis. No API key needed. The analysis engine works fully offline (note: `frontend/index.html` loads Google Fonts, `highlight.js`, and `html2pdf.js` from external CDNs). Fully open source. An optional account unlocks server-side synced history and favorites across devices.
 
 ---
 
@@ -129,12 +129,12 @@ No account required for the core analysis. No API key needed. Works fully offlin
 ### 1 - Clone the Repository
 
 ```bash
-git clone [https://github.com/imDarshanGK/AI-dev-assistant.git](https://github.com/imDarshanGK/AI-dev-assistant.git)
+git clone https://github.com/imDarshanGK/AI-dev-assistant.git
 cd AI-dev-assistant
-```
 
-# Copy example environment files
-cp backend/.env.example backend/.env
+# Copy example environment file (located at the repo root)
+cp .env.example .env
+```
 
 ### 2 - Run the backend
 
@@ -209,7 +209,7 @@ http://localhost:3000
 
 Make sure the backend is running at `http://localhost:8000`.
 
-Set the API URL field to `http://localhost:8000` and click **Ping** to verify the connection.
+The frontend automatically picks its API base URL: same origin when served at `/app`, `https://qyverixai.onrender.com` when opened from `file://`, and `http://localhost:8000` otherwise (falling back to the hosted Render API if localhost is unreachable).
 
 > Note: The `frontend` directory also contains npm-based static and Playwright tests. See the [Running Tests](#running-tests) section for instructions on running them.
 
@@ -668,9 +668,9 @@ On Windows PowerShell, use `npm.cmd` if the execution policy blocks `npm.ps1`; n
 npm.cmd --prefix frontend/tests test
 ```
 
-This runs `security-utils.test.mjs` and `render-security.test.mjs` with Node's built-in test runner, covering XSS/injection handling and simulated rendering for `frontend/security-utils.js`. No `npm install`, browser download, running backend, environment file, or API key is required. Test payloads are bundled in `frontend/tests/helpers.mjs`; there are no fixtures to generate or download.
+This runs the security and UI-helper unit suites (`security-utils.test.mjs`, `render-security.test.mjs`, `plain-text-summary.test.mjs`, `share-summary.test.mjs`, `collab-retry.test.mjs`, `api-error-handling.test.mjs`, and `analysis-status.test.mjs`) with Node's built-in test runner. No `npm install`, browser download, running backend, environment file, or API key is required. Test payloads are bundled in `frontend/tests/helpers.mjs`; there are no fixtures to generate or download.
 
-A passing run exits with code **0** and ends with a summary showing **82 tests passed, 0 failed** (the count may grow as tests are added). Output formatting varies by Node version; look for `pass 82` and `fail 0`, or their TAP equivalents. In PowerShell, `$LASTEXITCODE` immediately after the command should be `0`.
+A passing run exits with code **0** and ends with a summary showing **119 tests passed, 0 failed** across **22 suites** (the count may grow as tests are added). Output formatting varies by Node version; look for `pass 119` and `fail 0`, or their TAP equivalents. In PowerShell, `$LASTEXITCODE` immediately after the command should be `0`.
 
 ### Other frontend checks and Playwright
 
@@ -757,6 +757,8 @@ The database is pre-configured in `docker-compose.yml`:
 - **Password:** `postgres`
 - **Database:** `aidevdb`
 
+> **Note:** `.env.example` defaults `DATABASE_URL` to SQLite (`sqlite:///./assistant.db`), and `backend/requirements.txt` does not currently include a PostgreSQL driver (e.g. `psycopg` / `psycopg2-binary`). Install a driver before pointing `DATABASE_URL` at the `db` container.
+
 ### 3. Start all services
 ```bash
 docker compose up --build
@@ -784,7 +786,7 @@ curl http://localhost:8000/healthz/ready
 You should see `{"status": "ok"}` (or a `degraded` breakdown if the DB isn't ready yet).
 
 ### 5. Open the app
-Navigate to **http://localhost:3000**, set the API URL to `http://localhost:8000`, click **Ping** to confirm the green Connected status, then paste any code and click **Analyze Code**.
+Navigate to **http://localhost:3000** (ensure the backend is running at `http://localhost:8000`; the frontend defaults to `http://localhost:8000` outside `/app` and `file://`), then paste any code and click **Analyze Code**.
 
 ### Stop containers
 ```bash
@@ -865,6 +867,8 @@ LLM_TIMEOUT_SECONDS=30
 ```
 
 Compatible with **OpenAI**, **Groq** (free tier), **Together AI**, **Ollama** (local, free), and any OpenAI-compatible endpoint.
+
+> **Note:** `llm_analysis.py` currently requires a non-empty `LLM_API_KEY` even for local endpoints like Ollama — set a placeholder value (e.g. `LLM_API_KEY=ollama`) if your local server ignores authentication.
 
 > Never commit API keys. Use environment variables or your host's secrets manager. CI also runs Gitleaks secret scanning on every push and PR - see [SECURITY.md](SECURITY.md) for what to do if one ever slips through.
 
@@ -1020,11 +1024,11 @@ Built for the open source community
 - **Frontend API:** Open http://localhost:3000 (or the ports outputted in your terminal) to verify that the interface is running.
 
 
-###Common Pitfalls
-- **Virtual Environment Inaactive:** If dependencies fail to install or `uvicorn` is not working then make sure there is a proper virtual environment set up
+### Common Pitfalls
+- **Virtual Environment Inactive:** If dependencies fail to install or `uvicorn` is not working then make sure there is a proper virtual environment set up.
 
--**Missing `.env` File:** If the backend throws configuration or database errors make sure that `.env` is imported from `.env.example`.
+- **Missing `.env` File:** If the backend throws configuration or database errors make sure that `.env` is copied from `.env.example`.
 
--**Port Conflicts:** Ensure ports 8000 and 3000 are free to use.
+- **Port Conflicts:** Ensure ports 8000 and 3000 are free to use.
 
 </div>
