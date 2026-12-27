@@ -183,6 +183,19 @@ CODE_ASSISTANT_OPERATION_DURATION_SECONDS = Histogram(
     labelnames=("operation",),
 )
 
+AST_ANALYSES_TOTAL = Counter(
+    "qyverixai_ast_analyses_total",
+    "Total number of Python AST analyzer executions, labelled by entrypoint and outcome.",
+    labelnames=("entrypoint", "outcome"),
+)
+
+AST_ANALYSIS_DURATION_SECONDS = Histogram(
+    "qyverixai_ast_analysis_duration_seconds",
+    "Latency of Python AST analyzer executions in seconds, labelled by entrypoint.",
+    labelnames=("entrypoint",),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+
 AUDIT_OPERATIONS_TOTAL = Counter(
     "qyverixai_audit_operations_total",
     "Total number of audit service operations executed, labelled by operation and status.",
