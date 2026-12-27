@@ -76,3 +76,34 @@ def test_readiness_error_payload_is_sanitized():
     error = r.json()["checks"]["database"]["error"]
     assert "\n" not in error
     assert len(error) <= health._MAX_DB_ERROR_LENGTH
+
+
+def test_sanitize_db_error_redacts_single_line_dsn_credentials():
+    exc = RuntimeError("postgresql://admin:supersecret@db.internal:5432/app failed")
+    result = health._sanitize_db_error(exc)
+    assert "supersecret" not in result
+    assert "admin" not in result
+    assert "postgresql://***:***@db.internal:5432/app" in result
+
+
+def test_sanitize_db_error_redacts_inline_key_value_secrets():
+    exc = RuntimeError(
+        "connect failed password=hunter2 token='abc123' api_key:xyz_999"
+    )
+    result = health._sanitize_db_error(exc)
+    assert "hunter2" not in result
+    assert "abc123" not in result
+    assert "xyz_999" not in result
+    assert "password=***" in result
+    assert "token=***" in result
+    assert "api_key:***" in result
+
+
+def test_check_database_rejects_invalid_timeout_values():
+    for bad_timeout in (0, -1.5, float("nan"), float("inf"), True):
+        try:
+            health._check_database(timeout_seconds=bad_timeout)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"Expected ValueError for timeout={bad_timeout!r}")
