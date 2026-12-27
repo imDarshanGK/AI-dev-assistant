@@ -4,6 +4,7 @@ import pytest
 from app.database import Base, get_db
 from app.main import app
 from app.models import AuditLog, SharedSnippet, User
+from app.routers.share import _build_share_record, _is_share_expired, _parse_created_at
 from app.security import get_current_user
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select, text
@@ -431,3 +432,49 @@ def test_get_share_raw_sql_fallback_rejects_malformed_created_at(client):
 
     assert resp.status_code == 404
     assert "not found" in resp.json()["detail"].lower()
+
+
+def test_parse_created_at_normalizes_naive_datetime_to_utc():
+    value = datetime(2026, 12, 20, 10, 30)
+    parsed = _parse_created_at(value)
+
+    assert parsed == value.replace(tzinfo=UTC)
+    assert parsed.tzinfo == UTC
+
+
+def test_parse_created_at_supports_legacy_timestamp():
+    value = "2026-12-26 10:30:00.000000"
+    parsed = _parse_created_at(value)
+
+    assert parsed == datetime(2026, 12, 26, 10, 30, tzinfo=UTC)
+
+
+def test_parse_created_at_rejects_malformed_timestamp():
+    assert _parse_created_at("not-a-timestamp") is None
+
+
+def test_is_share_expired_checks_seven_day_limit():
+    expired = datetime.now(UTC) - timedelta(days=8)
+    recent = datetime.now(UTC) - timedelta(days=1)
+
+    assert _is_share_expired(expired) is True
+    assert _is_share_expired(recent) is False
+
+
+def test_build_share_record_preserves_response_shape():
+    created_at = datetime(2026, 12, 26, 10, 30, tzinfo=UTC)
+
+    response = _build_share_record(
+        token="test-token",
+        user_id=42,
+        code="print('hello')",
+        result_json='{"ok": true}',
+        created_at=created_at,
+    )
+
+    assert response.id == "test-token"
+    assert response.user_id == 42
+    assert response.action == "share"
+    assert response.code == "print('hello')"
+    assert response.result == {"ok": True}
+    assert response.created_at == created_at.isoformat()
