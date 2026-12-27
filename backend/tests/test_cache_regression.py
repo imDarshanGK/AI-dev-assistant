@@ -268,3 +268,77 @@ def test_cache_set_rejects_malformed_payload():
     for bad_payload in (None, "raw", ["list"], 42, {"bad": object()}):
         with pytest.raises(CacheValidationError):
             cache.set("analyze:v1", "valid_key", bad_payload)  # type: ignore[arg-type]
+
+
+def test_cache_preserves_recently_accessed_entry():
+    cache = make_cache()
+
+    with (
+        patch("app.services.cache.settings.cache_enabled", True),
+        patch("app.services.cache.settings.cache_ttl_seconds", 60),
+        patch("app.services.cache.settings.cache_max_entries", 3),
+    ):
+        cache.set("ns", "code_1", {"v": 1})
+        cache.set("ns", "code_2", {"v": 2})
+        cache.set("ns", "code_3", {"v": 3})
+
+        assert cache.get("ns", "code_1") == {"v": 1}
+
+        cache.set("ns", "code_4", {"v": 4})
+
+        assert cache.get("ns", "code_2") is None
+        assert cache.get("ns", "code_1") == {"v": 1}
+        assert cache.get("ns", "code_3") == {"v": 3}
+        assert cache.get("ns", "code_4") == {"v": 4}
+
+
+def test_cache_preserves_payload_when_redis_fails():
+    cache = make_cache()
+    redis_client = MagicMock()
+
+    redis_client.setex.side_effect = ConnectionError("Redis unavailable")
+    redis_client.get.side_effect = ConnectionError("Redis unavailable")
+
+    cache._redis_client = redis_client
+    cache._backend = "redis"
+
+    payload = {"result": "cached response"}
+
+    with (
+        patch("app.services.cache.settings.cache_enabled", True),
+        patch("app.services.cache.settings.cache_ttl_seconds", 60),
+        patch("app.services.cache.settings.cache_max_entries", 100),
+    ):
+        cache.set("ns", "code", payload)
+
+        assert cache.get("ns", "code") == payload
+
+        redis_client.setex.assert_called_once()
+        redis_client.get.assert_called_once()
+
+
+def test_cache_redis_successful_read_and_write():
+    cache = make_cache()
+    redis_client = MagicMock()
+
+    cache._redis_client = redis_client
+    cache._backend = "redis"
+
+    payload = {"result": "success"}
+    redis_client.get.return_value = b'{"result": "success"}'
+
+    with (
+        patch("app.services.cache.settings.cache_enabled", True),
+        patch("app.services.cache.settings.cache_ttl_seconds", 60),
+    ):
+        cache_key = cache._make_key("ns", "code")
+
+        cache.set("ns", "code", payload)
+
+        redis_client.setex.assert_called_once_with(
+            cache_key, 60, '{"result": "success"}'
+        )
+
+        assert cache.get("ns", "code") == payload
+
+        redis_client.get.assert_called_once_with(cache_key)
