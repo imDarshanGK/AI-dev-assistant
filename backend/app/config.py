@@ -33,6 +33,7 @@ def _float_env(name: str, default: float) -> float:
     except ValueError:
         return default
 
+
 def _positive_float_env(name: str, default: float) -> float:
     raw_value = os.getenv(name)
     if raw_value is None:
@@ -47,7 +48,6 @@ def _positive_float_env(name: str, default: float) -> float:
         return default
 
 
-
 def _bool_env(name: str, default: bool) -> bool:
     raw_value = os.getenv(name)
     if raw_value is None:
@@ -57,6 +57,7 @@ def _bool_env(name: str, default: bool) -> bool:
 
 class Settings:
     """Application settings loaded from environment variables."""
+
     ai_provider: str = os.getenv("AI_PROVIDER", "rule-based")
     ai_model: str = os.getenv("AI_MODEL", "local-rule-engine-v1")
     max_code_chars: int = _int_env("MAX_CODE_CHARS", 20000)

@@ -91,9 +91,7 @@ async def test_llm_analysis_client_aborts_slow_request_and_keeps_error_contract(
 
     async def slow_handler(request: httpx.Request) -> httpx.Response:
         await asyncio.sleep(0.25)
-        return httpx.Response(
-            200, json={"choices": [{"message": {"content": "late"}}]}
-        )
+        return httpx.Response(200, json={"choices": [{"message": {"content": "late"}}]})
 
     transport = httpx.MockTransport(slow_handler)
     real_async_client = httpx.AsyncClient
@@ -137,8 +135,7 @@ def test_configured_provider_timeout_falls_back_cleanly_with_stable_shapes(monke
         assert chat_res.status_code == 200
         chat_body = chat_res.json()
         assert (
-            isinstance(chat_body.get("response"), str)
-            and chat_body["response"].strip()
+            isinstance(chat_body.get("response"), str) and chat_body["response"].strip()
         )
 
         # 2) POST /chat/message falls back cleanly with stable metadata

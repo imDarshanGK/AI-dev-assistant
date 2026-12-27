@@ -325,13 +325,13 @@ class LLMAnalysisClient:
             retry_after: float | None = None
             try:
                 async with httpx.AsyncClient(timeout=resolved_timeout) as client:
-                 try:
-                     response = await asyncio.wait_for(
-                         client.post(url, headers=headers, json=payload),
-                         timeout=resolved_timeout,
-                     )
-                 except asyncio.TimeoutError as exc:
-                     raise httpx.TimeoutException("LLM request timed out") from exc
+                    try:
+                        response = await asyncio.wait_for(
+                            client.post(url, headers=headers, json=payload),
+                            timeout=resolved_timeout,
+                        )
+                    except asyncio.TimeoutError as exc:
+                        raise httpx.TimeoutException("LLM request timed out") from exc
 
                 response.raise_for_status()
                 return self._parse_completion_response(response)
@@ -504,7 +504,7 @@ class LLMAnalysisClient:
         )
 
         try:
-             return await self._chat_completion(
+            return await self._chat_completion(
                 [
                     {"role": "system", "content": prompt},
                     {
