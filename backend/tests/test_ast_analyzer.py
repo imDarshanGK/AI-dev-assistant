@@ -90,6 +90,24 @@ def test_no_false_positive_ast_literal_eval():
     assert "Eval Usage" not in issues
 
 
+def test_eval_exec_no_false_positives_in_bug_detection():
+    from app.services.code_assistant import run_bug_detection
+
+    safe_code = (
+        '"""Example: eval(x) and exec(y) in docstring."""\n'
+        "x = model.eval()\n"
+        "# eval(x) is dangerous\n"
+        "cursor.exec('SELECT 1')\n"
+        "# exec(code)\n"
+    )
+    types = [issue["type"] for issue in run_bug_detection(safe_code, "Python")]
+    assert "Eval Usage" not in types
+    assert "Exec Usage" not in types
+
+    nested_types = [issue["type"] for issue in run_bug_detection("print(eval(x))\n", "Python")]
+    assert "Eval Usage" in nested_types
+
+
 # ── Builtin Shadowing ─────────────────────────────────────────────────────────
 
 

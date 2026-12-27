@@ -368,15 +368,7 @@ BUG_PATTERNS: list[BugPattern] = [
         "`eval()` executes arbitrary code — severe security risk.",
         "Replace with `ast.literal_eval()` for safe expression evaluation.",
         "error",
-        ["Python", "JavaScript"],
-    ),
-    BugPattern(
-        "Exec Usage",
-        r"\bexec\s*\(",
-        "`exec()` runs arbitrary code strings — critical security vulnerability.",
-        "Refactor logic to avoid dynamic code execution entirely.",
-        "error",
-        ["Python"],
+        ["JavaScript"],
     ),
     BugPattern(
         "Mutable Default Arg",
