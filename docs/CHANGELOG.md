@@ -54,6 +54,9 @@ All notable changes to QyverixAI are documented in this file.
   `480px`, and short-height landscape mobile) in `frontend/index.html` and
   fixed `601px–900px` workspace/panel grid stacking and control wrapping across
   tablet and mobile viewports (#1348).
+- Python dependency extraction no longer reports standard library modules such
+  as `datetime` as third-party packages, and it now finds every package in
+  `import a, b`. Both lists feed the vulnerability lookup.
 - Hardened API, timeout, provider, and `localStorage` persistence error handling
   in `frontend/index.html` and `frontend/security-utils.js` (`parseJsonSafely`,
   `safeStorageGetJson`, `safeStorageSetJson`, `classifyApiError`,
