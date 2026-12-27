@@ -13,11 +13,21 @@ from .upload_config import (
 logger = logging.getLogger(__name__)
 
 
+def _raise_upload_error(message_key: str, detail: str = "") -> None:
+    """Raise a ``ValueError`` using a shared upload error message."""
+    raise ValueError(f"{UPLOAD_ERROR_MESSAGES[message_key]}{detail}")
+
+
 def _clean_filename(filename: str) -> str:
     """Validate string filename inputs before inspecting suffixes."""
     if not isinstance(filename, str) or "\x00" in filename:
-        raise ValueError(UPLOAD_ERROR_MESSAGES["invalid_extension"])
+        _raise_upload_error("invalid_extension")
     return filename.strip()
+
+
+def _filename_suffixes(filename: str) -> list[str]:
+    """Return the lowercased suffixes of a validated filename."""
+    return [suffix.lower() for suffix in Path(_clean_filename(filename)).suffixes]
 
 
 def _validate_content_bytes(file_content: bytes) -> bytes:
@@ -29,19 +39,16 @@ def _validate_content_bytes(file_content: bytes) -> bytes:
 
 def get_file_extension(filename: str) -> str:
     """Return the lowercased file extension for a validated filename."""
-    cleaned = _clean_filename(filename)
-    return Path(cleaned).suffix.lower()
+    suffixes = _filename_suffixes(filename)
+    return suffixes[-1] if suffixes else ""
 
 
 def has_double_extension(filename: str) -> bool:
     """Return True when an earlier filename suffix is a blocked extension."""
-    cleaned = _clean_filename(filename)
-    suffixes = Path(cleaned).suffixes
-
-    if len(suffixes) <= 1:
-        return False
-
-    return any(ext.lower() in BLOCKED_EXTENSIONS for ext in suffixes[:-1])
+    suffixes = _filename_suffixes(filename)
+    return len(suffixes) > 1 and any(
+        extension in BLOCKED_EXTENSIONS for extension in suffixes[:-1]
+    )
 
 
 def validate_file_extension(filename: str) -> str:
@@ -49,16 +56,14 @@ def validate_file_extension(filename: str) -> str:
     extension = get_file_extension(filename)
 
     if not extension:
-        raise ValueError(UPLOAD_ERROR_MESSAGES["invalid_extension"])
+        _raise_upload_error("invalid_extension")
 
-    if has_double_extension(filename):
-        raise ValueError(UPLOAD_ERROR_MESSAGES["blocked_file"])
-
-    if extension in BLOCKED_EXTENSIONS:
-        raise ValueError(UPLOAD_ERROR_MESSAGES["blocked_file"])
+    if extension in BLOCKED_EXTENSIONS or has_double_extension(filename):
+        _raise_upload_error("blocked_file")
 
     if extension not in ALLOWED_EXTENSIONS:
-        raise ValueError(UPLOAD_ERROR_MESSAGES["invalid_extension"])
+        _raise_upload_error("invalid_extension")
+
     return extension
 
 
@@ -71,18 +76,17 @@ def detect_mime_type(file_content: bytes) -> str:
 
 def validate_mime_type(ext: str, filecontent: bytes) -> str:
     """Verify the detected MIME type is permitted for ``ext``."""
-    if not isinstance(ext, str):
-        raise ValueError(UPLOAD_ERROR_MESSAGES["invalid_extension"])
-    allowed_mimes = ALLOWED_MIME_TYPES.get(ext.strip().lower())
+    allowed_mimes = (
+        ALLOWED_MIME_TYPES.get(ext.strip().lower()) if isinstance(ext, str) else None
+    )
     if not allowed_mimes:
-        raise ValueError(UPLOAD_ERROR_MESSAGES["invalid_extension"])
+        _raise_upload_error("invalid_extension")
 
     detected_mime = detect_mime_type(filecontent)
     logger.debug("Detected MIME Type: %s", detected_mime)
     if detected_mime not in allowed_mimes:
-        raise ValueError(
-            f"{UPLOAD_ERROR_MESSAGES['invalid_mime']} "
-            f"Detected MIME Type : {detected_mime}"
+        _raise_upload_error(
+            "invalid_mime", detail=f" Detected MIME Type : {detected_mime}"
         )
     return detected_mime
 
