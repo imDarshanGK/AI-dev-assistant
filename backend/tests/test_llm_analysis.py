@@ -391,6 +391,35 @@ class TestAnalyzeCodeStructured:
         mock_sleep.assert_awaited()
 
     @pytest.mark.asyncio
+    async def test_stops_retrying_when_llm_is_disabled_between_attempts(
+        self, enabled_client, monkeypatch
+    ):
+        patcher, mock_client = _patch_httpx(
+            _make_llm_response("not json")
+        )
+
+        async def disable_llm(_delay):
+            monkeypatch.setattr(
+                "app.services.llm_analysis.settings.llm_enabled", False
+            )
+
+        try:
+            with (
+                patch(
+                    "app.services.llm_analysis.asyncio.sleep",
+                    new_callable=AsyncMock,
+                    side_effect=disable_llm,
+                ),
+                pytest.raises(LLMAnalysisError) as exc_info,
+            ):
+                await enabled_client.analyze_code_structured("x = 1", "Python")
+        finally:
+            patcher.stop()
+
+        assert exc_info.value.error_code == "llm_disabled"
+        assert mock_client.post.await_count == 1
+
+    @pytest.mark.asyncio
     async def test_exhausts_retries_on_persistent_invalid_json(self, enabled_client):
         # max_retries=2 -> 3 attempts
         patcher, mock_client = _patch_httpx_sequence(["bad", "still bad", "also bad"])
