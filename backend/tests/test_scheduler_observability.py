@@ -380,3 +380,44 @@ def test_session_failure_records_error_and_propagates(job, prefix, monkeypatch):
     jobs.labels.return_value.inc.assert_called_once_with()
     duration.observe.assert_called_once()
     timestamp.set.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "job, job_id, failure_event",
+    [
+        (scheduler._send_weekly_digests, "weekly_digest", "digest_job_failed"),
+        (
+            scheduler._erase_expired_accounts,
+            "erase_expired_accounts",
+            "erase_job_failed",
+        ),
+    ],
+)
+def test_rollback_failure_preserves_original_error_and_closes_session(
+    job, job_id, failure_event, monkeypatch, caplog
+):
+    monkeypatch.setattr(scheduler.settings, "digest_enabled", True)
+    db = MagicMock()
+    original = RuntimeError("job failed")
+    db.query.side_effect = original
+    db.rollback.side_effect = RuntimeError("rollback failed")
+    with (
+        patch.object(scheduler, "SessionLocal", return_value=db),
+        patch.object(scheduler, "erase_expired_user_data", side_effect=original),
+        caplog.at_level(logging.WARNING, logger=scheduler.log.name),
+    ):
+        result = job()
+
+    db.rollback.assert_called_once_with()
+    db.close.assert_called_once_with()
+    assert f"event=rollback_failed job={job_id}" in caplog.messages
+    assert any(
+        f"event={failure_event}" in record.getMessage()
+        and record.exc_info
+        and record.exc_info[1] is original
+        for record in caplog.records
+    )
+    if job_id == "weekly_digest":
+        assert result == scheduler.DigestRunResult(status="error")
+    else:
+        assert result is None
