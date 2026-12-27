@@ -621,7 +621,7 @@ function showError(msg) {
 }
 
 // ── History ──
-function saveHistory(code, mode, result) {
+function saveHistory(code, mode, _result) {
   history.unshift({
     id: Date.now(),
     preview: code.slice(0, 60).replace(/\n/g, ' ') + (code.length > 60 ? '...' : ''),

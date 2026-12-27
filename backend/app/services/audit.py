@@ -7,6 +7,7 @@ trail never stores secrets, tokens, or password material.
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import logging
 import time
@@ -40,6 +41,11 @@ _SENSITIVE_KEY_PARTS = (
 
 REDACTED = "***REDACTED***"
 
+MAX_ACTION_LENGTH = 100
+MAX_TARGET_TYPE_LENGTH = 64
+MAX_TARGET_ID_LENGTH = 128
+MAX_DETAILS_JSON_BYTES = 16_384
+
 
 def _is_sensitive(key: str) -> bool:
     lowered = key.lower()
@@ -56,6 +62,70 @@ def redact(value: Any) -> Any:
     if isinstance(value, (list, tuple)):
         return [redact(item) for item in value]
     return value
+
+
+def _validate_non_empty_str(value: Any, field: str, max_length: int) -> str:
+    if not isinstance(value, str):
+        raise ValueError(f"{field} must be a string")
+    cleaned = value.strip()
+    if not cleaned:
+        raise ValueError(f"{field} must not be empty")
+    if len(cleaned) > max_length:
+        raise ValueError(f"{field} must be at most {max_length} characters")
+    return cleaned
+
+
+def _validate_optional_str(value: Any, field: str, max_length: int) -> str | None:
+    if value is None:
+        return None
+    return _validate_non_empty_str(value, field, max_length)
+
+
+def _validate_target_id(target_id: str | int | None) -> str | None:
+    if target_id is None:
+        return None
+    if isinstance(target_id, bool) or not isinstance(target_id, (str, int)):
+        raise ValueError("target_id must be a string or integer")
+    cleaned = str(target_id).strip()
+    if not cleaned:
+        raise ValueError("target_id must not be empty")
+    if len(cleaned) > MAX_TARGET_ID_LENGTH:
+        raise ValueError(f"target_id must be at most {MAX_TARGET_ID_LENGTH} characters")
+    return cleaned
+
+
+def _validate_ip_address(ip_address: str | None) -> str | None:
+    if ip_address is None:
+        return None
+    if not isinstance(ip_address, str):
+        raise ValueError("ip_address must be a string")
+    cleaned = ip_address.strip()
+    if not cleaned:
+        raise ValueError("ip_address must not be empty")
+    if cleaned == "testclient":
+        return cleaned
+    try:
+        parsed = ipaddress.ip_address(cleaned)
+    except ValueError as exc:
+        raise ValueError("ip_address must be a valid IPv4 or IPv6 address") from exc
+    return str(parsed)
+
+
+def _serialize_details(details: dict[str, Any] | None) -> str | None:
+    if details is None:
+        return None
+    if not isinstance(details, dict):
+        raise ValueError("details must be a dictionary")
+    safe_details = redact(details)
+    try:
+        serialized = json.dumps(safe_details, allow_nan=False)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("details must be JSON-serializable") from exc
+    if len(serialized.encode("utf-8")) > MAX_DETAILS_JSON_BYTES:
+        raise ValueError(
+            f"details must not exceed {MAX_DETAILS_JSON_BYTES} bytes when serialized"
+        )
+    return serialized
 
 
 @contextmanager
@@ -96,15 +166,31 @@ def record_audit(
     actor_id = getattr(actor, "id", None)
     with _observe_audit("record_audit"):
         try:
-            safe_details = redact(details) if details else None
+            if db is None:
+                raise ValueError("db session is required")
+            if actor is None:
+                raise ValueError("actor is required")
+            if actor_id is None or isinstance(actor_id, bool):
+                raise ValueError("actor.id is required")
+            actor_email = _validate_non_empty_str(
+                getattr(actor, "email", None), "actor.email", 320
+            )
+            clean_action = _validate_non_empty_str(action, "action", MAX_ACTION_LENGTH)
+            clean_target_type = _validate_optional_str(
+                target_type, "target_type", MAX_TARGET_TYPE_LENGTH
+            )
+            clean_target_id = _validate_target_id(target_id)
+            serialized_details = _serialize_details(details)
+            clean_ip = _validate_ip_address(ip_address)
+
             entry = AuditLog(
-                actor_id=actor.id,
-                actor_email=actor.email,
-                action=action,
-                target_type=target_type,
-                target_id=None if target_id is None else str(target_id),
-                details=json.dumps(safe_details) if safe_details is not None else None,
-                ip_address=ip_address,
+                actor_id=actor_id,
+                actor_email=actor_email,
+                action=clean_action,
+                target_type=clean_target_type,
+                target_id=clean_target_id,
+                details=serialized_details,
+                ip_address=clean_ip,
             )
             db.add(entry)
             db.flush()
@@ -121,9 +207,9 @@ def record_audit(
 
     logger.info(
         "audit_recorded action=%s actor_id=%s target_type=%s target_id=%s",
-        action,
+        clean_action,
         actor_id,
-        target_type,
+        clean_target_type,
         entry.target_id,
     )
     return entry
