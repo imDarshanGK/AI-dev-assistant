@@ -14,6 +14,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
 
+from sqlalchemy.exc import IntegrityError, OperationalError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from ..models import AuditLog, User
@@ -44,6 +45,21 @@ REDACTED = "***REDACTED***"
 def _is_sensitive(key: str) -> bool:
     lowered = key.lower()
     return any(part in lowered for part in _SENSITIVE_KEY_PARTS)
+
+
+def _classify_audit_error(exc: Exception) -> str:
+    """Map an audit persistence exception to a stable, non-leaking reason label."""
+    if isinstance(exc, TimeoutError):
+        return "timeout"
+    if isinstance(exc, IntegrityError):
+        return "integrity_error"
+    if isinstance(exc, OperationalError):
+        return "persistence_unavailable"
+    if isinstance(exc, SQLAlchemyError):
+        return "persistence_error"
+    if isinstance(exc, (TypeError, ValueError)):
+        return "serialization_error"
+    return "unexpected_error"
 
 
 def redact(value: Any) -> Any:
@@ -109,13 +125,14 @@ def record_audit(
             db.add(entry)
             db.flush()
         except Exception as exc:
+            reason = _classify_audit_error(exc)
             logger.error(
-                "audit_record_failed action=%s actor_id=%s target_type=%s error_type=%s",
+                "audit_record_failed reason=%s action=%s actor_id=%s target_type=%s error_type=%s",
+                reason,
                 action,
                 actor_id,
                 target_type,
                 type(exc).__name__,
-                exc_info=True,
             )
             raise
 
