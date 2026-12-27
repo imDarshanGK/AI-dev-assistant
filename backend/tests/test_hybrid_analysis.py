@@ -1,4 +1,3 @@
-
 """
 Unit + API tests for hybrid rule+LLM analysis (issue #1737).
 
