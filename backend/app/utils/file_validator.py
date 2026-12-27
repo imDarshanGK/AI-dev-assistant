@@ -81,7 +81,7 @@ def validate_mime_type(ext: str, filecontent: bytes) -> str:
     logger.debug("Detected MIME Type: %s", detected_mime)
     if detected_mime not in allowed_mimes:
         raise ValueError(
-            f"{UPLOAD_ERROR_MESSAGES['invalid_mime']}"
+            f"{UPLOAD_ERROR_MESSAGES['invalid_mime']} "
             f"Detected MIME Type : {detected_mime}"
         )
     return detected_mime

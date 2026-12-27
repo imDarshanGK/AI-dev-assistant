@@ -211,3 +211,21 @@ def test_upload_validate_route_integration_empty_and_uppercase():
     assert ok_resp.status_code == 200
     assert ok_resp.json()["success"] is True
     assert ok_resp.json()["filename"] == "HELLO.PY"
+
+
+def test_unsupported_type_message_lists_every_allowed_extension():
+    message = UPLOAD_ERROR_MESSAGES["invalid_extension"]
+    listed = message.split("Allowed types: ")[1].split(", ")
+    assert listed == ALLOWED_EXTENSIONS
+
+
+def test_invalid_mime_message_separates_sentences(monkeypatch):
+    monkeypatch.setattr(
+        file_validator, "detect_mime_type", lambda _b: "application/pdf"
+    )
+    expected = (
+        f"{UPLOAD_ERROR_MESSAGES['invalid_mime']} "
+        "Detected MIME Type : application/pdf"
+    )
+    with pytest.raises(ValueError, match=re.escape(expected)):
+        file_validator.validate_mime_type(".py", b"content")
