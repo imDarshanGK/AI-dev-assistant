@@ -554,6 +554,7 @@ BUG_PATTERNS: list[BugPattern] = [
         "Add `await` or attach `.catch()` to handle rejections.",
         "error",
         ["JavaScript", "TypeScript"],
+        detector="promise_not_awaited",
     ),
     BugPattern(
         "InnerHTML XSS",
@@ -928,6 +929,11 @@ def _iter_js_tokens(code: str, punctuation: str = "") -> Iterator[tuple[str, str
                 if code[i] == ch:
                     i += 1
                     break
+                if code[i] == "\n" and ch != "`":
+                    # Quoted strings cannot span lines. Stopping here keeps a
+                    # stray quote, such as the one in the regex literal /'/,
+                    # from hiding the rest of the file.
+                    break
                 i += 1
             continue
 
@@ -1014,6 +1020,136 @@ def _await_lines_outside_try(code: str) -> list[int]:
         if line_no not in flagged:
             flagged.append(line_no)
     return flagged
+
+
+def _pair_brackets(tokens: list[tuple[str, str, int]]) -> dict[int, int]:
+    """Map the token index of every matched bracket to its partner, both ways."""
+    pairs: dict[int, int] = {}
+    open_indexes: list[int] = []
+    for index, (kind, value, _) in enumerate(tokens):
+        if kind == "ident":
+            continue
+        if value in "([{":
+            open_indexes.append(index)
+        elif value in ")]}" and open_indexes:
+            open_index = open_indexes.pop()
+            pairs[open_index] = index
+            pairs[index] = open_index
+    return pairs
+
+
+def _closers_followed_by_catch(
+    tokens: list[tuple[str, str, int]], pairs: dict[int, int]
+) -> set[int]:
+    """Return each ``)`` that has ``.catch(...)`` later in its call chain."""
+    caught: set[int] = set()
+    for close_index in sorted((i for i in pairs if pairs[i] < i), reverse=True):
+        name_index = close_index + 2
+        if (
+            _token_is(tokens, close_index + 1, "punct", ".")
+            and name_index < len(tokens)
+            and tokens[name_index][0] == "ident"
+            and _token_is(tokens, name_index + 1, "punct", "(")
+            and name_index + 1 in pairs
+            and (tokens[name_index][1] == "catch" or pairs[name_index + 1] in caught)
+        ):
+            caught.add(close_index)
+    return caught
+
+
+def _call_chain_starts(
+    tokens: list[tuple[str, str, int]], pairs: dict[int, int]
+) -> dict[int, int]:
+    """Map each name to the first token of its chain (``a.b().name`` -> ``a``)."""
+    starts: dict[int, int] = {}
+    for index, (kind, _, _) in enumerate(tokens):
+        if kind != "ident":
+            continue
+        starts[index] = index
+        if index >= 2 and _token_is(tokens, index - 1, "punct", "."):
+            previous = index - 2
+            if tokens[previous][1] in (")", "]"):
+                previous = pairs.get(previous, 0) - 1
+            starts[index] = starts.get(previous, index)
+    return starts
+
+
+def _result_is_passed_on(tokens: list[tuple[str, str, int]], start: int) -> bool:
+    """Return True if the expression at ``start`` is awaited or returned."""
+    if start == 0:
+        return False
+    kind, value, position = tokens[start - 1]
+    if kind == "ident":
+        return value in ("await", "return")
+    # `() => fetch(url)` returns the promise to the caller.
+    return value == ">" and start > 1 and tokens[start - 2][1:] == ("=", position - 1)
+
+
+def _handled_brackets(tokens: list[tuple[str, str, int]]) -> set[int]:
+    """Return each ``(`` or ``[`` whose promise is awaited, returned or caught.
+
+    A bracket inside a handled one is handled too, so both requests in
+    ``await Promise.all([fetch(a), fetch(b)])`` count. A ``{`` ends that,
+    because a function body does not pass its promises on. Every step is a
+    single pass, so the cost stays linear however deeply the calls nest.
+    """
+    pairs = _pair_brackets(tokens)
+    caught = _closers_followed_by_catch(tokens, pairs)
+    chain_starts = _call_chain_starts(tokens, pairs)
+    handled: set[int] = set()
+    enclosing: list[int] = []
+
+    for index, (kind, value, _) in enumerate(tokens):
+        if index not in pairs:
+            continue
+        if pairs[index] < index:
+            enclosing.pop()
+            continue
+        if value != "{":
+            start = index
+            if index > 0 and tokens[index - 1][1] not in ("await", "return"):
+                start = chain_starts.get(index - 1, index)
+                if start > 0 and _token_is(tokens, start - 1, "ident", "new"):
+                    start -= 1
+            if (
+                pairs[index] in caught
+                or _result_is_passed_on(tokens, start)
+                or (enclosing and enclosing[-1] in handled)
+            ):
+                handled.add(index)
+        enclosing.append(index)
+    return handled
+
+
+def _unhandled_promise_lines(code: str) -> list[int]:
+    """Return lines of ``fetch()`` / ``new Promise()`` left without handling.
+
+    A promise stored in a variable is still reported: following it to a later
+    ``await`` would need data-flow analysis.
+    """
+    tokens = list(_iter_js_tokens(code, punctuation="()[].=>"))
+    handled = _handled_brackets(tokens)
+
+    def unhandled() -> Iterator[int]:
+        line_no = 1
+        scanned = 0
+        for index, (kind, value, position) in enumerate(tokens):
+            if kind != "ident":
+                continue
+            if value == "fetch":
+                open_index = index + 1
+            elif value == "new" and _token_is(tokens, index + 1, "ident", "Promise"):
+                open_index = index + 2
+            else:
+                continue
+            if not _token_is(tokens, open_index, "punct", "("):
+                continue
+            if open_index not in handled:
+                line_no += code.count("\n", scanned, position)
+                scanned = position
+                yield line_no
+
+    return _unique_lines(unhandled())
 
 
 @dataclass
@@ -1168,6 +1304,7 @@ def _malformed_for_loop_lines(code: str) -> list[int]:
 
 
 _BUG_DETECTORS = {
+    "promise_not_awaited": _unhandled_promise_lines,
     "await_without_try_catch": _await_lines_outside_try,
     "semicolon_after_loop": _semicolon_after_loop_lines,
     "malformed_for_loop": _malformed_for_loop_lines,

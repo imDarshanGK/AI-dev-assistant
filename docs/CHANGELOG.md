@@ -44,6 +44,9 @@ All notable changes to QyverixAI are documented in this file.
   parse failures.
 
 ### Fixed
+- `Promise Not Awaited` no longer reports a `fetch()` or `new Promise()` that is
+  awaited, returned or followed by `.catch()`, including chains split over
+  several lines and calls inside `await Promise.all([...])`.
 - `POST /history/` now returns 422 instead of 500 for text that is not valid
   Unicode, and `GET /history/search` treats `%`, `_` and `\` as plain text
   instead of `LIKE` wildcards (#1308).
