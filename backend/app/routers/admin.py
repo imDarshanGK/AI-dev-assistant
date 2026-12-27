@@ -7,6 +7,8 @@ trail of who did what and when.
 
 import json
 import logging
+import time
+from contextlib import contextmanager
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
 from sqlalchemy import select
@@ -15,6 +17,11 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..models import AuditLog, User
+from ..observability import (
+    ADMIN_OPERATION_DURATION_SECONDS,
+    ADMIN_OPERATIONS_TOTAL,
+    metrics_enabled,
+)
 from ..schemas import AuditLogRecord, MessageResponse, RoleUpdateRequest
 from ..security import require_admin
 from ..services.audit import record_audit
@@ -27,6 +34,58 @@ router = APIRouter(prefix="/admin", tags=["Admin"])
 
 def _client_ip(request: Request) -> str | None:
     return request.client.host if request.client else None
+
+
+_ADMIN_HTTP_RESULTS = {
+    400: "rejected",
+    404: "not_found",
+    503: "db_error",
+}
+
+
+@contextmanager
+def _observe_admin_op(operation: str, actor_id: int):
+    start = time.perf_counter()
+    result = "success"
+    try:
+        yield
+    except HTTPException as exc:
+        result = _ADMIN_HTTP_RESULTS.get(exc.status_code, "error")
+        raise
+    except Exception as exc:
+        result = "error"
+        duration_ms = (time.perf_counter() - start) * 1000
+        logger.error(
+            "admin_operation_failed operation=%s actor_id=%s error_type=%s duration_ms=%.2f",
+            operation,
+            actor_id,
+            type(exc).__name__,
+            duration_ms,
+        )
+        raise
+    finally:
+        elapsed = time.perf_counter() - start
+        duration_ms = elapsed * 1000
+        if result == "success":
+            logger.info(
+                "admin_operation_completed operation=%s actor_id=%s duration_ms=%.2f",
+                operation,
+                actor_id,
+                duration_ms,
+            )
+        elif result in {"rejected", "not_found"}:
+            logger.warning(
+                "admin_operation_rejected operation=%s actor_id=%s result=%s duration_ms=%.2f",
+                operation,
+                actor_id,
+                result,
+                duration_ms,
+            )
+        if metrics_enabled():
+            ADMIN_OPERATIONS_TOTAL.labels(operation=operation, result=result).inc()
+            ADMIN_OPERATION_DURATION_SECONDS.labels(operation=operation).observe(
+                elapsed
+            )
 
 
 def _db_unavailable(operation: str, actor_id: int, exc: Exception) -> HTTPException:
@@ -99,17 +158,18 @@ def list_audit_logs(
     db: Session = Depends(get_db),
 ):
     """Return audit entries, newest first. Admin only."""
-    query = select(AuditLog).order_by(AuditLog.id.desc())
-    if action is not None:
-        query = query.where(AuditLog.action == action)
-    if actor_id is not None:
-        query = query.where(AuditLog.actor_id == actor_id)
+    with _observe_admin_op("list_audit_logs", admin.id):
+        query = select(AuditLog).order_by(AuditLog.id.desc())
+        if action is not None:
+            query = query.where(AuditLog.action == action)
+        if actor_id is not None:
+            query = query.where(AuditLog.actor_id == actor_id)
 
-    try:
-        entries = db.execute(query.limit(limit).offset(offset)).scalars().all()
-    except SQLAlchemyError as exc:
-        raise _db_unavailable("list_audit_logs", admin.id, exc) from exc
-    return [_to_record(entry) for entry in entries]
+        try:
+            entries = db.execute(query.limit(limit).offset(offset)).scalars().all()
+        except SQLAlchemyError as exc:
+            raise _db_unavailable("list_audit_logs", admin.id, exc) from exc
+        return [_to_record(entry) for entry in entries]
 
 
 @router.put("/users/{user_id}/role", response_model=MessageResponse)
@@ -121,27 +181,28 @@ def update_user_role(
     db: Session = Depends(get_db),
 ):
     """Grant or revoke a user's admin role, recording the change in the audit log."""
-    user = _get_user_or_404(db, user_id, admin.id)
+    with _observe_admin_op("update_user_role", admin.id):
+        user = _get_user_or_404(db, user_id, admin.id)
 
-    previous = user.is_admin
-    user.is_admin = payload.is_admin
-    try:
-        record_audit(
-            db,
-            actor=admin,
-            action="user.role_update",
-            target_type="user",
-            target_id=user.id,
-            details={"from": previous, "to": payload.is_admin, "email": user.email},
-            ip_address=_client_ip(request),
+        previous = user.is_admin
+        user.is_admin = payload.is_admin
+        try:
+            record_audit(
+                db,
+                actor=admin,
+                action="user.role_update",
+                target_type="user",
+                target_id=user.id,
+                details={"from": previous, "to": payload.is_admin, "email": user.email},
+                ip_address=_client_ip(request),
+            )
+            db.commit()
+        except SQLAlchemyError as exc:
+            db.rollback()
+            raise _db_unavailable("update_user_role", admin.id, exc) from exc
+        return MessageResponse(
+            message=f"User {user_id} admin role set to {payload.is_admin}."
         )
-        db.commit()
-    except SQLAlchemyError as exc:
-        db.rollback()
-        raise _db_unavailable("update_user_role", admin.id, exc) from exc
-    return MessageResponse(
-        message=f"User {user_id} admin role set to {payload.is_admin}."
-    )
 
 
 @router.delete("/users/{user_id}", response_model=MessageResponse)
@@ -152,29 +213,30 @@ def delete_user(
     db: Session = Depends(get_db),
 ):
     """Delete a user account, recording the action in the audit log."""
-    if user_id == admin.id:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Admins cannot delete their own account",
-        )
+    with _observe_admin_op("delete_user", admin.id):
+        if user_id == admin.id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Admins cannot delete their own account",
+            )
 
-    user = _get_user_or_404(db, user_id, admin.id)
+        user = _get_user_or_404(db, user_id, admin.id)
 
-    email = user.email
-    try:
-        delete_user_shares(db, user_id)
-        db.delete(user)
-        record_audit(
-            db,
-            actor=admin,
-            action="user.delete",
-            target_type="user",
-            target_id=user_id,
-            details={"email": email},
-            ip_address=_client_ip(request),
-        )
-        db.commit()
-    except SQLAlchemyError as exc:
-        db.rollback()
-        raise _db_unavailable("delete_user", admin.id, exc) from exc
-    return MessageResponse(message=f"User {user_id} deleted.")
+        email = user.email
+        try:
+            delete_user_shares(db, user_id)
+            db.delete(user)
+            record_audit(
+                db,
+                actor=admin,
+                action="user.delete",
+                target_type="user",
+                target_id=user_id,
+                details={"email": email},
+                ip_address=_client_ip(request),
+            )
+            db.commit()
+        except SQLAlchemyError as exc:
+            db.rollback()
+            raise _db_unavailable("delete_user", admin.id, exc) from exc
+        return MessageResponse(message=f"User {user_id} deleted.")

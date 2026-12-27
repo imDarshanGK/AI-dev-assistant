@@ -196,6 +196,19 @@ AUDIT_OPERATION_DURATION_SECONDS = Histogram(
     buckets=_LATENCY_BUCKETS_SECONDS,
 )
 
+ADMIN_OPERATIONS_TOTAL = Counter(
+    "qyverixai_admin_operations_total",
+    "Total number of admin router operations, labelled by operation and result.",
+    labelnames=("operation", "result"),
+)
+
+ADMIN_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_admin_operation_duration_seconds",
+    "Latency of admin router operations in seconds, labelled by operation.",
+    labelnames=("operation",),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+
 ANALYZE_CACHE_REQUESTS_TOTAL = Counter(
     "qyverixai_analyze_cache_requests_total",
     "Total number of POST /analyze/ requests, labelled by mode and cache outcome.",
