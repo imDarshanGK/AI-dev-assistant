@@ -26,6 +26,7 @@ import os
 import sys
 from unittest.mock import patch
 
+import pytest
 from fastapi.testclient import TestClient
 
 # Ensure the app package resolves the same way the rest of the suite does.
@@ -147,3 +148,23 @@ def test_metrics_endpoint_404_when_disabled(monkeypatch):
     monkeypatch.setenv("METRICS_ENABLED", "false")
     r = client.get("/metrics")
     assert r.status_code == 404
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        "",
+        "Bearer",
+        "Bearer ",
+        "s3cret",
+        "Basic s3cret",
+        "Bearer s3cre",
+        "Bearer s3cretx",
+        "Bearer s3cr\u00e9t".encode("latin-1"),
+    ],
+)
+def test_metrics_rejects_malformed_authorization(monkeypatch, header):
+    monkeypatch.setenv("METRICS_AUTH_TOKEN", "s3cret")
+    r = client.get("/metrics", headers={"Authorization": header})
+    assert r.status_code == 401
+    assert r.headers["WWW-Authenticate"] == "Bearer"
