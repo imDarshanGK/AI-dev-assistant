@@ -14,11 +14,10 @@ router = APIRouter()
     "/", response_model=SuggestionsResponse, summary="Get improvement suggestions"
 )
 async def suggest(req: CodeRequest):
-    code = sanitize_code_input(req.code).strip()
-    if not code:
-        raise HTTPException(status_code=422, detail="code must not be empty")
-    language_hint = sanitize_language_hint(req.language)
-
     with observe_analyze_latency(ENDPOINT_SUGGESTIONS):
+        code = sanitize_code_input(req.code).strip()
+        if not code:
+            raise HTTPException(status_code=422, detail="code must not be empty")
+        language_hint = sanitize_language_hint(req.language)
         lang = detect_language(code, language_hint)
         return run_suggestions(code, lang)
