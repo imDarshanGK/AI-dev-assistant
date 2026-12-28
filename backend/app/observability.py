@@ -321,6 +321,25 @@ LLM_PROVIDER_RETRIES_TOTAL = Counter(
     labelnames=("provider", "failure_type"),
 )
 
+LLM_ANALYSIS_OPERATIONS_TOTAL = Counter(
+    "qyverixai_llm_analysis_operations_total",
+    "Total number of LLM analysis service operations executed, labelled by operation and status.",
+    labelnames=("operation", "status"),
+)
+
+LLM_ANALYSIS_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_llm_analysis_operation_duration_seconds",
+    "Latency of LLM analysis service operations in seconds, labelled by operation.",
+    labelnames=("operation",),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+
+LLM_ANALYSIS_RETRIES_TOTAL = Counter(
+    "qyverixai_llm_analysis_retries_total",
+    "Total number of LLM structured analysis retries, labelled by operation.",
+    labelnames=("operation",),
+)
+
 
 def initialise_app_info(version: str, ai_provider: str) -> None:
     """Set the app_info gauge once at startup so dashboards can display it."""
@@ -569,3 +588,23 @@ def observe_upload_config_operation(
                 "duration_ms": round(elapsed * 1000, 3),
             },
         )
+
+
+UPLOAD_FILE_VALIDATIONS_TOTAL = Counter(
+    "qyverixai_upload_file_validations_total",
+    "Total number of file upload validation requests processed, labelled by outcome.",
+    labelnames=("outcome",),
+)
+
+UPLOAD_FILE_VALIDATION_DURATION_SECONDS = Histogram(
+    "qyverixai_upload_file_validation_duration_seconds",
+    "Duration of file upload validation requests in seconds, labelled by outcome.",
+    labelnames=("outcome",),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+
+UPLOAD_FILE_SIZE_BYTES = Histogram(
+    "qyverixai_upload_file_size_bytes",
+    "Size in bytes of uploaded files submitted for validation.",
+    buckets=(1024, 10240, 102400, 524288, 1048576, 5242880, 10485760),
+)
