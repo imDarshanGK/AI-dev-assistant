@@ -270,8 +270,7 @@ def test_init_db_preserves_legacy_history(
     path = tmp_path / "legacy.db"
     monkeypatch.setattr(database, "DB_PATH", str(path))
     with closing(sqlite3.connect(path)) as db:
-        db.executescript(
-            """
+        db.executescript("""
             CREATE TABLE history (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 code_hash TEXT NOT NULL,
@@ -283,8 +282,7 @@ def test_init_db_preserves_legacy_history(
             );
             INSERT INTO history (id, code_hash, language, code_preview)
             VALUES (42, 'old-hash', 'Python', 'legacy preview');
-            """
-        )
+            """)
 
     asyncio.run(database.init_db())
     legacy = asyncio.run(database.get_entry(42))
