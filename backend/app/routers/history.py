@@ -6,12 +6,18 @@ from __future__ import annotations
 
 import logging
 import sqlite3
+import time
 from collections.abc import Awaitable
 from typing import Annotated, TypeVar
 
 from fastapi import APIRouter, HTTPException, Path, Query
 from pydantic import AfterValidator, BaseModel, Field
 
+from ..observability import (
+    HISTORY_OPERATION_DURATION_SECONDS,
+    HISTORY_OPERATIONS_TOTAL,
+    metrics_enabled,
+)
 from ..services import database
 
 logger = logging.getLogger(__name__)
@@ -21,11 +27,22 @@ router = APIRouter()
 _T = TypeVar("_T")
 
 
-async def _run_history_op(operation: str, awaitable: Awaitable[_T]) -> _T:
-    """Execute a history database operation, mapping storage errors to HTTP 503."""
+async def _run_history_op(
+    operation: str,
+    awaitable: Awaitable[_T],
+    *,
+    not_found_on_falsy: bool = False,
+) -> _T:
+    """Execute a history database operation with metrics, logs, and HTTP 503 mapping."""
+    start = time.perf_counter()
+    result_label = "success"
     try:
-        return await awaitable
+        value = await awaitable
+        if not_found_on_falsy and not value:
+            result_label = "not_found"
+        return value
     except (sqlite3.Error, OSError) as exc:
+        result_label = "db_error"
         logger.error(
             "history_db_operation_failed operation=%s error_type=%s",
             operation,
@@ -36,6 +53,33 @@ async def _run_history_op(operation: str, awaitable: Awaitable[_T]) -> _T:
             status_code=503,
             detail="History database is temporarily unavailable.",
         ) from exc
+    except Exception as exc:
+        result_label = "error"
+        duration_ms = (time.perf_counter() - start) * 1000
+        logger.error(
+            "history_operation_failed operation=%s error_type=%s duration_ms=%.2f",
+            operation,
+            type(exc).__name__,
+            duration_ms,
+        )
+        raise
+    finally:
+        elapsed = time.perf_counter() - start
+        if result_label in {"success", "not_found"}:
+            logger.info(
+                "history_operation_completed operation=%s result=%s duration_ms=%.2f",
+                operation,
+                result_label,
+                elapsed * 1000,
+            )
+        if metrics_enabled():
+            HISTORY_OPERATIONS_TOTAL.labels(
+                operation=operation,
+                result=result_label,
+            ).inc()
+            HISTORY_OPERATION_DURATION_SECONDS.labels(operation=operation).observe(
+                elapsed
+            )
 
 
 SQLITE_MAX_INTEGER = 2**63 - 1
@@ -148,7 +192,11 @@ async def get_history(
 
 @router.get("/{entry_id}", response_model=HistoryDetailResponse)
 async def get_history_entry(entry_id: HistoryEntryId):
-    entry = await _run_history_op("get_entry", database.get_entry(entry_id))
+    entry = await _run_history_op(
+        "get_entry",
+        database.get_entry(entry_id),
+        not_found_on_falsy=True,
+    )
     if not entry:
         raise HTTPException(status_code=404, detail="History entry not found.")
     return entry
@@ -162,7 +210,11 @@ async def clear_history():
 
 @router.delete("/{entry_id}", response_model=dict)
 async def delete_history(entry_id: HistoryEntryId):
-    deleted = await _run_history_op("delete_entry", database.delete_entry(entry_id))
+    deleted = await _run_history_op(
+        "delete_entry",
+        database.delete_entry(entry_id),
+        not_found_on_falsy=True,
+    )
     if not deleted:
         raise HTTPException(status_code=404, detail="History entry not found.")
     return {"id": entry_id, "status": "deleted"}
