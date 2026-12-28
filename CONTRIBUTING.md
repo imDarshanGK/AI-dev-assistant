@@ -1,8 +1,18 @@
 # Contributing to QyverixAI
 
-Thank you for wanting to contribute! QyverixAI is a GSSoC 2026 project and welcomes all levels of contributors — from first-timers to veterans.
+Thank you for wanting to contribute! QyverixAI is an open source project and welcomes contributors of all levels — from first-timers to veterans.
 
----
+
+
+### Looking for your first contribution?
+
+Check our **Good First Issues** and **Help Wanted** labels to find beginner-friendly tasks.
+
+Remember to:
+
+- Comment before starting work
+- Create a dedicated branch
+- Keep your PR focused on one issue
 
 ## Quick Start
 
@@ -69,6 +79,7 @@ The entire frontend is `frontend/index.html` — one self-contained file. No bui
 ### 📖 Documentation
 - Fix typos, improve clarity, add examples
 - Update the README if you add/change a feature
+- Add changelog entries for user-facing changes and fixes in `docs/CHANGELOG.md`
 - Add docstrings to functions that lack them
 
 ### 🧪 Tests
@@ -88,6 +99,22 @@ The entire frontend is `frontend/index.html` — one self-contained file. No bui
 
 ---
 
+## Large Files Policy
+
+CI automatically rejects PRs that contain files larger than **5 MB**. This keeps the repo lean and CI fast.
+
+### What to do if your PR fails
+
+- Check which files triggered the failure in the CI logs
+- Remove the oversized files from the commit
+- For large assets (screenshots, datasets, binaries), use **Git LFS** or an external hosting service and link to them in the README
+
+### Configure exceptions
+
+If you believe a file legitimately needs to exceed 5 MB (e.g., a bundled model or a large screenshot), add an exception to the check by modifying the comparison in `.github/workflows/check-large-files.yml`.
+
+---
+
 ## Code Formatting
 
 CI enforces consistent Python formatting on every pull request using
@@ -98,7 +125,7 @@ CI enforces consistent Python formatting on every pull request using
 
 ```bash
 cd backend
-pip install black==24.10.0 isort==5.13.2
+pip install black==26.10.1 isort==5.13.2
 ```
 
 ### Format before every PR
@@ -127,13 +154,19 @@ they stay compatible with each other — no manual flag juggling needed.
 Before opening a PR, confirm:
 
 - [ ] `pytest -v` passes (all tests green)
+- [ ] `black --check backend/` passes
+- [ ] `isort --check-only backend/` passes
+- [ ] `ruff check backend/app` passes
 - [ ] New feature has at least one test
 - [ ] Code has type hints and docstrings
 - [ ] README updated if behavior changed
+- [ ] `docs/CHANGELOG.md` updated if this PR introduces user-facing changes or fixes
 - [ ] Branch is up-to-date with `main`
 - [ ] PR description explains *what* and *why*
+- [ ] No files exceed 5 MB (checked by CI)
 
 ---
+
 ## PR Process Examples
 
 To keep the contribution flow consistent, follow these patterns when creating a branch, writing commits, and opening a Pull Request.
@@ -170,7 +203,7 @@ Write commit messages in the format: `type(optional-scope): short summary`.
 | `refactor` | Code change that neither fixes a bug nor adds a feature | `refactor(parser): extract helper function` |
 | `test` | Adding or updating tests | `test(debugging): cover empty input case` |
 | `chore` | Build process, dependencies, tooling | `chore(deps): upgrade pytest to 8.2` |
-| `style` | Formatting only, no logic change | `style: apply ruff formatting` |
+| `style` | Formatting only, no logic change | `style: apply black and isort formatting` |
 
 ```bash
 # Example commit
@@ -197,7 +230,7 @@ Adds a `/health` endpoint that returns service status, used by Docker healthchec
 Closes #123
 
 ## Changes
-- Added `GET /health` route in `backend/app/api/health.py`
+- Added `GET /health` route in `backend/app/routers/health.py`
 - Registered the new router in `backend/app/main.py`
 - Added unit test in `backend/tests/test_health.py`
 
@@ -229,7 +262,7 @@ Putting it all together for a hypothetical issue *#123 — Add /health endpoint*
 git checkout -b feat/123-add-health-endpoint
 
 # 2. Make changes, then stage and commit
-git add backend/app/api/health.py backend/tests/test_health.py
+git add backend/app/routers/health.py backend/tests/test_health.py
 git commit -m "feat(api): add /health endpoint for uptime checks"
 
 # 3. Push the branch to your fork
@@ -240,7 +273,7 @@ git push -u origin feat/123-add-health-endpoint
 ## Getting Help
 
 - Open an issue with the `question` label
-- Join the GSSoC 2026 community channels
+- Join the project discussion channels and share updates in your pull request
 - Tag `@imDarshanGK` in your issue or PR
 
 ---

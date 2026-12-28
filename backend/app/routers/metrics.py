@@ -12,10 +12,11 @@ reachable from outside the cluster.
 
 from __future__ import annotations
 
+import hmac
+
 from fastapi import APIRouter, HTTPException, Request, Response, status
 
 from ..observability import metrics_auth_token, metrics_enabled, render_metrics
-
 
 router = APIRouter()
 
@@ -26,7 +27,9 @@ router = APIRouter()
 )
 async def metrics(request: Request) -> Response:
     if not metrics_enabled():
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="metrics disabled")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="metrics disabled"
+        )
 
     required_token = metrics_auth_token()
     if required_token:
@@ -38,7 +41,8 @@ async def metrics(request: Request) -> Response:
                 headers={"WWW-Authenticate": "Bearer"},
             )
         provided = header.split(" ", 1)[1].strip()
-        if provided != required_token:
+        # Constant-time comparison; bytes so non-ASCII input cannot raise.
+        if not hmac.compare_digest(provided.encode(), required_token.encode()):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="invalid metrics token",

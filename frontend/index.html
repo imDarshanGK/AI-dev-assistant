@@ -11,11 +11,20 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap"
     rel="stylesheet">
-  <script>
+  <!-- Syntax Highlighting -->
+<link rel="stylesheet" id="hljs-dark"  href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css">
+<link rel="stylesheet" id="hljs-light" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-light.min.css" disabled>
+<link rel="stylesheet" href="css/syntax.css">
+<link rel="stylesheet" href="css/onboarding.css"> <script>
     (function() {
       const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      const savedTheme = localStorage.getItem('qyx_theme') || (systemDark ? 'dark' : 'light');
-      document.documentElement.setAttribute('data-theme', savedTheme);
+      let savedTheme = '';
+      try {
+        savedTheme = localStorage.getItem('qyx_theme') || '';
+      } catch (err) {
+        console.warn('[QyverixAI theme] Unable to read saved theme:', err?.message || err);
+      }
+      document.documentElement.setAttribute('data-theme', savedTheme || (systemDark ? 'dark' : 'light'));
     })();
   </script>
   <style>
@@ -30,7 +39,7 @@
       --border2: rgba(255, 255, 255, 0.12);
       --text: #e8eaf0;
       --text2: #8892a4;
-      --text3: #4a5568;
+      --text3: #94a3b8;
       --accent: #5b9cf6;
       --accent2: #7c3aed;
       --green: #22d47b;
@@ -55,7 +64,11 @@
       --border2: rgba(0, 0, 0, 0.13);
       --text: #111827;
       --text2: #4b5563;
-      --text3: #9ca3af;
+      --text3: #5f6b7a;
+      --accent: #1d4ed8;
+      --green: #166534;
+      --yellow: #92400e;
+      --red: #991b1b;
       --shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
       --shadow2: 0 2px 8px rgba(0, 0, 0, 0.08);
     }
@@ -249,6 +262,7 @@
     .nav-links {
       display: flex;
       align-items: center;
+      flex-wrap: wrap;
       gap: 8px
     }
 
@@ -537,16 +551,19 @@
       animation: fadeUp 0.6s 0.4s ease both;
     }
 
-    @media(max-width:900px) {
-      .workspace {
-        grid-template-columns: 1fr
-      }
+    .workspace {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 16px;
+      animation: fadeUp 0.6s 0.4s ease both;
     }
 
     .panel {
       background: var(--bg2);
       border: 1px solid var(--border);
       border-radius: var(--r);
+      min-width: 0;
       overflow: hidden;
       transition: border-color var(--transition);
     }
@@ -557,8 +574,10 @@
 
     .panel-header {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
+      gap: 8px;
       padding: 14px 18px;
       border-bottom: 1px solid var(--border);
       background: var(--bg3);
@@ -651,6 +670,7 @@
     .editor-wrap {
       position: relative;
       display: flex;
+      width: 100%;
       transition: border-color var(--transition);
     }
 
@@ -720,6 +740,7 @@
     }
 
     .line-numbers {
+      flex: 0 0 44px;
       padding: 16px 0 16px 12px;
       font-family: var(--font-mono);
       font-size: 13px;
@@ -739,6 +760,9 @@
 
     #codeEditor {
       width: 100%;
+      flex: 1 1 auto;
+      min-width: 0;
+      box-sizing: border-box;
       min-height: 300px;
       max-height: 500px;
       overflow-y: auto;
@@ -756,8 +780,10 @@
 
     .editor-footer {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
+      gap: 8px 12px;
       padding: 10px 18px;
       border-top: 1px solid var(--border);
       font-size: 0.75rem;
@@ -765,8 +791,26 @@
       font-family: var(--font-mono);
     }
 
+    .editor-mode-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      max-width: 100%;
+    }
+
     #charCount {
       color: var(--text3)
+    }
+
+    .shortcut-hint {
+      align-self: center;
+      padding: 5px 8px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      color: var(--text3);
+      background: rgba(255,255,255,0.03);
+      white-space: nowrap;
     }
 
     /* ── Mode Selector ── */
@@ -823,6 +867,37 @@
     /* ── Analyze Button ── */
     .analyze-row {
       padding: 14px 18px
+    }
+
+    .shortcut-hints {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+      margin-top: 10px;
+      color: var(--text3);
+      font-size: 0.7rem;
+    }
+
+    .shortcut-hint {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+
+    .shortcut-hint kbd {
+      padding: 2px 6px;
+      border: 1px solid var(--border2);
+      border-bottom-width: 2px;
+      border-radius: 5px;
+      background: var(--bg3);
+      color: var(--text2);
+      font-family: var(--font-mono);
+      font-size: 0.67rem;
+      line-height: 1.35;
+      box-shadow: var(--shadow2);
     }
 
     .btn-analyze {
@@ -1045,7 +1120,35 @@
     .issue-card:hover {
       transform: translateX(3px)
     }
+  .collapsible-summary {
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 600;
+  list-style: none;
+  font-size: 0.78rem;
+}
 
+.collapsible-summary::-webkit-details-marker {
+  display: none;
+}
+.collapsible-summary::before {
+  content: "▶";
+  margin-right: 8px;
+  font-size: 12px;
+}
+
+details[open] > .collapsible-summary::before {
+  content: "▼";
+}
+.issue-content {
+  margin-top: 12px;
+}
+
+details.issue-card[open] {
+  border-left-width: 5px;
+}
     @keyframes cardIn {
       from {
         opacity: 0;
@@ -1056,18 +1159,6 @@
         opacity: 1;
         transform: translateX(0)
       }
-    }
-
-    .issue-card.error {
-      border-left-color: var(--red)
-    }
-
-    .issue-card.warning {
-      border-left-color: var(--yellow)
-    }
-
-    .issue-card.info {
-      border-left-color: var(--accent)
     }
 
     .issue-header {
@@ -1108,12 +1199,38 @@
       font-family: var(--font-mono);
     }
 
+    .complexity-chip {
+      padding: 2px 10px;
+      border-radius: 99px;
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      cursor: help;
+      white-space: nowrap;
+    }
+
+    .complexity-chip.complexity-easy {
+      background: rgba(34, 197, 94, 0.15);
+      color: #4ade80;
+    }
+
+    .complexity-chip.complexity-medium {
+      background: rgba(245, 200, 66, 0.15);
+      color: var(--yellow);
+    }
+
+    .complexity-chip.complexity-hard {
+      background: rgba(242, 87, 87, 0.15);
+      color: var(--red);
+    }
+
     .issue-type {
       font-size: 0.88rem;
       font-weight: 600
     }
 
-    .issue-desc {
+    .issue-desc,
+    .suggest-desc {
       font-size: 0.82rem;
       color: var(--text2);
       margin-bottom: 8px;
@@ -1442,14 +1559,17 @@
       padding: 9px 10px
     }
 
+    .issue-card.error,
     .zip-issue.error {
       border-left-color: var(--red)
     }
 
+    .issue-card.warning,
     .zip-issue.warning {
       border-left-color: var(--yellow)
     }
 
+    .issue-card.info,
     .zip-issue.info {
       border-left-color: var(--accent)
     }
@@ -1501,15 +1621,8 @@
     }
 
     .suggest-title {
-      font-size: 0.88rem;
-      font-weight: 600
-    }
-
-    .suggest-desc {
-      font-size: 0.82rem;
-      color: var(--text2);
-      margin-bottom: 8px;
-      line-height: 1.5
+      font-size: 0.78rem;
+      font-weight: 500
     }
 
     .suggest-example {
@@ -1744,10 +1857,66 @@
       animation: fadeUp 0.6s 0.5s ease both;
     }
 
-    @media(max-width:700px) {
-      .bottom-grid {
-        grid-template-columns: 1fr
-      }
+    .analytics-panel{
+      margin-bottom:16px;
+    }
+
+    .analytics-grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(160px,1fr));
+    gap:16px;
+    padding:16px;
+    }
+
+    .analytics-card{
+    background:transparent;
+    border:none;
+    padding:8px 0;
+    }
+
+    .analytics-card span{
+    display:block;
+    font-size:.72rem;
+    font-weight:600;
+    margin-bottom:2px;
+    color:var(--text3);
+    }
+
+    .analytics-value{
+    margin:0;
+    font-family:var(--font-ui);
+    font-size:1rem;
+    font-weight:600;
+    line-height:1.2;
+    color:var(--text);
+    }
+
+    .analytics-summary{
+    padding:14px 18px;
+    font-family:var(--font-disp);
+    font-size:.82rem;
+    font-weight:700;
+    letter-spacing:.05em;
+    text-transform:uppercase;
+    color:var(--text2);
+
+    display:flex;
+    align-items:center;
+    }
+
+    .analytics-summary::-webkit-details-marker{
+        display:none;
+    }
+
+    .analytics-summary::after{
+        content:"▼";
+        margin-left:auto;
+        font-size:.8rem;
+        opacity:.7;
+    }
+
+    details:not([open]) .analytics-summary::after{
+        content:"▶";
     }
 
     .history-list,
@@ -1776,7 +1945,44 @@
       background: var(--bg3);
       border-color: var(--border2);
     }
+    
+/* Delete button */
+    /* Wraps the load-entry controls so the whole row stays one keyboard/AT
+       target without nesting a <button> inside the sibling delete <button>. */
+    .item-load-btn {
+      all: unset;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: 1;
+      min-width: 0;
+      cursor: pointer;
+    }
 
+    .delete-btn {
+      border: none;
+      outline: none;
+      box-shadow: none;
+      background: transparent;
+      color: var(--text-3);
+      cursor: pointer;
+      padding: 4px;
+      margin-left: 8px;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all var(--transition);
+    }
+    .delete-btn:focus,
+    .delete-btn:focus-visible {
+      outline: none;
+      box-shadow: none;
+    }
+    .delete-btn:hover { color: #ef4444; background: rgba(239, 68, 68, 0.12);
+    }
+    .delete-btn svg { width: 16px; height: 16px;
+    }
     .history-thumb {
       font-family: var(--font-mono);
       font-size: 0.72rem;
@@ -1804,6 +2010,32 @@
       flex-shrink: 0;
     }
 
+    .history-score,
+    .history-issues {
+      font-size: 0.65rem;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
+    .history-score.score-good,
+    .history-issues.issues-clean {
+      background: rgba(34, 212, 123, 0.15);
+      color: var(--green);
+      border: 1px solid rgba(34, 212, 123, 0.25);
+    }
+    .history-score.score-warn {
+      background: rgba(245, 200, 66, 0.15);
+      color: var(--yellow);
+      border: 1px solid rgba(245, 200, 66, 0.25);
+    }
+    .history-score.score-bad,
+    .history-issues.issues-exist {
+      background: rgba(242, 87, 87, 0.15);
+      color: var(--red);
+      border: 1px solid rgba(242, 87, 87, 0.25);
+    }
+
     .btn-clear {
       padding: 6px 14px;
       border-radius: var(--r2);
@@ -1818,6 +2050,15 @@
     .btn-clear:hover {
       border-color: var(--red);
       color: var(--red)
+    }
+
+    .list-empty + .editor-link {
+      display: block;
+      width: fit-content;
+      margin: 0 auto 16px;
+      color: var(--text);
+      font-size: 0.82rem;
+      text-decoration: underline;
     }
 
     .list-empty {
@@ -1843,6 +2084,7 @@
 
     .api-config-inner {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 8px
     }
@@ -1867,7 +2109,8 @@
     }
 
     #apiUrl {
-      flex: 1;
+      flex: 1 1 180px;
+      min-width: 0;
       padding: 7px 12px;
       border-radius: var(--r2);
       background: var(--bg);
@@ -1962,6 +2205,38 @@
       }
     }
 
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .loading-label {
+      font-size: 0.82rem;
+      color: var(--text3);
+      margin-bottom: 10px;
+    }
+
+    .history-list .shimmer-card {
+      height: 40px;
+      margin: 8px 12px;
+    }
+
+    .history-list[aria-busy="true"] .history-item,
+    .item-load-btn[aria-busy="true"] {
+      opacity: 0.5;
+      cursor: progress;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .shimmer-card {
+        animation: none;
+      }
+    }
+
     /* ═══════════════════════════════════════════════════════════════
    FOOTER
 ═══════════════════════════════════════════════════════════════ */
@@ -2032,43 +2307,810 @@
 .stat-chip.error-chip .stat-chip-num{color:var(--red)}
 .stat-chip.warn-chip .stat-chip-num{color:var(--yellow)}
 .stat-chip.info-chip .stat-chip-num{color:var(--accent)}
+.issue-summary-card {
+  margin-bottom: 1.5rem;
+}
 
-/* responsive */
-@media(max-width:600px){
-  .hero h1{font-size:2.2rem}
-  nav{flex-wrap:wrap;gap:8px}
-  .nav-links .nav-link span{display:none}
-  .hero{padding:50px 0 40px}
-  .hero-sub{font-size:0.98rem}
-  .features-row{gap:8px;padding:16px 0 40px}
-  .feat-pill{padding:10px 14px;min-width:140px}
-  .workspace{gap:14px}
-  .panel-header{padding:12px 14px}
-  .mode-row{gap:6px;padding:10px 14px}
-  .mode-btn{padding:8px 4px;font-size:0.74rem}
-  .analyze-row{padding:10px 14px}
-  .btn-analyze{padding:14px}
-  .result-content{min-height:280px;max-height:420px;padding:14px}
-  .bottom-grid{gap:14px}
-  .history-list,.fav-list{max-height:200px}
-  .score-ring-wrap{flex-direction:column;text-align:center;gap:12px}
-  .stat-bar{gap:6px}
-  .stat-chip{padding:8px 10px}
-  .stat-chip-num{font-size:1.2rem}
-  #toastContainer{bottom:12px;right:12px;left:12px}
-  .toast{min-width:unset;width:100%}
-  .hero-cta{gap:8px}
-  .btn{padding:11px 18px;font-size:0.85rem}
+.summary-card {
+  border-radius: 10px;
+  padding: 1rem 1.25rem;
+  background: var(--card-bg, #1e2327);
+  border: 1px solid var(--border-color, #333);
 }
-@media(max-width:400px){
-  .app{padding:0 14px 60px}
-  .hero h1{font-size:1.9rem}
-  .feat-pill-info p{display:none}
-  .lang-tab{padding:7px 10px;font-size:0.72rem}
-  .result-tab{padding:9px 12px;font-size:0.75rem}
+
+.summary-header {
+  font-weight: 600;
+  font-size: 1rem;
+  margin-bottom: 0.75rem;
 }
+
+.summary-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.stat-item {
+  display: flex;
+  flex-direction: column;
+  min-width: 90px;
+}
+
+.stat-label {
+  font-size: 0.8rem;
+  opacity: 0.75;
+}
+
+.stat-value {
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+
+.stat-error .stat-value { color: #ef4444; }
+.stat-warning .stat-value { color: #f59e0b; }
+.stat-info .stat-value { color: #3b82f6; }
+
+.summary-success {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.summary-icon { font-size: 1.5rem; }
+.summary-title { font-weight: 600; }
+.summary-subtitle { font-size: 0.85rem; opacity: 0.8; }
+
+/* Unified responsive breakpoints across narrow desktop, tablet, and portrait/landscape mobile */
+@media (max-width: 1024px) {
+  .app { padding: 0 18px 36px; }
+  nav { margin: 0 -18px; padding: 16px 18px; flex-wrap: wrap; gap: 8px 12px; }
+  .workspace { gap: 14px; }
+}
+
+@media (max-width: 900px) {
+  .workspace,
+  .bottom-grid { grid-template-columns: 1fr; }
+  #workspace > .panel { grid-column: 1 !important; min-width: 0; }
+  .hero { padding: 48px 0 36px; }
+  .features-row { padding: 12px 0 36px; }
+}
+
+@media (max-width: 640px) {
+  .hero h1 { font-size: 2.2rem; }
+  nav { gap: 8px; }
+  .nav-links .nav-link span { display: none; }
+  .hero { padding: 42px 0 32px; }
+  .hero-sub { font-size: 0.98rem; }
+  .features-row { display: flex; flex-direction: column; gap: 8px; max-width: 360px; margin-inline: auto; padding: 16px 0 32px; }
+  .feat-pill { gap: 10px; padding: 10px 14px; min-width: 0; }
+  .feat-pill-icon { width: 32px; height: 32px; flex-shrink: 0; }
+  .feat-pill-info { min-width: 0; overflow-wrap: break-word; }
+  .feat-pill-info .feat-pill-title { font-size: 0.82rem; line-height: 1.25; }
+  .feat-pill-info p { font-size: 0.74rem; line-height: 1.25; }
+  .panel-header { padding: 12px 14px; }
+  .editor-footer { padding: 10px 14px; }
+  .editor-mode-controls { width: 100%; }
+  .mode-row { width: 100%; gap: 6px; padding: 8px 0; }
+  .mode-btn { padding: 8px 6px; font-size: 0.74rem; }
+  .analyze-row { padding: 10px 14px; }
+  .btn-analyze { padding: 14px; }
+  .result-content { min-height: 260px; max-height: 420px; padding: 14px; }
+  .bottom-grid { gap: 14px; }
+  .history-controls-row { padding: 8px 14px !important; }
+  .history-pagination-row { padding: 8px 14px !important; flex-wrap: wrap; gap: 8px; }
+  .history-list, .fav-list { max-height: 200px; }
+  .score-ring-wrap { flex-direction: column; text-align: center; gap: 12px; }
+  .stat-bar { gap: 6px; }
+  .stat-chip { padding: 8px 10px; }
+  .stat-chip-num { font-size: 1.2rem; }
+  #toastContainer { bottom: 12px; right: 12px; left: 12px; }
+  .toast { min-width: unset; width: 100%; }
+  .hero-cta { gap: 8px; }
+  .btn { padding: 11px 18px; font-size: 0.85rem; }
+}
+
+@media (max-width: 480px) {
+  .summary-stats { gap: 0.75rem; }
+  .stat-item { min-width: 70px; }
+  .app { padding: 0 14px 48px; }
+  nav {
+    margin: 0 -14px;
+    padding: 10px 14px;
+    gap: 8px;
+  }
+
+  .nav-links {
+    width: 100%;
+    min-width: 0;
+    gap: 6px;
+  }
+
+  .nav-links .nav-link,
+  .nav-links .theme-btn {
+    flex: 0 0 44px;
+    min-height: 44px;
+    justify-content: center;
+    padding: 8px;
+  }
+
+  .nav-links .lang-select {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 44px;
+    margin-right: 0;
+  }
+  .hero h1 { font-size: 1.9rem; }
+  .lang-tab { padding: 7px 10px; font-size: 0.72rem; }
+  .result-tab { padding: 9px 12px; font-size: 0.75rem; }
+  .lang-select { max-width: 145px; padding: 7px 8px; font-size: 0.8rem; }
+}
+
+@media (max-height: 540px) and (orientation: landscape) {
+  nav { position: static; padding-top: 10px; padding-bottom: 10px; }
+  .hero { padding: 20px 0 18px; }
+  .features-row { padding: 8px 0 18px; }
+  .line-numbers,
+  #codeEditor { min-height: 180px; max-height: 260px; }
+  .result-content { min-height: 200px; max-height: 300px; }
+}
+
+/* ── Live Collaboration ── */
+.collab-toolbar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r2);
+  background: var(--bg3);
+  color: var(--text2);
+  font-family: var(--font-ui);
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all var(--transition);
+}
+
+.collab-toolbar-btn:hover,
+.collab-toolbar-btn[aria-expanded="true"] {
+  color: var(--text);
+  border-color: var(--accent);
+  background: rgba(91, 156, 246, 0.1);
+}
+
+.collab-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text3);
+}
+
+.collab-status-dot.connected {
+  background: var(--green);
+  box-shadow: 0 0 0 4px rgba(34, 212, 123, 0.12);
+}
+
+.collab-user-count {
+  min-width: 18px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text3);
+  text-align: center;
+}
+
+.collab-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1090;
+  background: rgba(0, 0, 0, 0.34);
+  backdrop-filter: blur(2px);
+}
+
+.collab-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: 1100;
+  width: min(390px, 92vw);
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
+  padding: 18px;
+  background: var(--bg2);
+  border-left: 1px solid var(--border);
+  box-shadow: -18px 0 45px rgba(0, 0, 0, 0.25);
+  transform: translateX(105%);
+  visibility: hidden;
+  transition: transform 0.24s ease, visibility 0.24s ease;
+}
+
+.collab-drawer.open {
+  transform: translateX(0);
+  visibility: visible;
+}
+
+.collab-drawer-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.collab-drawer-header h2 {
+  margin: 0 0 4px;
+  font-family: var(--font-disp);
+  font-size: 1rem;
+}
+
+.collab-drawer-header p {
+  margin: 0;
+  color: var(--text3);
+  font-size: 0.75rem;
+}
+
+.collab-close-btn {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border);
+  border-radius: var(--r2);
+  background: var(--bg3);
+  color: var(--text2);
+  cursor: pointer;
+}
+
+.collab-close-btn:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.collab-drawer-section {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.collab-section-heading {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  color: var(--text2);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.collab-panel-top,
+.collab-comment-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+.collab-comment-row {
+  margin-top: 10px;
+}
+
+.collab-drawer input {
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: var(--r2);
+  border: 1px solid var(--border);
+  background: var(--bg3);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 0.8rem;
+}
+
+.collab-drawer button {
+  padding: 9px 12px;
+  border-radius: var(--r2);
+  border: 1px solid var(--border2);
+  background: rgba(91, 156, 246, 0.12);
+  color: var(--accent);
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 0.78rem;
+}
+
+.collab-drawer button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.collab-drawer button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.collab-status {
+  margin-top: 8px;
+  font-size: 0.74rem;
+  color: var(--text2);
+}
+
+.collab-status.is-error {
+  color: var(--red);
+  font-weight: 600;
+}
+
+.collab-drawer button.collab-retry-btn {
+  border-color: var(--orange);
+  background: rgba(245, 146, 62, 0.16);
+  color: var(--text);
+}
+
+.collab-drawer button.collab-retry-btn:hover:not(:disabled) {
+  border-color: var(--orange);
+  background: rgba(245, 146, 62, 0.24);
+}
+
+.collab-notice {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid rgba(245, 146, 62, 0.4);
+  border-radius: var(--r2);
+  background: rgba(245, 146, 62, 0.12);
+  color: var(--text);
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
+.collab-users {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.collab-user-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  font-size: 0.72rem;
+  color: var(--text2);
+}
+
+.collab-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.collab-comments {
+  margin-top: 10px;
+  display: grid;
+  gap: 6px;
+}
+
+.collab-comment {
+  padding: 8px;
+  border-radius: var(--r2);
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  font-size: 0.76rem;
+  color: var(--text2);
+}
+
+.collab-comment strong {
+  color: var(--text);
+}
+
+.collab-line-input {
+  max-width: 100%;
+}
+
+.collab-editor-shell {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+}
+
+.collab-editor-shell textarea {
+  width: 100%;
+  height: 100%;
+}
+
+.remote-cursor-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.remote-cursor {
+  position: absolute;
+  width: 2px;
+  height: 22px;
+  border-radius: 1px;
+  pointer-events: none;
+}
+
+.remote-cursor-label {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  max-width: 130px;
+  padding: 2px 5px;
+  border-radius: 4px 4px 4px 0;
+  color: #fff;
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   SHARE SUMMARY PANEL (#1409)
+═══════════════════════════════════════════════════════════════ */
+.share-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.share-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border2);
+  background: var(--bg3);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color var(--transition), background var(--transition);
+}
+
+.share-toggle-btn:hover,
+.share-toggle-btn[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.share-summary-panel {
+  margin: 12px 16px 0;
+  padding: 14px;
+  border-radius: var(--r2);
+  background: var(--bg3);
+  border: 1px solid var(--border2);
+}
+
+.share-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.share-panel-title {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.share-lookup-form {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.share-lookup-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border2);
+  background: var(--bg2);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+}
+
+.share-btn-primary,
+.share-btn-secondary {
+  padding: 7px 12px;
+  border-radius: 6px;
+  font-family: var(--font-ui);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity var(--transition), border-color var(--transition);
+}
+
+.share-btn-primary {
+  border: 1px solid #1d4ed8;
+  background: #1d4ed8;
+  color: #ffffff;
+}
+
+.share-btn-primary:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+.share-btn-secondary {
+  border: 1px solid var(--border2);
+  background: var(--bg2);
+  color: var(--text);
+}
+
+.share-btn-secondary:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.share-btn-primary:disabled,
+.share-btn-secondary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.share-status-msg {
+  margin-top: 8px;
+  font-size: 0.76rem;
+  color: var(--text2);
+}
+
+.share-status-msg.is-error {
+  color: var(--red);
+  font-weight: 600;
+}
+
+.share-summary-card {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: var(--r2);
+  background: var(--bg2);
+  border: 1px solid var(--border);
+}
+
+.share-summary-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.share-meta-row,
+.share-stats-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.share-meta-chip,
+.share-stat-pill {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  font-size: 0.72rem;
+  color: var(--text2);
+}
+
+.share-expiry-badge {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  border: 1px solid var(--border2);
+}
+
+.share-expiry-active {
+  color: var(--green);
+  background: rgba(34, 212, 123, 0.12);
+}
+
+.share-expiry-expiring {
+  color: var(--yellow);
+  background: rgba(245, 200, 66, 0.14);
+}
+
+.share-expiry-expired {
+  color: var(--red);
+  background: rgba(242, 87, 87, 0.12);
+}
+
+.share-overview-text {
+  font-size: 0.82rem;
+  color: var(--text);
+  margin-bottom: 8px;
+  line-height: 1.45;
+}
+
+.share-preview-code {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 0.73rem;
+  color: var(--text2);
+  overflow-x: auto;
+  max-height: 92px;
+}
+
+.share-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+@media (max-width: 640px) {
+  .share-summary-panel {
+    margin: 10px 12px 0;
+    padding: 12px;
+  }
+
+  .share-lookup-form {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .share-panel-actions {
+    flex-direction: column;
+  }
+}
+
+.analysis-status-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg3);
+  font-size: 0.78rem;
+  color: var(--text);
+  transition: background var(--transition), border-color var(--transition);
+}
+
+.analysis-status-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.analysis-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--text3);
+}
+
+.analysis-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border2);
+  background: var(--bg2);
+  color: var(--text);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.analysis-status-text {
+  color: var(--text);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.analysis-status-meta {
+  color: var(--text3);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  flex-shrink: 0;
+}
+
+.analysis-status-banner[data-status="running"] {
+  background: rgba(91, 156, 246, 0.12);
+  border-bottom-color: rgba(91, 156, 246, 0.32);
+}
+
+.analysis-status-banner[data-status="running"] .analysis-status-dot {
+  background: var(--accent);
+  animation: analysisStatusPulse 1.2s ease-in-out infinite;
+}
+
+.analysis-status-banner[data-status="running"] .analysis-status-badge {
+  color: var(--accent);
+  border-color: rgba(91, 156, 246, 0.42);
+}
+
+.analysis-status-banner[data-status="success"] {
+  background: rgba(34, 212, 123, 0.10);
+  border-bottom-color: rgba(34, 212, 123, 0.30);
+}
+
+.analysis-status-banner[data-status="success"] .analysis-status-dot {
+  background: var(--green);
+}
+
+.analysis-status-banner[data-status="success"] .analysis-status-badge {
+  color: var(--green);
+  border-color: rgba(34, 212, 123, 0.38);
+}
+
+.analysis-status-banner[data-status="error"] {
+  background: rgba(242, 87, 87, 0.10);
+  border-bottom-color: rgba(242, 87, 87, 0.36);
+}
+
+.analysis-status-banner[data-status="error"] .analysis-status-dot {
+  background: var(--red);
+}
+
+.analysis-status-banner[data-status="error"] .analysis-status-badge {
+  color: var(--red);
+  border-color: rgba(242, 87, 87, 0.42);
+}
+
+@keyframes analysisStatusPulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.85);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .analysis-status-banner[data-status="running"] .analysis-status-dot {
+    animation: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .analysis-status-banner {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 10px 14px;
+    gap: 6px;
+  }
+
+  .analysis-status-main {
+    flex: none;
+    width: 100%;
+  }
+}
+
 </style>
 <link rel="icon" href="data:,">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 </head>
 <body>
   <div class="bg-orb bg-orb-1"></div>
@@ -2274,32 +3316,41 @@
             <div class="drop-overlay-sub">.py &nbsp;·&nbsp; .js &nbsp;·&nbsp; .ts &nbsp;·&nbsp; .java &nbsp;·&nbsp; .cpp &nbsp;·&nbsp; .zip</div>
           </div>
           <div class="line-numbers" id="lineNumbers">1</div>
-          <textarea id="codeEditor" placeholder="# Paste your code here or click 'Try Sample Code' above…" aria-label="Code editor" style="width:100%"></textarea>
+          <textarea id="codeEditor" placeholder="# Paste your code here or click 'Try Sample Code' above…" aria-label="Code editor" aria-keyshortcuts="/ Escape" style="width:100%"></textarea>
         </div>
 
         <div class="editor-footer">
           <div id="charCount">0 chars · 0 lines</div>
-          <div style="display:flex;gap:8px">
-            <div class="mode-row" role="tablist" aria-label="Mode selector">
-              <button class="mode-btn active" data-mode="analyze" aria-pressed="true">Full</button>
-              <button class="mode-btn" data-mode="explain" aria-pressed="false">Explain</button>
-              <button class="mode-btn" data-mode="debug" aria-pressed="false">Debug</button>
-              <button class="mode-btn" data-mode="suggest" aria-pressed="false">Improve</button>
+          <div class="editor-mode-controls">
+            <div class="mode-row" role="group" aria-label="Mode selector">
+              <button class="mode-btn active" data-mode="analyze" aria-pressed="true" aria-keyshortcuts="Control+Alt+1" data-i18n="mode_full">Full</button>
+              <button class="mode-btn" data-mode="explain" aria-pressed="false" aria-keyshortcuts="Control+Alt+2" data-i18n="tab_explain">Explain</button>
+              <button class="mode-btn" data-mode="debug" aria-pressed="false" aria-keyshortcuts="Control+Alt+3" data-i18n="mode_debug">Debug</button>
+              <button class="mode-btn" data-mode="suggest" aria-pressed="false" aria-keyshortcuts="Control+Alt+4" data-i18n="tab_improve">Improve</button>
             </div>
+            <span class="shortcut-hint" title="Use Control Alt 1 through 4 to switch analysis modes">Ctrl+Alt+1-4 modes</span>
           </div>
         </div>
 
         <div class="analyze-row">
-          <button class="btn-analyze" id="analyzeBtn" title="Analyze Code" aria-label="Analyze Code">
+          <button class="btn-analyze" id="analyzeBtn" title="Analyze Code" aria-label="Analyze Code" aria-keyshortcuts="Control+Enter Meta+Enter">
             <span class="spinner" id="spinner"></span>
             <span class="btn-text" data-i18n="btn_analyze_code">Analyze</span>
           </button>
+          <div class="shortcut-hints" role="note" aria-label="Keyboard shortcuts" data-i18n-aria-label="shortcuts_label">
+            <span class="shortcut-hint"><kbd>/</kbd><span data-i18n="shortcut_focus">Focus editor</span></span>
+            <span class="shortcut-hint"><kbd>Ctrl/⌘ + Enter</kbd><span data-i18n="shortcut_analyze">Analyze</span></span>
+            <span class="shortcut-hint"><kbd>Esc</kbd><span data-i18n="shortcut_leave">Leave editor</span></span>
+          </div>
         </div>
 
         <!-- Result action buttons (hidden until results) -->
         <div id="resultActions" class="result-actions" style="display:none">
-          <button class="icon-btn" id="favBtn" title="Save to favorites">★</button>
-          <button class="icon-btn" id="downloadBtn" title="Download results">⬇</button>
+          <button class="icon-btn" id="favBtn" title="Save to favorites" aria-label="Save to favorites">★</button>
+          <button class="icon-btn" id="downloadBtn" title="Download results" aria-label="Download analysis results">⬇</button>
+          <button class="icon-btn" id="export-pdf-btn" title="Export as PDF"  aria-label="Export analysis results as PDF">📄</button>
+          <button class="icon-btn" id="export-md-btn" title="Export as Markdown" aria-label="Export analysis results as Markdown">📝</button>
+          <button class="icon-btn" id="export-txt-btn" type="button" title="Copy plain text summary" aria-label="Copy plain text summary">📋</button>
         </div>
 
       </div>
@@ -2308,9 +3359,47 @@
       <div class="panel" style="grid-column:2">
         <div class="panel-header">
           <div class="panel-title" data-i18n="results_title">Analysis Results</div>
-          <div class="panel-actions"></div>
+          <div class="panel-actions">
+            <button class="share-toggle-btn" id="shareInspectorBtn" type="button" aria-expanded="false" aria-controls="shareSummaryPanel">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="18" cy="5" r="3"/>
+                <circle cx="6" cy="12" r="3"/>
+                <circle cx="18" cy="19" r="3"/>
+                <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/>
+                <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+              </svg>
+              <span>Shared Link</span>
+            </button>
+          </div>
         </div>
-
+        <div id="analysisStatusBanner" class="analysis-status-banner" data-status="idle" role="status" aria-live="polite" aria-atomic="true">
+          <div class="analysis-status-main">
+            <span class="analysis-status-dot" aria-hidden="true"></span>
+            <span id="analysisStatusBadge" class="analysis-status-badge">Idle</span>
+            <span id="analysisStatusText" class="analysis-status-text">Paste code or upload a file, then run analysis.</span>
+          </div>
+          <span id="analysisStatusMeta" class="analysis-status-meta"></span>
+        </div>
+        <section id="shareSummaryPanel" class="share-summary-panel" aria-labelledby="sharePanelTitle" hidden>
+          <div class="share-panel-header">
+            <h2 id="sharePanelTitle" class="share-panel-title">Shared Analysis Summary</h2>
+            <button class="icon-btn" id="sharePanelCloseBtn" type="button" aria-label="Close shared link summary panel">✕</button>
+          </div>
+          <form id="shareLookupForm" class="share-lookup-form">
+            <label for="shareTokenInput" class="share-sr-only">Share token or URL</label>
+            <input id="shareTokenInput" type="text" placeholder="Paste share token or ?share= link..." autocomplete="off">
+            <button id="shareInspectBtn" class="share-btn-primary" type="submit">Inspect</button>
+          </form>
+          <div id="shareStatusMsg" class="share-status-msg" role="status" aria-live="polite">Enter a share token or open a link with ?share= to preview metadata and expiry before loading.</div>
+          <div id="shareSummaryBody" hidden>
+            <div id="shareSummaryCard"></div>
+            <div class="share-panel-actions">
+              <button id="openSharedReportBtn" class="share-btn-primary" type="button">Open Full Report</button>
+              <button id="copyShareLinkBtn" class="share-btn-secondary" type="button">Copy Share Link</button>
+            </div>
+          </div>
+        </section>
+<div id="issue-summary-card" style="display:none; margin:14px 18px 0;"></div>
         <div class="result-tabs" role="tablist" aria-label="Result Tabs" style="margin-bottom:12px">
           <button class="result-tab active" id="tab-explain" data-rtab="explain" role="tab" aria-selected="true" aria-controls="pane-explain">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/></svg>
@@ -2385,6 +3474,42 @@
       </div>
     </div>
 
+    <!-- ── ANALYTICS DASHBOARD ───────────────────────────────────── -->
+
+    <details class="panel analytics-panel">
+
+      <summary class="panel-header analytics-summary">
+          <span class="panel-title">
+              Analytics Dashboard
+          </span>
+      </summary>
+
+      <div class="analytics-grid">
+
+          <div class="analytics-card">
+              <span>Total Analyses</span>
+              <p id="analyticsTotal" class="analytics-value">0</p>
+          </div>
+
+          <div class="analytics-card">
+              <span>Top Language</span>
+              <p id="analyticsLanguage" class="analytics-value">-</p>
+          </div>
+
+          <div class="analytics-card">
+              <span>Average Score</span>
+              <p id="analyticsScore" class="analytics-value">0</p>
+          </div>
+
+          <div class="analytics-card">
+              <span>Total Issues</span>
+              <p id="analyticsIssues" class="analytics-value">0</p>
+          </div>
+
+      </div>
+
+    </details>
+
     <!-- ── HISTORY & FAVORITES ────────────────────────────────────── -->
     <div class="bottom-grid">
       <div class="panel">
@@ -2394,8 +3519,83 @@
           <button class="btn-clear" id="downloadJsonBtn" aria-label="Download history as JSON">Download JSON</button>
           <button class="btn-clear" id="downloadCsvBtn" aria-label="Download history as CSV">Download CSV</button>
         </div>
+        <div class="history-controls-row" style="display:flex; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--border); font-size: 0.72rem; align-items:center; flex-wrap:wrap;">
+           <input
+      type="text"
+      id="historySearchInput"
+      placeholder="Search history..."
+      style="
+        background:var(--bg);
+        border:1px solid var(--border);
+        color:var(--text);
+        border-radius:4px;
+        padding:4px 8px;
+        font-size:0.72rem;
+        flex:1 1 180px;
+        min-width:0;
+        max-width:100%;
+      "
+    >
+        <span style="color:var(--text3);">Language:</span>
+
+<select id="historyLanguageFilter"
+aria-label="Filter history by language"
+style="
+background:var(--bg);
+border:1px solid var(--border);
+color:var(--text);
+border-radius:4px;
+padding:2px 6px;
+font-size:0.72rem;
+cursor:pointer;
+">
+  <option value="">All</option>
+  <option value="python">Python</option>
+  <option value="java">Java</option>
+  <option value="javascript">JavaScript</option>
+  <option value="typescript">TypeScript</option>
+  <option value="c++">C++</option>
+</select>
+
+<span style="color:var(--text3);">Issues:</span>
+
+<select id="historyIssueFilter"
+aria-label="Filter history by issue count"
+style="
+background:var(--bg);
+border:1px solid var(--border);
+color:var(--text);
+border-radius:4px;
+padding:2px 6px;
+font-size:0.72rem;
+cursor:pointer;
+">
+  <option value="">Any</option>
+  <option value="0">0 Issues</option>
+  <option value="1-5">1-5 Issues</option>
+  <option value="5+">5+ Issues</option>
+</select>
+
+          <span style="color:var(--text3);" data-i18n="history_sort_label">Sort:</span>
+          <select id="historySortSelect" aria-label="Sort history by" style="background:var(--bg); border:1px solid var(--border); color:var(--text); border-radius:4px; padding:2px 6px; font-size:0.72rem; cursor:pointer;">
+            <option value="timestamp" data-i18n="history_sort_date">Date</option>
+            <option value="score" data-i18n="history_sort_score">Quality Score</option>
+            <option value="issue_count" data-i18n="history_sort_bugs">Bugs Scanned</option>
+          </select>
+          <span style="color:var(--text3); margin-left: 8px;" data-i18n="history_order_label">Order:</span>
+          <select id="historyOrderSelect" aria-label="Sort order" style="background:var(--bg); border:1px solid var(--border); color:var(--text); border-radius:4px; padding:2px 6px; font-size:0.72rem; cursor:pointer;">
+            <option value="desc" data-i18n="history_order_desc">Desc</option>
+            <option value="asc" data-i18n="history_order_asc">Asc</option>
+          </select>
+        </div>
         <div class="history-list" id="historyList" aria-live="polite">
           <div class="list-empty" data-i18n="empty_history">No history yet. Run your first analysis.</div>
+          <a class="editor-link" href="#codeEditor" data-i18n="shortcut_focus">Focus editor</a>
+        </div>
+        <div class="history-pagination-row" id="historyPagination" style="display:flex; justify-content:space-between; align-items:center; padding:8px 16px; border-top:1px solid var(--border); font-size:0.75rem;">
+          <button id="btnPrevHistory" class="btn-clear" style="padding:4px 10px; font-size:0.7rem;" disabled>&laquo; Prev</button>
+          <span id="historyPageNum" style="color:var(--text2); font-weight:600;">Page 1</span>
+          <button id="btnNextHistory" class="btn-clear" style="padding:4px 10px; font-size:0.7rem;" disabled>Next &raquo;</button>
         </div>
       </div>
       <div class="panel">
@@ -2404,7 +3604,8 @@
           <button class="btn-clear" id="clearFavsBtn" aria-label="Clear saved favorites" data-i18n-aria-label="btn_clear" data-i18n="btn_clear">Clear</button>
         </div>
         <div class="fav-list" id="favList" aria-live="polite">
-          <div class="list-empty" data-i18n="empty_favorites">No favorites saved yet.</div>
+          <div class="list-empty" data-i18n="empty_favorites">Analyze code, then select the star to save a favorite.</div>
+          <a class="editor-link" href="#codeEditor" data-i18n="shortcut_focus">Focus editor</a>
         </div>
       </div>
     </div>
@@ -2427,10 +3628,10 @@
 
         <div style="max-width:360px;">
           <p style="margin:0 0 6px;font-size:0.8rem;font-weight:600;color:var(--accent);">Weekly Digest</p>
-          <form id="digestForm" style="display:flex;gap:6px;">
+          <form id="digestForm" style="display:flex;flex-wrap:wrap;gap:6px;">
             <input type="email" id="digestEmail" placeholder="your@email.com" required
-                   style="flex:1;min-width:180px;padding:7px 10px;font-size:0.8rem;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--fg);">
-            <button type="submit" id="digestBtn" style="padding:7px 14px;font-size:0.8rem;font-weight:600;background:var(--accent);color:#fff;border:none;border-radius:6px;cursor:pointer;">Subscribe</button>
+                   style="flex:1 1 180px;min-width:0;padding:7px 10px;font-size:0.8rem;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--fg);">
+            <button type="submit" id="digestBtn" style="padding:7px 14px;font-size:0.8rem;font-weight:600;background:#1d4ed8;color:#fff;border:none;border-radius:6px;cursor:pointer;">Subscribe</button>
           </form>
           <p style="margin:6px 0 0;font-size:0.7rem;color:var(--muted);">Get a Sunday email with your weekly analysis stats.</p>
         </div>
@@ -2440,12 +3641,16 @@
     <!-- ── TOAST CONTAINER ─────────────────────────────────────────── -->
     <div id="toastContainer"></div>
 
+    <script src="security-utils.js"></script>
     <script>
       /* ═══════════════════════════════════════════════════════════════
          STATE & TRANSLATIONS
       ═══════════════════════════════════════════════════════════════ */
       const TRANSLATIONS = {
         en: {
+          loading_results: "Analyzing your code…",
+          loading_history: "Loading history…",
+          empty_history_filtered: "No entries match your search or filters.",
           lang_select_label: "Select language",
           lang_option_en: "English",
           lang_option_ta: "தமிழ் (Tamil)",
@@ -2488,7 +3693,28 @@
           api_status_error: "Error {status}",
           btn_ping: "Ping",
           btn_analyze_code: "Analyze Code",
+          btn_analyzing: "Analyzing...",
+          status_idle_badge: "Idle",
+          status_ready_badge: "Ready",
+          status_idle_msg: "Paste code or upload a file, then run analysis.",
+          status_ready_zip: "ZIP ready ({name}) — select Analyze Code to scan.",
+          status_running_badge: "Analyzing",
+          status_running_mode: "Running {mode} analysis...",
+          status_running_zip: "Analyzing project archive ({name})...",
+          status_running_meta: "Please wait",
+          status_done_badge: "Completed",
+          status_done_mode: "{mode} analysis complete",
+          status_done_zip: "ZIP analysis complete ({name})",
+          status_meta_files: "{count} file(s)",
+          status_meta_issues: "{count} issue(s)",
+          status_failed_badge: "Failed",
+          status_failed_generic: "Analysis failed. Check your input or API connection and retry.",
+          status_retry_hint: "Edit code or retry",
           desktop_hint: "(Ctrl+Enter)",
+          shortcuts_label: "Keyboard shortcuts",
+          shortcut_focus: "Focus editor",
+          shortcut_analyze: "Analyze",
+          shortcut_leave: "Leave editor",
           results_title: "Analysis Results",
           tab_explain: "Explain",
           tab_debug: "Debug",
@@ -2502,7 +3728,14 @@
           history_title: "Query History",
           favorites_title: "Saved Favorites",
           empty_history: "No history yet. Run your first analysis.",
-          empty_favorites: "No favorites saved yet.",
+          history_sort_label: "Sort:",
+          history_sort_date: "Date",
+          history_sort_score: "Quality Score",
+          history_sort_bugs: "Bugs Scanned",
+          history_order_label: "Order:",
+          history_order_desc: "Desc",
+          history_order_asc: "Asc",
+          empty_favorites: "Analyze code, then select the star to save a favorite.",
           btn_clear: "Clear",
           footer_license: "MIT License",
           footer_built_for: "Built for the open source community",
@@ -2514,6 +3747,8 @@
           toast_please_paste: "Please paste some code first.",
           toast_saved_favorites: "Saved to favorites",
           toast_report_downloaded: "Report downloaded",
+          toast_summary_copied: "Plain text summary copied!",
+          toast_summary_copy_failed: "Unable to copy plain text summary.",
           toast_sample_loaded: "Sample code loaded — click Analyze!",
           toast_history_cleared: "History cleared",
           toast_favorites_cleared: "Favorites cleared",
@@ -2543,6 +3778,9 @@
           favorite_entry_label: "Load favorite entry for {lang} at {time}"
         },
         ta: {
+          loading_results: "உங்கள் குறியீடு பகுப்பாய்வு செய்யப்படுகிறது…",
+          loading_history: "வரலாறு ஏற்றப்படுகிறது…",
+          empty_history_filtered: "உங்கள் தேடல் அல்லது வடிகட்டிகளுக்குப் பொருந்தும் பதிவுகள் இல்லை.",
           lang_select_label: "மொழியைத் தேர்ந்தெடுக்கவும்",
           lang_option_en: "English",
           lang_option_ta: "தமிழ் (Tamil)",
@@ -2586,6 +3824,10 @@
           btn_ping: "பிங்",
           btn_analyze_code: "குறியீட்டை பகுப்பாய்",
           desktop_hint: "(Ctrl+Enter)",
+          shortcuts_label: "விசைப்பலகை குறுக்குவழிகள்",
+          shortcut_focus: "தொகுப்பானில் கவனம்",
+          shortcut_analyze: "பகுப்பாய்வு",
+          shortcut_leave: "தொகுப்பானிலிருந்து விலகு",
           results_title: "பகுப்பாய்வு முடிவுகள்",
           tab_explain: "விளக்கு",
           tab_debug: "பிழைத்திருத்து",
@@ -2599,7 +3841,14 @@
           history_title: "வினவல் வரலாறு",
           favorites_title: "சேமிக்கப்பட்ட பிடித்தவை",
           empty_history: "இன்னும் வரலாறு இல்லை. உங்கள் முதல் பகுப்பாய்வை இயக்கவும்.",
-          empty_favorites: "இன்னும் பிடித்தவை எதுவும் சேமிக்கப்படவில்லை.",
+          history_sort_label: "வரிசைப்படுத்து:",
+          history_sort_date: "தேதி",
+          history_sort_score: "தர மதிப்பெண்",
+          history_sort_bugs: "கண்டறியப்பட்ட பிழைகள்",
+          history_order_label: "வரிசை:",
+          history_order_desc: "இறங்குவரிசை",
+          history_order_asc: "ஏறுவரிசை",
+          empty_favorites: "குறியீட்டைப் பகுப்பாய்வு செய்து, பிடித்தவையாகச் சேமிக்க நட்சத்திரத்தைத் தேர்ந்தெடுக்கவும்.",
           btn_clear: "அழி",
           footer_license: "எம்ஐடி உரிமம் (MIT License)",
           footer_built_for: "திறந்த மூல சமூகத்திற்காக உருவாக்கப்பட்டது",
@@ -2611,6 +3860,8 @@
           toast_please_paste: "தயவுசெய்து முதலில் குறியீட்டை ஒட்டவும்.",
           toast_saved_favorites: "பிடித்தவற்றில் சேமிக்கப்பட்டது",
           toast_report_downloaded: "அறிக்கை பதிவிறக்கம் செய்யப்பட்டது",
+          toast_summary_copied: "எளிய உரை சுருக்கம் நகலெடுக்கப்பட்டது!",
+          toast_summary_copy_failed: "எளிய உரை சுருக்கத்தை நகலெடுக்க முடியவில்லை.",
           toast_sample_loaded: "மாதிரிக் குறியீடு ஏற்றப்பட்டது — பகுப்பாய் என்பதைக் கிளிக் செய்க!",
           toast_history_cleared: "வரலாறு அழிக்கப்பட்டது",
           toast_favorites_cleared: "பிடித்தவை அழிக்கப்பட்டன",
@@ -2640,6 +3891,9 @@
           favorite_entry_label: "{lang} இல் {time} நேரத்தில் உள்ள பிடித்த பதிவை ஏற்று"
         },
         hi: {
+          loading_results: "आपके कोड का विश्लेषण हो रहा है…",
+          loading_history: "इतिहास लोड हो रहा है…",
+          empty_history_filtered: "आपकी खोज या फ़िल्टर से कोई प्रविष्टि मेल नहीं खाती।",
           lang_select_label: "भाषा चुनें",
           lang_option_en: "English",
           lang_option_ta: "தமிழ் (Tamil)",
@@ -2683,6 +3937,10 @@
           btn_ping: "पिंग",
           btn_analyze_code: "कोड का विश्लेषण करें",
           desktop_hint: "(Ctrl+Enter)",
+          shortcuts_label: "कीबोर्ड शॉर्टकट",
+          shortcut_focus: "एडिटर पर फ़ोकस",
+          shortcut_analyze: "विश्लेषण",
+          shortcut_leave: "एडिटर से बाहर",
           results_title: "विश्लेषण के परिणाम",
           tab_explain: "समझाएं",
           tab_debug: "डीबग",
@@ -2696,7 +3954,14 @@
           history_title: "क्वेरी इतिहास",
           favorites_title: "सहेजे गए पसंदीदा",
           empty_history: "अभी तक कोई इतिहास नहीं है। अपना पहला विश्लेषण चलाएं।",
-          empty_favorites: "अभी तक कोई पसंदीदा सहेजा नहीं गया है।",
+          history_sort_label: "क्रमबद्ध करें:",
+          history_sort_date: "तारीख",
+          history_sort_score: "गुणवत्ता स्कोर",
+          history_sort_bugs: "स्कैन किए गए कीड़े",
+          history_order_label: "क्रम:",
+          history_order_desc: "अवरोही",
+          history_order_asc: "आरोही",
+          empty_favorites: "कोड का विश्लेषण करें, फिर पसंदीदा में सहेजने के लिए तारा चुनें।",
           btn_clear: "साफ करें",
           footer_license: "एमआईटी लाइसेंस (MIT License)",
           footer_built_for: "ओपन सोर्स समुदाय के लिए निर्मित",
@@ -2708,6 +3973,8 @@
           toast_please_paste: "कृपया पहले कुछ कोड पेस्ट करें।",
           toast_saved_favorites: "पसंदीदा में सहेजा गया",
           toast_report_downloaded: "रिपोर्ट डाउनलोड हो गई",
+          toast_summary_copied: "सादा पाठ सारांश कॉपी किया गया!",
+          toast_summary_copy_failed: "सादा पाठ सारांश कॉपी नहीं हो सका।",
           toast_sample_loaded: "सैंपल कोड लोड हो गया — विश्लेषण पर क्लिक करें!",
           toast_history_cleared: "इतिहास साफ कर दिया गया",
           toast_favorites_cleared: "पसंदीदा साफ कर दिए गए",
@@ -2737,6 +4004,9 @@
           favorite_entry_label: "{time} पर {lang} के लिए पसंदीदा प्रविष्टि लोड करें"
         },
         fr: {
+          loading_results: "Analyse de votre code…",
+          loading_history: "Chargement de l'historique…",
+          empty_history_filtered: "Aucune entrée ne correspond à votre recherche ou à vos filtres.",
           lang_select_label: "Choisir la langue",
           lang_option_en: "English",
           lang_option_ta: "தமிழ் (Tamil)",
@@ -2780,6 +4050,10 @@
           btn_ping: "Ping",
           btn_analyze_code: "Analyser le code",
           desktop_hint: "(Ctrl+Enter)",
+          shortcuts_label: "Raccourcis clavier",
+          shortcut_focus: "Activer l’éditeur",
+          shortcut_analyze: "Analyser",
+          shortcut_leave: "Quitter l’éditeur",
           results_title: "Résultats de l'analyse",
           tab_explain: "Expliquer",
           tab_debug: "Déboguer",
@@ -2793,7 +4067,14 @@
           history_title: "Historique des requêtes",
           favorites_title: "Favoris enregistrés",
           empty_history: "Aucun historique pour le moment. Lancez votre première analyse.",
-          empty_favorites: "Aucun favori enregistré pour le moment.",
+          history_sort_label: "Trier par :",
+          history_sort_date: "Date",
+          history_sort_score: "Score de qualité",
+          history_sort_bugs: "Bugs détectés",
+          history_order_label: "Ordre :",
+          history_order_desc: "Décroissant",
+          history_order_asc: "Croissant",
+          empty_favorites: "Analysez le code, puis sélectionnez l’étoile pour l’ajouter aux favoris.",
           btn_clear: "Effacer",
           footer_license: "Licence MIT",
           footer_built_for: "Conçu pour la communauté open source",
@@ -2805,6 +4086,8 @@
           toast_please_paste: "Veuillez d'abord coller du code.",
           toast_saved_favorites: "Enregistré dans les favoris",
           toast_report_downloaded: "Rapport téléchargé",
+          toast_summary_copied: "Résumé en texte brut copié !",
+          toast_summary_copy_failed: "Impossible de copier le résumé en texte brut.",
           toast_sample_loaded: "Exemple de code chargé — cliquez sur Analyser !",
           toast_history_cleared: "Historique effacé",
           toast_favorites_cleared: "Favoris effacés",
@@ -2836,16 +4119,71 @@
       };
 
       const MAX_HISTORY = 50;
-      let history = JSON.parse(localStorage.getItem('qyx_history') || '[]');
-      let favorites = JSON.parse(localStorage.getItem('qyx_favorites') || '[]');
+      const DEFAULT_API_TIMEOUT_MS = 8000;
+      const ANALYZE_TIMEOUT_MS = 30000;
+      const ZIP_ANALYZE_TIMEOUT_MS = 60000;
+
+      function readStorageValue(key, fallback = '') {
+        try {
+          return localStorage.getItem(key) || fallback;
+        } catch (err) {
+          console.warn(`[QyverixAI storage] Unable to read "${key}":`, err?.message || err);
+          return fallback;
+        }
+      }
+
+      function writeStorageValue(key, value) {
+        try {
+          localStorage.setItem(key, value);
+          return true;
+        } catch (err) {
+          console.warn(`[QyverixAI storage] Unable to write "${key}":`, err?.message || err);
+          return false;
+        }
+      }
+
+      function removeStorageValue(key) {
+        try {
+          localStorage.removeItem(key);
+        } catch (err) {
+          console.warn(`[QyverixAI storage] Unable to remove "${key}":`, err?.message || err);
+        }
+      }
+
+      function readStorageList(key) {
+        return window.QyverixSecurity?.safeStorageGetJson
+          ? window.QyverixSecurity.safeStorageGetJson(key, [])
+          : [];
+      }
+
+      function writeStorageList(key, items) {
+        const res = window.QyverixSecurity?.safeStorageSetJson
+          ? window.QyverixSecurity.safeStorageSetJson(key, items)
+          : { ok: writeStorageValue(key, JSON.stringify(items)), error: null };
+        if (!res.ok) {
+          console.warn(`[QyverixAI persistence] Failed saving "${key}":`, res.error);
+        }
+        return res.ok;
+      }
+
+      let history = readStorageList('qyx_history');
+      let analyticsHistory = [];
+      let favorites = readStorageList('qyx_favorites');
+      let historySearchTerm = "";
+      let historyLanguageFilter = "";
+      let historyIssueFilter = "";
       let currentResult = null;
-      let selectedLang = 'python';
+      const VALID_LANGUAGES = ['python', 'javascript', 'typescript', 'java', 'cpp'];
+      const savedLang = readStorageValue('qyx_selected_lang');
+      let selectedLang = VALID_LANGUAGES.includes(savedLang) ? savedLang : 'python';
       const LOCAL_API_BASE = 'http://localhost:8000';
       const REMOTE_API_BASE = 'https://qyverixai.onrender.com';
 
-      let selectedMode = 'analyze';
+      const VALID_MODES = ['analyze', 'explain', 'debug', 'suggest'];
+      const savedMode = readStorageValue('qyx_selected_mode');
+      let selectedMode = VALID_MODES.includes(savedMode) ? savedMode : 'analyze';
       let selectedZipFile = null;
-      let appLang = localStorage.getItem('qyx_lang') || 'en';
+      let appLang = readStorageValue('qyx_lang', 'en');
 
       /* ═══════════════════════════════════════════════════════════════
          DOM REFS
@@ -2863,6 +4201,53 @@
       const resultActions = document.getElementById('resultActions');
       const engineInfo = document.getElementById('engineInfo');
       const timeInfo = document.getElementById('timeInfo');
+      const analysisStatusBanner = document.getElementById('analysisStatusBanner');
+      const analysisStatusBadge = document.getElementById('analysisStatusBadge');
+      const analysisStatusText = document.getElementById('analysisStatusText');
+      const analysisStatusMeta = document.getElementById('analysisStatusMeta');
+      const analyzeBtnText = analyzeBtn?.querySelector('.btn-text');
+
+      let analysisStatusInput = { state: 'idle' };
+
+      function setAnalysisStatus(state, details = {}) {
+        analysisStatusInput = { state, ...details };
+        if (!analysisStatusBanner || !analysisStatusBadge || !analysisStatusText) return;
+        const resolved = QyverixSecurity.buildAnalysisStatusState({
+          ...analysisStatusInput,
+          translate: getTranslation,
+        });
+        analysisStatusBanner.dataset.status = resolved.state;
+        analysisStatusBadge.textContent = resolved.badgeText;
+        analysisStatusText.textContent = resolved.messageText;
+        if (analysisStatusMeta) {
+          analysisStatusMeta.textContent = resolved.metaText || '';
+          analysisStatusMeta.style.display = resolved.metaText ? 'inline' : 'none';
+        }
+      }
+
+      function setResultSuccessStatus(result, { mode = 'analyze', filename = '', elapsedMs = null } = {}) {
+        const hasFiles = Array.isArray(result?.files);
+        setAnalysisStatus('success', {
+          mode,
+          filename,
+          elapsedMs: elapsedMs ?? result?.analysis_time_ms ?? null,
+          issueCount: Array.isArray(result?.debugging?.issues) ? result.debugging.issues.length : null,
+          fileCount: hasFiles ? (result.file_count ?? result.files.length) : null,
+        });
+      }
+
+      const resultActionLabels = {
+        favBtn: 'Save current analysis to favorites',
+        downloadBtn: 'Download analysis results',
+        'export-pdf-btn': 'Export analysis as PDF',
+        'export-md-btn': 'Export analysis as Markdown',
+        'export-txt-btn': 'Copy plain text summary'
+      };
+
+      Object.entries(resultActionLabels).forEach(([id, label]) => {
+        const button = document.getElementById(id);
+        if (button) button.setAttribute('aria-label', label);
+      });
 
       /* ═══════════════════════════════════════════════════════════════
          THEME
@@ -2882,16 +4267,20 @@
       }
 
       const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      const initialTheme = localStorage.getItem('qyx_theme') || (systemDark ? 'dark' : 'light');
 
-      document.documentElement.setAttribute('data-theme', initialTheme);
-      setThemeIcon(initialTheme);
+      function loadTheme() {
+        const theme = readStorageValue('qyx_theme') || (systemDark ? 'dark' : 'light');
+        document.documentElement.setAttribute('data-theme', theme);
+        setThemeIcon(theme);
+      }
+
+      loadTheme();
 
       document.getElementById('themeToggle').addEventListener('click', () => {
         const cur = document.documentElement.getAttribute('data-theme');
         const next = cur === 'dark' ? 'light' : 'dark';
         document.documentElement.setAttribute('data-theme', next);
-        localStorage.setItem('qyx_theme', next);
+        writeStorageValue('qyx_theme', next);
         setThemeIcon(next);
       });
 
@@ -2904,7 +4293,7 @@
 
       function setAppLanguage(lang) {
         appLang = lang;
-        localStorage.setItem('qyx_lang', lang);
+        writeStorageValue('qyx_lang', lang);
         document.documentElement.setAttribute('lang', lang);
 
         // Sync select dropdown
@@ -2939,9 +4328,9 @@
         });
 
         syncApiStatusText();
-
+        setAnalysisStatus(analysisStatusInput.state, analysisStatusInput);
         updateEditor();
-        renderHistory();
+        fetchHistory();
         renderFavorites();
         if (currentResult) {
           renderResults(currentResult, editor.value);
@@ -2991,9 +4380,24 @@
       }
 
       function getApiBase() {
-        const configuredBase = ((apiUrlInput && apiUrlInput.value) || localStorage.getItem('qyx_apiUrl') || '').trim();
-        if (configuredBase) return configuredBase.replace(/\/$/, '');
-        return window.location.protocol === 'file:' ? REMOTE_API_BASE : LOCAL_API_BASE;
+        const configuredBase = ((apiUrlInput && apiUrlInput.value) || readStorageValue('qyx_apiUrl')).trim();
+        return resolveApiBase(configuredBase, window.location);
+      }
+
+      function resolveApiBase(configuredBase, location) {
+        const normalizedBase = String(configuredBase || '').trim().replace(/\/$/, '');
+        const isLocalPage = location.protocol === 'file:' ||
+          location.hostname === 'localhost' ||
+          location.hostname === '127.0.0.1';
+        if (isLocalPage && normalizedBase === REMOTE_API_BASE) return LOCAL_API_BASE;
+        return normalizedBase || getDefaultApiBase(location);
+      }
+
+      function getDefaultApiBase(location) {
+        if (location.protocol === 'file:') return LOCAL_API_BASE;
+        // The backend serves this page at /app, so its API is on the same origin.
+        if (/^\/app(\/|$)/.test(location.pathname)) return location.origin;
+        return LOCAL_API_BASE;
       }
 
       function getApiFallbackBase(base) {
@@ -3004,19 +4408,41 @@
       function persistApiBase(base) {
         const normalized = String(base || '').replace(/\/$/, '');
         if (!normalized) return;
-        localStorage.setItem('qyx_apiUrl', normalized);
+        writeStorageValue('qyx_apiUrl', normalized);
         if (apiUrlInput) apiUrlInput.value = normalized;
       }
 
-      async function fetchWithApiFallback(base, path, options) {
+      async function parseResponseError(response, fallbackMessage) {
+        if (window.QyverixSecurity?.readApiErrorPayload) {
+          return window.QyverixSecurity.readApiErrorPayload(response, fallbackMessage);
+        }
+        return { status: response?.status || 0, kind: 'http', message: fallbackMessage };
+      }
+
+      function formatUiError(error, fallbackMessage) {
+        if (window.QyverixSecurity?.classifyApiError) {
+          return window.QyverixSecurity.classifyApiError(error, { fallbackMessage });
+        }
+        return { kind: 'unknown', message: fallbackMessage };
+      }
+
+      async function fetchWithApiFallback(base, path, options = {}) {
         const normalizedBase = String(base || '').replace(/\/$/, '');
+        const { timeoutMs, signal, ...restOptions } = options;
+        const buildFetchOptions = () => (
+          signal
+            ? { ...restOptions, signal }
+            : (timeoutMs ? { ...restOptions, signal: AbortSignal.timeout(timeoutMs) } : { ...restOptions })
+        );
+
         try {
-          const response = await fetch(`${normalizedBase}${path}`, options);
+          const response = await fetch(`${normalizedBase}${path}`, buildFetchOptions());
           return { response, baseUsed: normalizedBase, fallbackUsed: false };
         } catch (err) {
           const fallbackBase = getApiFallbackBase(normalizedBase);
           if (!fallbackBase) throw err;
-          const response = await fetch(`${fallbackBase}${path}`, options);
+          console.warn(`[QyverixAI API] Primary base "${normalizedBase}" failed for ${path}; trying fallback:`, err?.message || err);
+          const response = await fetch(`${fallbackBase}${path}`, buildFetchOptions());
           return { response, baseUsed: fallbackBase, fallbackUsed: true };
         }
       }
@@ -3225,6 +4651,7 @@
           editor.value = `ZIP ready for project analysis: ${file.name}\n\nClick Analyze Code to scan up to 20 source files.`;
           updateEditor();
           resetResults();
+          setAnalysisStatus('idle', { filename: file.name });
           toast(`Loaded ZIP ${file.name}`, 'success');
           return;
         }
@@ -3260,6 +4687,8 @@
       ═══════════════════════════════════════════════════════════════ */
       function setLanguage(lang) {
         selectedLang = lang;
+        writeStorageValue('qyx_selected_lang', lang);
+        renderAnalytics();
 
         // 1. Update the visual tabs
         document.querySelectorAll('.lang-tab').forEach(t => {
@@ -3280,22 +4709,46 @@
       }
 
       document.querySelectorAll('.lang-tab').forEach(t => {
-        t.addEventListener('click', () => setLanguage(t.dataset.lang));
+        t.addEventListener('click', () =>{
+          console.log("Clicked language:", t.dataset.lang);
+        setLanguage(t.dataset.lang)
+      });
       });
 
       /* ═══════════════════════════════════════════════════════════════
          MODE BUTTONS
       ═══════════════════════════════════════════════════════════════ */
-      document.querySelectorAll('.mode-btn').forEach(b => {
-        b.addEventListener('click', () => {
-          selectedMode = b.dataset.mode;
-          document.querySelectorAll('.mode-btn').forEach(x => {
-            x.classList.remove('active');
-            x.setAttribute('aria-pressed', 'false');
-          });
-          b.classList.add('active');
-          b.setAttribute('aria-pressed', 'true');
+      function setMode(mode) {
+        const button = document.querySelector(`.mode-btn[data-mode="${mode}"]`);
+        if (!button) return;
+
+        selectedMode = mode;
+        writeStorageValue('qyx_selected_mode', mode);
+        document.querySelectorAll('.mode-btn').forEach(x => {
+          x.classList.remove('active');
+          x.setAttribute('aria-pressed', 'false');
         });
+        button.classList.add('active');
+        button.setAttribute('aria-pressed', 'true');
+      }
+
+      document.querySelectorAll('.mode-btn').forEach(b => {
+        b.addEventListener('click', () => setMode(b.dataset.mode));
+      });
+      document.addEventListener('keydown', e => {
+        if (!(e.ctrlKey || e.metaKey) || !e.altKey) return;
+
+        const shortcutModes = {
+          '1': 'analyze',
+          '2': 'explain',
+          '3': 'debug',
+          '4': 'suggest'
+        };
+        const mode = shortcutModes[e.key];
+        if (!mode) return;
+
+        e.preventDefault();
+        setMode(mode);
       });
 
       /* ═══════════════════════════════════════════════════════════════
@@ -3324,6 +4777,7 @@
         editor.value = '';
         updateEditor();
         resetResults();
+        toast('Code cleared!', 'info');
       });
       document.getElementById('copyBtn').addEventListener('click', () => {
         if (!editor.value.trim()) return;
@@ -3337,7 +4791,7 @@
         if (!apiUrlInput || !apiStatusText) return;
         const base = getApiBase();
         try {
-          const { response: r, baseUsed, fallbackUsed } = await fetchWithApiFallback(base, '/health', { signal: AbortSignal.timeout(5000) });
+          const { response: r, baseUsed, fallbackUsed } = await fetchWithApiFallback(base, '/health', { timeoutMs: 5000 });
           if (fallbackUsed) persistApiBase(baseUsed);
           if (r.ok) {
             apiDot?.classList.add('connected');
@@ -3348,18 +4802,29 @@
               toast(getTranslation('toast_api_reachable'), 'success');
             }
           } else {
+            const errInfo = await parseResponseError(r, 'Health check failed');
+            console.warn('[QyverixAI ping] API health check returned error:', errInfo);
             apiDot?.classList.remove('connected');
             apiStatusText.dataset.status = 'error';
             apiStatusText.dataset.statusCode = String(r.status);
             syncApiStatusText();
+            if (notify) {
+              toast(errInfo.message, 'error');
+            }
           }
-        } catch {
+        } catch (err) {
+          const classified = formatUiError(err, getTranslation('toast_api_unreachable'));
+          console.warn(`[QyverixAI ping] API check (${classified.kind}) failed:`, err?.message || err);
           apiDot?.classList.remove('connected');
           apiStatusText.dataset.status = 'unreachable';
           delete apiStatusText.dataset.statusCode;
           syncApiStatusText();
           if (notify) {
-            toast(getTranslation('toast_api_unreachable'), 'error');
+            if (classified.kind === 'timeout') {
+              toast(classified.message, 'error');
+            } else {
+              toast(getTranslation('toast_api_unreachable'), 'error');
+            }
           }
         }
       }
@@ -3373,6 +4838,34 @@
          ANALYZE
       ═══════════════════════════════════════════════════════════════ */
       analyzeBtn.addEventListener('click', doAnalyze);
+
+      window.QyverixSecurity.bindKeyboardShortcuts(document, [
+        {
+          key: 'Enter',
+          mod: true,
+          allowInEditable: true,
+          when: (event) =>
+            !analyzeBtn.disabled &&
+            (event.target === editor || !window.QyverixSecurity.isEditableShortcutTarget(event.target)),
+          handler: doAnalyze,
+        },
+        {
+  key: '/',
+  when: (event) =>
+    !event.repeat &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.altKey &&
+    !window.QyverixSecurity.isEditableShortcutTarget(event.target),
+  handler: () => editor.focus(),
+},
+        {
+          key: 'Escape',
+          allowInEditable: true,
+          when: () => document.activeElement === editor,
+          handler: () => editor.blur(),
+        },
+      ]);
 
       async function doAnalyze() {
         const code = editor.value.trim();
@@ -3390,6 +4883,9 @@
         // Loading state
         analyzeBtn.classList.add('loading');
         analyzeBtn.disabled = true;
+        analyzeBtn.setAttribute('aria-busy', 'true');
+        if (analyzeBtnText) analyzeBtnText.textContent = getTranslation('btn_analyzing');
+        setAnalysisStatus('running', { mode: selectedMode, filename: selectedZipFile?.name });
         showShimmers();
 
         try {
@@ -3399,26 +4895,31 @@
             const { response: res, baseUsed, fallbackUsed } = await fetchWithApiFallback(base, '/analyze/zip/', {
               method: 'POST',
               body: formData,
-              signal: AbortSignal.timeout(60000),
+              timeoutMs: ZIP_ANALYZE_TIMEOUT_MS,
             });
             if (fallbackUsed) {
               persistApiBase(baseUsed);
             }
             if (!res.ok) {
-              const err = await res.json().catch(() => ({}));
-              throw new Error(err.detail || `HTTP ${res.status}`);
+              const errInfo = await parseResponseError(res, 'ZIP analysis failed');
+              const apiErr = new Error(errInfo.message);
+              apiErr.kind = errInfo.kind;
+              throw apiErr;
             }
-
             const data = await res.json();
             currentResult = data;
             renderZipResults(data);
-            addToHistory(`ZIP: ${selectedZipFile.name}`, data);
+            await addToHistory(`ZIP: ${selectedZipFile.name}`, data);
             apiDot?.classList.add('connected');
             if (apiStatusText) apiStatusText.textContent = 'Connected';
             document.getElementById('engineBar').style.display = 'flex';
             engineInfo.textContent = `${data.provider || 'rule-based'} · ${data.model || ''}`;
             timeInfo.textContent = data.analysis_time_ms ? data.analysis_time_ms + 'ms' : '';
             resultActions.style.display = 'flex';
+            setResultSuccessStatus(data, {
+              mode: 'analyze',
+              filename: selectedZipFile.name,
+            });
             return;
           }
 
@@ -3426,14 +4927,16 @@
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ code, language: selectedLang }),
-            signal: AbortSignal.timeout(30000),
+            timeoutMs: ANALYZE_TIMEOUT_MS,
           });
           if (fallbackUsed) {
             persistApiBase(baseUsed);
           }
           if (!res.ok) {
-            const err = await res.json().catch(() => ({}));
-            throw new Error(err.detail || `HTTP ${res.status}`);
+            const errInfo = await parseResponseError(res, 'Analysis request failed');
+            const apiErr = new Error(errInfo.message);
+            apiErr.kind = errInfo.kind;
+            throw apiErr;
           }
           const data = await res.json();
           const elapsed = res.headers.get('X-Process-Time-Ms');
@@ -3452,7 +4955,7 @@
 
           currentResult = result;
           renderResults(result, code);
-          addToHistory(code, result);
+          await addToHistory(code, result);
           apiDot?.classList.add('connected');
           if (apiStatusText) apiStatusText.textContent = getTranslation('api_status_connected');
           document.getElementById('engineBar').style.display = 'flex';
@@ -3460,13 +4963,28 @@
           if (elapsed) timeInfo.textContent = parseFloat(elapsed).toFixed(0) + 'ms';
           else if (data.analysis_time_ms) timeInfo.textContent = data.analysis_time_ms + 'ms';
           resultActions.style.display = 'flex';
+          const parsedElapsed = elapsed ? parseFloat(elapsed) : data.analysis_time_ms;
+          setResultSuccessStatus(result, {
+            mode: selectedMode,
+            elapsedMs: parsedElapsed,
+          });
 
         } catch (err) {
-          toast(getTranslation('toast_analysis_failed').replace('{message}', err.message), 'error');
+          const classified = formatUiError(err, 'Analysis failed');
+          console.error(`[QyverixAI analyze] Request (${classified.kind}) failed:`, err?.message || err);
+          toast(getTranslation('toast_analysis_failed').replace('{message}', classified.message), 'error');
+
           resetResults();
+          setAnalysisStatus('error', {
+            mode: selectedMode,
+            filename: selectedZipFile?.name,
+            errorMessage: classified.message,
+          });
         } finally {
           analyzeBtn.classList.remove('loading');
           analyzeBtn.disabled = false;
+          analyzeBtn.setAttribute('aria-busy', 'false');
+          if (analyzeBtnText) analyzeBtnText.textContent = getTranslation('btn_analyze_code');
         }
       }
 
@@ -3474,13 +4992,27 @@
          RENDER RESULTS
       ═══════════════════════════════════════════════════════════════ */
       function renderResults(result, code) {
+        ['explainResult', 'debugResult', 'suggestResult'].forEach(id => {
+          document.getElementById(id).removeAttribute('aria-busy');
+        });
         if (result.files) {
           renderZipResults(result);
           return;
         }
         if (result.explanation) renderExplain(result.explanation);
-        if (result.debugging) renderDebug(result.debugging);
+       if (result.debugging) {
+  renderDebug(result.debugging);
+  renderIssueSummaryCard(result.debugging);
+}
         if (result.suggestions) renderSuggest(result.suggestions);
+
+        // Single-mode runs fill one pane; clear placeholders from the others.
+        if (!result.explanation) showPaneEmpty('Explain');
+        if (!result.debugging) {
+          showPaneEmpty('Debug');
+          document.getElementById('issue-summary-card').style.display = 'none';
+        }
+        if (!result.suggestions) showPaneEmpty('Suggest');
 
         // Auto-switch to relevant tab
         const tabOrder = { analyze: 'explain', explain: 'explain', debug: 'debug', suggest: 'suggest' };
@@ -3488,7 +5020,58 @@
         document.querySelector(`[data-rtab="${targetTab}"]`).click();
       }
 
+      function renderIssueSummaryCard(debugging) {
+  const card = document.getElementById('issue-summary-card');
+  if (!card || !debugging) return;
+
+  const total = debugging.issues ? debugging.issues.length : 0;
+  const errors = debugging.error_count || 0;
+  const warnings = debugging.warning_count || 0;
+  const info = debugging.info_count || 0;
+
+  card.style.display = 'block';
+
+  if (total === 0) {
+    card.innerHTML = `
+      <div class="summary-card summary-success">
+        <span class="summary-icon">✅</span>
+        <div>
+          <div class="summary-title">Great Job!</div>
+          <div class="summary-subtitle">No issues detected.</div>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  card.innerHTML = `
+    <div class="summary-card">
+      <div class="summary-header">🐞 Analysis Summary</div>
+      <div class="summary-stats">
+        <div class="stat-item">
+          <span class="stat-label">Total Issues</span>
+          <span class="stat-value">${total}</span>
+        </div>
+        <div class="stat-item stat-error">
+          <span class="stat-label">❌ Errors</span>
+          <span class="stat-value">${errors}</span>
+        </div>
+        <div class="stat-item stat-warning">
+          <span class="stat-label">⚠️ Warnings</span>
+          <span class="stat-value">${warnings}</span>
+        </div>
+        <div class="stat-item stat-info">
+          <span class="stat-label">ℹ️ Info</span>
+          <span class="stat-value">${info}</span>
+        </div>
+      </div>
+    </div>
+  `;
+}
       function renderZipResults(project) {
+        ['explainResult', 'debugResult', 'suggestResult'].forEach(id => {
+          document.getElementById(id).removeAttribute('aria-busy');
+        });
         ['emptyExplain', 'emptyDebug', 'emptySuggest'].forEach(id => {
           document.getElementById(id).style.display = 'none';
         });
@@ -3621,7 +5204,7 @@
       <div class="meta-chip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14,2 14,8 20,8"/></svg> ${getTranslation('meta_lines').replace('{count}', exp.line_count)}</div>
       <div class="meta-chip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16,18 22,12 16,6"/><polyline points="8,6 2,12 8,18"/></svg> ${getTranslation('meta_functions').replace('{count}', exp.function_count)}</div>
       ${exp.class_count > 0 ? '<div class="meta-chip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/></svg> ' + getTranslation('meta_classes').replace('{count}', exp.class_count) + '</div>' : ''}
-      <div class="meta-chip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14,2 14,8 20,8"/></svg> ${exp.line_count} lines</div>
+      
       <div class="meta-chip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16,18 22,12 16,6"/><polyline points="8,6 2,12 8,18"/></svg> ${exp.function_count} fn${exp.function_count !== 1 ? 's' : ''}</div>
       ${exp.class_count > 0 ? '<div class="meta-chip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/></svg> ' + exp.class_count + ' class' + (exp.class_count !== 1 ? 'es' : '') + '</div>' : ''}
       ${exp.cyclomatic_complexity != null ? `<div class="meta-chip risk-${(exp.complexity_risk || 'Simple').replace(/\s+/g, '-')}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22,12 18,12 15,21 9,3 6,12 2,12"/></svg> M=${exp.cyclomatic_complexity} &middot; ${exp.complexity_risk}</div>` : ''}
@@ -3630,6 +5213,51 @@
       ${exp.key_points.map((p, i) => `<li style="animation-delay:${i * 0.05}s">${renderMarkdown(p)}</li>`).join('')}
     </ul>
   `;
+      }
+
+      // ── Issue Complexity Badge ──
+      // Pure frontend heuristic: scores an issue using fields already present on the
+      // issue object (severity, description length, suggestion presence, keywords)
+      // and maps it to Easy / Medium / Hard. No backend involvement required.
+      const COMPLEXITY_KEYWORDS = {
+        hard: ['race condition', 'deadlock', 'memory leak', 'security', 'vulnerability', 'concurrency', 'thread', 'async', 'architecture', 'refactor', 'sql injection', 'recursion', 'algorithm'],
+        medium: ['null', 'undefined', 'exception', 'error handling', 'type', 'performance', 'validation', 'edge case', 'logic'],
+      };
+
+      function scoreIssueComplexity(issue) {
+        let score = 0;
+        const desc = (issue.description || '').toLowerCase();
+        const type = (issue.type || '').toLowerCase();
+        const text = `${desc} ${type}`;
+
+        if (issue.severity === 'error') score += 3;
+        else if (issue.severity === 'warning') score += 2;
+        else if (issue.severity === 'info') score += 1;
+
+        const len = desc.length;
+        if (len > 160) score += 3;
+        else if (len > 80) score += 2;
+        else if (len > 0) score += 1;
+
+        if (COMPLEXITY_KEYWORDS.hard.some(k => text.includes(k))) score += 3;
+        else if (COMPLEXITY_KEYWORDS.medium.some(k => text.includes(k))) score += 1;
+
+        if (!issue.suggestion) score += 1;
+
+        return score;
+      }
+
+      function getIssueComplexity(issue) {
+        const score = scoreIssueComplexity(issue);
+        if (score >= 7) return { level: 'hard', label: 'Hard', emoji: '🔴', score };
+        if (score >= 4) return { level: 'medium', label: 'Medium', emoji: '🟡', score };
+        return { level: 'easy', label: 'Easy', emoji: '🟢', score };
+      }
+
+      function renderComplexityBadge(issue) {
+        const c = getIssueComplexity(issue);
+        const tooltip = `Estimated complexity: ${c.label} (score ${c.score}/11) — based on severity, description length, keywords, and whether a fix suggestion is provided.`;
+        return `<span class="complexity-chip complexity-${c.level}" title="${escHtml(tooltip)}">${c.emoji} ${c.label}</span>`;
       }
 
       function renderDebug(dbg) {
@@ -3667,18 +5295,49 @@
     </div>`;
 
         const cards = dbg.issues.map((issue, i) => `
-    <div class="issue-card ${issue.severity}" style="animation-delay:${i * 0.05}s" tabindex="0">
+  <details class="issue-card ${issue.severity}"
+           style="animation-delay:${i * 0.05}s">
+
+    <summary class="collapsible-summary">
+      <span>${issue.type}</span>
+      ${renderComplexityBadge(issue)}
+      ${issue.line
+        ? `<span class="issue-line">Line ${issue.line}</span>`
+        : ''}
+    </summary>
+
+    <div class="issue-content">
       <div class="issue-header">
         <span class="issue-badge">${issue.severity}</span>
-        <span class="issue-type">${issue.type}</span>
-        ${issue.line ? `<span class="issue-line">${getTranslation('debug_line').replace('{line}', issue.line)}</span>` : ''}
       </div>
+
       <div class="issue-desc">${issue.description}</div>
-      ${issue.code_snippet ? `<div class="issue-snippet">${escHtml(issue.code_snippet)}</div>` : ''}
+
+    ${issue.code_snippet ? `
+      <div class="issue-snippet">
+        <div class="snippet-header">
+          <span class="snippet-lang-badge">${selectedLang}</span>
+          <button class="snippet-copy-btn" data-code="${escHtml(issue.code_snippet)}">Copy</button>
+        </div>
+        <pre><code class="language-${selectedLang}">${escHtml(issue.code_snippet)}</code></pre>
+      </div>` : ''}
+
       <div class="issue-fix">${issue.suggestion}</div>
-    </div>`).join('');
+    </div>
+
+  </details>
+`).join('');
 
         el.innerHTML = statBar + cards;
+        el.querySelectorAll('.snippet-copy-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            navigator.clipboard.writeText(btn.dataset.code).then(() => {
+              btn.textContent = '✓ Copied';
+              setTimeout(() => btn.textContent = 'Copy', 1500);
+            });
+          });
+        });
+        if (window.highlightAllCode) window.highlightAllCode();
       }
 
       /* ═══════════════════════════════════════════════════════════════
@@ -3913,15 +5572,22 @@
               }
             }
 
-            return `
-      <div class="suggest-card priority-${s.priority}" style="animation-delay:${i * 0.05}s" tabindex="0">
-        <div class="suggest-header">
-          <span class="suggest-cat">${s.category}</span>
-          <span style="font-size:0.7rem;color:var(--text3);margin-left:auto">${getTranslation('suggest_priority').replace('{priority}', s.priority)}</span>
-        </div>
-        <div class="suggest-desc">${s.description}</div>
-        ${exampleHtml}
-      </div>`;
+          return `
+  <details class="suggest-card priority-${s.priority}" style="animation-delay:${i * 0.05}s">
+
+    <summary class="collapsible-summary">
+      <span>${s.category}</span>
+      <span style="font-size:0.7rem;color:var(--text3)">
+        ${getTranslation('suggest_priority').replace('{priority}', s.priority)}
+      </span>
+    </summary>
+
+    <div class="issue-content">
+      <div class="suggest-desc">${s.description}</div>
+      ${exampleHtml}
+    </div>
+
+  </details>`;
           }).join('');
 
         el.innerHTML = ring + cards;
@@ -3966,11 +5632,30 @@
         ['explainResult', 'debugResult', 'suggestResult'].forEach(id => {
           const el = document.getElementById(id);
           el.style.display = 'block';
-          el.innerHTML = shims;
+          el.setAttribute('aria-busy', 'true');
+          el.innerHTML = `<p class="loading-label" role="status" data-i18n="loading_results">${getTranslation('loading_results')}</p>${shims}`;
         });
         ['emptyExplain', 'emptyDebug', 'emptySuggest'].forEach(id => {
           document.getElementById(id).style.display = 'none';
         });
+        // Don't leave the previous run's counts and actions next to placeholders.
+        ['explainBadge', 'debugBadge', 'suggestBadge'].forEach(id => {
+          document.getElementById(id).textContent = '';
+        });
+        resultActions.style.display = 'none';
+        document.getElementById('engineBar').style.display = 'none';
+        timeInfo.textContent = '';
+        document.getElementById('issue-summary-card').style.display = 'none';
+      }
+
+      // Return one pane to its empty state (nothing was produced for it).
+      function showPaneEmpty(name) {
+        const result = document.getElementById(`${name.toLowerCase()}Result`);
+        result.style.display = 'none';
+        result.innerHTML = '';
+        result.removeAttribute('aria-busy');
+        document.getElementById(`empty${name}`).style.display = 'flex';
+        document.getElementById(`${name.toLowerCase()}Badge`).textContent = '';
       }
 
       function resetResults() {
@@ -3978,6 +5663,7 @@
           const el = document.getElementById(id);
           el.style.display = 'none';
           el.innerHTML = '';
+          el.removeAttribute('aria-busy');
         });
         ['emptyExplain', 'emptyDebug', 'emptySuggest'].forEach(id => {
           document.getElementById(id).style.display = 'flex';
@@ -3990,55 +5676,547 @@
         engineInfo.textContent = '';
         timeInfo.textContent = '';
         currentResult = null;
+        document.getElementById('issue-summary-card').style.display = 'none';
+        setAnalysisStatus('idle');
+      }
+
+      function normalizeAnalyticsLanguage(language) {
+        const normalized = String(language || '').trim().toLowerCase();
+        if (['cpp', 'c++', 'cc', 'cxx'].includes(normalized)) return 'c++';
+        if (normalized === 'js') return 'javascript';
+        if (normalized === 'ts') return 'typescript';
+        if (normalized === 'py') return 'python';
+        return normalized;
+      }
+
+      function summarizeAnalytics(entries, selectedLanguage) {
+        const selected = normalizeAnalyticsLanguage(selectedLanguage);
+        const languageLabels = {
+          python: 'Python',
+          javascript: 'JavaScript',
+          typescript: 'TypeScript',
+          java: 'Java',
+          'c++': 'C++',
+        };
+        const selectedEntries = (Array.isArray(entries) ? entries : []).filter(entry => {
+          const entryLanguage =
+            entry?.lang ||
+            entry?.language ||
+            entry?.result?.explanation?.language ||
+            '';
+          return normalizeAnalyticsLanguage(entryLanguage) === selected;
+        });
+        let totalScore = 0;
+        let scoreCount = 0;
+        let totalIssues = 0;
+
+        selectedEntries.forEach(entry => {
+          const score =
+            entry.score ??
+            entry.result?.suggestions?.overall_score ??
+            entry.result?.suggestions?.quality_score ??
+            entry.result?.overall_project_score ??
+            entry.result?.quality_score;
+
+          if (typeof score === 'number' && Number.isFinite(score)) {
+            totalScore += score;
+            scoreCount++;
+          }
+
+          const issues =
+            entry.issue_count ??
+            entry.result?.debugging?.issues?.length ??
+            0;
+          const issueCount = Number(issues);
+          if (Number.isFinite(issueCount)) totalIssues += issueCount;
+        });
+
+        return {
+          totalAnalyses: selectedEntries.length,
+          language: languageLabels[selected] || selectedLanguage || '-',
+          averageScore: scoreCount ? (totalScore / scoreCount).toFixed(1) : '0',
+          totalIssues,
+        };
+      }
+
+      function renderAnalytics() {
+        const entries = analyticsHistory.length ? analyticsHistory : history;
+        const summary = summarizeAnalytics(entries, selectedLang);
+
+        document.getElementById('analyticsTotal').textContent = summary.totalAnalyses;
+        document.getElementById('analyticsLanguage').textContent = summary.language;
+        document.getElementById('analyticsScore').textContent = summary.averageScore;
+        document.getElementById('analyticsIssues').textContent = summary.totalIssues;
       }
 
       /* ═══════════════════════════════════════════════════════════════
-         HISTORY
+         HISTORY (Paginated & Sorted)
       ═══════════════════════════════════════════════════════════════ */
-      function addToHistory(code, result) {
-        const lang = result.explanation?.language || result.debugging?.language||result.suggestions?.language||selectedLang;
-        const entry = {
+      let historyOffset = 0;
+      const historyLimit = 5;
+      let historyTotal = 0;
+      let historySortBy = 'timestamp';
+      let historyOrder = 'desc';
+
+      async function addToHistory(code, result) {
+        const lang = result.explanation?.language || result.debugging?.language || result.suggestions?.language || selectedLang;
+        
+        let issue_count = 0;
+        if (result.debugging?.issues) {
+          issue_count = result.debugging.issues.length;
+        } else if (result.files) {
+          issue_count = result.files.reduce((acc, f) => acc + (f.analysis?.debugging?.issues?.length || 0), 0);
+        }
+
+        // 1. Always save locally as a fallback
+        const localEntry = {
           id: Date.now(),
           code,
           result,
           lang,
-          ts: new Date().toLocaleTimeString(),
+          ts: new Date().toISOString(),
           preview: code.slice(0, 60).replace(/\n/g, ' '),
+          score: result.suggestions?.overall_score ?? result.overall_project_score ?? null,
+          issue_count: issue_count
         };
-        history.unshift(entry);
-        if (history.length > MAX_HISTORY) history = history.slice(0, MAX_HISTORY);
-        localStorage.setItem('qyx_history', JSON.stringify(history));
+        let localHistory = readStorageList('qyx_history');
+        localHistory.unshift(localEntry);
+        if (localHistory.length > MAX_HISTORY) localHistory = localHistory.slice(0, MAX_HISTORY);
+        writeStorageList('qyx_history', localHistory);
+
+        // 2. Save to backend if connected
+        const apiBase = getApiBase();
+        try {
+          const score = result.suggestions?.overall_score ?? result.overall_project_score ?? null;
+          const res = await fetch(`${apiBase}/history/`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              code,
+              language: lang,
+              score,
+              issue_count,
+              result_json: JSON.stringify(result)
+            }),
+            signal: AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS),
+          });
+          if (!res.ok) {
+            const errInfo = await parseResponseError(res, 'Failed to save history entry');
+            throw new Error(errInfo.message);
+          }
+          historyOffset = 0;
+          await fetchHistory();
+          await fetchAnalyticsHistory();
+        } catch (err) {
+          console.warn('[QyverixAI history] Remote save failed; keeping local entry:', err?.message || err);
+          loadLocalHistory();
+          renderHistory();
+          renderAnalytics();
+        }
+      }
+
+      function showHistoryLoading() {
+        const list = document.getElementById('historyList');
+        if (!list) return;
+        list.setAttribute('aria-busy', 'true');
+        // Keep existing rows (dimmed) to avoid flicker while paging or searching.
+        if (!list.querySelector('.history-item')) {
+          list.innerHTML = `<span class="sr-only" data-i18n="loading_history">${getTranslation('loading_history')}</span>`
+            + '<div class="shimmer-card" aria-hidden="true"></div>'.repeat(3);
+        }
+      }
+
+      async function fetchHistory() {
+        const apiBase = getApiBase();
+        showHistoryLoading();
+        try {
+          const endpoint = historySearchTerm
+            ? `${apiBase}/history/search?q=${encodeURIComponent(historySearchTerm)}&limit=100`
+            : `${apiBase}/history/?limit=${historyLimit}&offset=${historyOffset}&sort_by=${historySortBy}&order=${historyOrder}`;
+
+          // Time out so an unresponsive backend can't leave the placeholder up.
+          const res = await fetch(endpoint, { signal: AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS) });
+          if (!res.ok) {
+            const errInfo = await parseResponseError(res, 'Failed to load history');
+            throw new Error(errInfo.message);
+          }
+          const data = await res.json();
+
+          if (historySearchTerm) {
+            history = Array.isArray(data) ? data : [];
+            historyTotal = history.length;
+          } else {
+            history = Array.isArray(data?.items) ? data.items : [];
+            historyTotal = Number(data?.meta?.total ?? history.length);
+          }
+
+          renderHistory();
+          renderAnalytics();
+          updatePaginationUI();
+          return;
+        } catch (err) {
+          console.warn('[QyverixAI history] Fetch failed; using local fallback:', err?.message || err);
+        }
+        loadLocalHistory();
         renderHistory();
+        renderAnalytics();
+      }
+
+      async function fetchAnalyticsHistory() {
+        const apiBase = getApiBase();
+
+        try {
+            const res = await fetch(
+                `${apiBase}/history/?limit=100&offset=0&sort_by=timestamp&order=desc`,
+                { signal: AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS) }
+            );
+
+            if (!res.ok) {
+              const errInfo = await parseResponseError(res, 'Failed to load analytics history');
+              throw new Error(errInfo.message);
+            }
+
+            const data = await res.json();
+            analyticsHistory = Array.isArray(data?.items) ? data.items : [];
+            renderAnalytics();
+        } catch (err) {
+            console.warn('[QyverixAI analytics] Fetch failed; using local fallback:', err?.message || err);
+            analyticsHistory = readStorageList("qyx_history");
+            renderAnalytics();
+        }
+    }
+      async function confirmDeleteHistory(id) {
+
+        if(!confirm("Delete this history entry?")) return;
+        const apiBase = getApiBase();
+
+        try {
+          const res = await fetch(`${apiBase}/history/${encodeURIComponent(id)}`, {
+            method: "DELETE",
+            signal: AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS),
+          });
+
+          if(res.ok) {
+            fetchHistory();
+          } else {
+            const errInfo = await parseResponseError(res, 'Failed to delete entry');
+            console.warn('[QyverixAI history] Delete failed:', errInfo);
+            toast(errInfo.message, 'error');
+          }
+        } catch (err) {
+          const classified = formatUiError(err, 'Failed to delete entry');
+          console.warn('[QyverixAI history] Delete request failed:', err?.message || err);
+          toast(classified.message, 'error');
+        }
+      }
+
+      function loadLocalHistory() {
+        let localHistory = readStorageList('qyx_history');
+        
+        // Sort local history
+        localHistory.sort((a, b) => {
+          let valA, valB;
+          if (historySortBy === 'score') {
+            valA = a.score !== undefined ? a.score : (a.result?.suggestions?.overall_score || a.result?.overall_project_score || null);
+            valB = b.score !== undefined ? b.score : (b.result?.suggestions?.overall_score || b.result?.overall_project_score || null);
+            if (valA === null || valA === undefined) valA = -1;
+            if (valB === null || valB === undefined) valB = -1;
+          } else if (historySortBy === 'issue_count') {
+            if (a.issue_count !== undefined) {
+              valA = a.issue_count;
+            } else if (a.result) {
+              valA = a.result.debugging?.issues?.length || (a.result.files ? a.result.files.reduce((acc, f) => acc + (f.analysis?.debugging?.issues?.length || 0), 0) : 0);
+            } else {
+              valA = 0;
+            }
+            if (b.issue_count !== undefined) {
+              valB = b.issue_count;
+            } else if (b.result) {
+              valB = b.result.debugging?.issues?.length || (b.result.files ? b.result.files.reduce((acc, f) => acc + (f.analysis?.debugging?.issues?.length || 0), 0) : 0);
+            } else {
+              valB = 0;
+            }
+          } else {
+            valA = a.id || 0;
+            valB = b.id || 0;
+          }
+          
+          if (valA < valB) return historyOrder === 'asc' ? -1 : 1;
+          if (valA > valB) return historyOrder === 'asc' ? 1 : -1;
+          return b.id - a.id; // stable tie-breaker
+        });
+
+        historyTotal = localHistory.length;
+        history = localHistory.slice(historyOffset, historyOffset + historyLimit);
+        
+        renderHistory();
+        renderAnalytics();
+        updatePaginationUI();
+      }
+
+      function appendEditorLink(list) {
+        const link = document.createElement('a');
+        link.className = 'editor-link';
+        link.href = '#codeEditor';
+        link.dataset.i18n = 'shortcut_focus';
+        link.textContent = getTranslation('shortcut_focus');
+        list.append(link);
       }
 
       function renderHistory() {
-        if (!history.length) {
-          historyList.innerHTML = `<div class="list-empty" data-i18n="empty_history">${getTranslation('empty_history')}</div>`;
+        const listContainer = document.getElementById('historyList');
+        if (!listContainer) return;
+        listContainer.removeAttribute('aria-busy');
+         
+        let filteredHistory = history;
+
+  if (historySearchTerm) {
+  filteredHistory = history.filter(h => {
+    const preview = (h.code_preview || h.preview || '').toLowerCase();
+    const code = (h.code || '').toLowerCase();
+    const lang = (h.language || h.lang || '').toLowerCase();
+    const timestamp = (h.timestamp || h.ts || '').toLowerCase();
+
+    return preview.includes(historySearchTerm) ||
+           code.includes(historySearchTerm) ||
+           lang.includes(historySearchTerm) ||
+           timestamp.includes(historySearchTerm);
+  });
+}
+
+if (historyLanguageFilter) {
+  filteredHistory = filteredHistory.filter(h =>
+    (h.language || h.lang || '')
+      .toLowerCase() === historyLanguageFilter
+  );
+}
+
+if (historyIssueFilter === "0") {
+  filteredHistory = filteredHistory.filter(
+    h => (h.issue_count || 0) === 0
+  );
+}
+
+else if (historyIssueFilter === "1-5") {
+  filteredHistory = filteredHistory.filter(h => {
+    const count = h.issue_count || 0;
+    return count >= 1 && count <= 5;
+  });
+}
+
+else if (historyIssueFilter === "5+") {
+  filteredHistory = filteredHistory.filter(h => {
+    const count = h.issue_count || 0;
+    return count > 5;
+  });
+}
+        if (!filteredHistory || !filteredHistory.length) {
+          const filtered = historySearchTerm || historyLanguageFilter || historyIssueFilter;
+          const key = filtered ? 'empty_history_filtered' : 'empty_history';
+          listContainer.innerHTML = `<div class="list-empty" data-i18n="${key}">${getTranslation(key)}</div>`;
+          if (!filtered) {
+            appendEditorLink(listContainer);
+          }
           return;
         }
-        historyList.innerHTML = history.map(h => `
-    <div class="history-item" onclick="loadEntry('${h.id}')" tabindex="0" role="button" aria-label="${getTranslation('history_entry_label').replace('{lang}', h.lang || '?').replace('{time}', h.ts)}" onkeydown="if(event.key==='Enter'||event.key===' ') { event.preventDefault(); loadEntry('${h.id}'); }">
-      <span class="history-lang">${h.lang || '?'}</span>
-      <span class="history-thumb">${escHtml(h.preview)}…</span>
-      <span class="history-meta">${h.ts}</span>
-    </div>`).join('');
+
+        listContainer.innerHTML = filteredHistory.map(h => {
+          const lang = h.language || h.lang || '?';
+          const preview = h.code_preview || h.preview || '';
+          
+          let displayTime = h.timestamp || h.ts || '';
+          if (displayTime.includes('T') || displayTime.includes('-')) {
+            try {
+              let isoStr = displayTime;
+              if (!isoStr.endsWith('Z') && !isoStr.includes('T')) {
+                isoStr = isoStr.replace(' ', 'T') + 'Z';
+              }
+              const d = new Date(isoStr);
+              const day = String(d.getDate()).padStart(2, '0');
+              const month = String(d.getMonth() + 1).padStart(2, '0');
+              const year = d.getFullYear();
+              const hours = String(d.getHours()).padStart(2, '0');
+              const minutes = String(d.getMinutes()).padStart(2, '0');
+              const seconds = String(d.getSeconds()).padStart(2, '0');
+              displayTime = `${day}/${month}/${year} ${hours}:${minutes}:${seconds}`;
+            } catch (e) {}
+          }
+
+          const score = h.score !== undefined ? h.score : (h.result?.suggestions?.overall_score || h.result?.overall_project_score || null);
+          let issueCount = 0;
+          if (h.issue_count !== undefined) {
+            issueCount = h.issue_count;
+          } else if (h.result) {
+            if (h.result.debugging?.issues) {
+              issueCount = h.result.debugging.issues.length;
+            } else if (h.result.files) {
+              issueCount = h.result.files.reduce((acc, f) => acc + (f.analysis?.debugging?.issues?.length || 0), 0);
+            }
+          }
+
+          let scoreClass = 'score-bad';
+          if (score >= 80) scoreClass = 'score-good';
+          else if (score >= 60) scoreClass = 'score-warn';
+          const scoreHtml = score !== null ? `<span class="history-score ${scoreClass}">Score: ${escHtml(score)}%</span>` : '';
+
+          let issuesClass = issueCount === 0 ? 'issues-clean' : 'issues-exist';
+          const issuesHtml = `<span class="history-issues ${issuesClass}">${escHtml(issueCount)} ${issueCount === 1 ? 'issue' : 'issues'}</span>`;
+
+          const label = escHtml(
+            getTranslation('history_entry_label')
+              .replace('{lang}', lang)
+              .replace('{time}', displayTime)
+          );
+          const safeLang = escHtml(lang);
+          const safeDisplayTime = escHtml(displayTime);
+
+          return `
+            <div class="history-item">
+              <button type="button" class="item-load-btn" onclick="loadEntry('${h.id}')" aria-label="${label}">
+                <span class="history-lang">${safeLang}</span>
+                <span class="history-thumb">${escHtml(preview)}…</span>
+                <div class="history-stats" style="display:flex; gap:6px; align-items:center; margin-right:8px; flex-shrink:0;">
+                  ${scoreHtml}
+                  ${issuesHtml}
+                </div>
+                <span class="history-meta">${safeDisplayTime}</span>
+              </button>
+              <button
+              class="delete-btn"
+              onclick="event.stopPropagation(); confirmDeleteHistory('${h.id}')"
+              title="Delete entry"
+              aria-label="Delete entry">
+              <svg 
+              xmlns="http://www.w3.org/2000/svg"
+              width="16"
+              height="16"
+              viewBox=" 0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2" 
+              stroke-linecap="round" 
+              stroke-linejoin="round">
+              <polyline points="3 6 5 6 21 6"></polyline>
+              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+              <path d="M10 11v6"></path>
+              <path d="M14 11v6"></path>
+              <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+              </svg>
+              </button>
+            </div>`;
+        }).join('');
       }
 
-      document.getElementById('clearHistoryBtn').addEventListener('click', () => {
+      function updatePaginationUI() {
+        const btnPrev = document.getElementById('btnPrevHistory');
+        const btnNext = document.getElementById('btnNextHistory');
+        const pageNum = document.getElementById('historyPageNum');
+        if (!btnPrev || !btnNext || !pageNum) return;
+
+        const currentPage = Math.floor(historyOffset / historyLimit) + 1;
+        const totalPages = Math.max(Math.ceil(historyTotal / historyLimit), 1);
+        pageNum.textContent = `Page ${currentPage} of ${totalPages}`;
+
+        btnPrev.disabled = historyOffset <= 0;
+        btnNext.disabled = historyOffset + historyLimit >= historyTotal;
+      }
+
+      document.getElementById('btnPrevHistory')?.addEventListener('click', () => {
+        if (historyOffset > 0) {
+          historyOffset = Math.max(0, historyOffset - historyLimit);
+          fetchHistory();
+        }
+      });
+
+      document.getElementById('btnNextHistory')?.addEventListener('click', () => {
+        if (historyOffset + historyLimit < historyTotal) {
+          historyOffset += historyLimit;
+          fetchHistory();
+        }
+      });
+
+      document.getElementById('historySortSelect')?.addEventListener('change', e => {
+        historySortBy = e.target.value;
+        historyOffset = 0;
+        fetchHistory();
+      });
+
+      document.getElementById('historyOrderSelect')?.addEventListener('change', e => {
+        historyOrder = e.target.value;
+        historyOffset = 0;
+        fetchHistory();
+      });
+      document.getElementById('historySearchInput')?.addEventListener('input', (e) => {
+  historySearchTerm = e.target.value.toLowerCase().trim();
+  historyOffset = 0;
+  fetchHistory();
+});
+
+document.getElementById('historyLanguageFilter')
+?.addEventListener('change', (e) => {
+  historyLanguageFilter = e.target.value;
+  historyOffset = 0;
+  renderHistory();
+});
+
+document.getElementById('historyIssueFilter')
+?.addEventListener('change', (e) => {
+  historyIssueFilter = e.target.value;
+  historyOffset = 0;
+  renderHistory();
+});
+
+      document.getElementById('clearHistoryBtn').addEventListener('click', async () => {
         if (!confirm(getTranslation('confirm_clear_history'))) return;
 
-        history = [];
-        localStorage.removeItem('qyx_history');
+        const apiBase = getApiBase();
+        try {
+          const res = await fetch(`${apiBase}/history/`, {
+            method: 'DELETE',
+            signal: AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS),
+          });
+          if (!res.ok) {
+            const errInfo = await parseResponseError(res, 'Failed to clear remote history');
+            console.warn('[QyverixAI history] Remote clear failed:', errInfo);
+          }
+        } catch (err) {
+          console.warn('[QyverixAI history] Remote clear request failed:', err?.message || err);
+        }
+
+        removeStorageValue('qyx_history');
         renderHistory();
+        renderAnalytics();
+        historyOffset = 0;
+        await fetchHistory();
+        await fetchAnalyticsHistory();
         toast(getTranslation('toast_history_cleared'), 'info');
       });
 
-      document.getElementById('downloadJsonBtn').addEventListener('click', () => {
-        if (!history || history.length === 0) {
+      async function getHistoryForDownload() {
+        const apiBase = getApiBase();
+        try {
+          const res = await fetch(`${apiBase}/history/?limit=1000`, {
+            signal: AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS),
+          });
+          if (!res.ok) {
+            const errInfo = await parseResponseError(res, 'Failed to fetch history export');
+            throw new Error(errInfo.message);
+          }
+          const data = await res.json();
+          if (Array.isArray(data?.items)) return data.items;
+        } catch (err) {
+          console.warn('[QyverixAI history] Export fetch failed; exporting local history:', err?.message || err);
+        }
+        return readStorageList('qyx_history');
+      }
+
+      document.getElementById('downloadJsonBtn').addEventListener('click', async () => {
+        const downloadItems = await getHistoryForDownload();
+        if (!downloadItems || downloadItems.length === 0) {
           toast('No history to download', 'info');
           return;
         }
-        const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(history, null, 2));
+        const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(downloadItems, null, 2));
         const dlNode = document.createElement('a');
         dlNode.setAttribute("href", dataStr);
         dlNode.setAttribute("download", "history.json");
@@ -4048,17 +6226,18 @@
         toast('Downloaded history.json', 'success');
       });
 
-      document.getElementById('downloadCsvBtn').addEventListener('click', () => {
-        if (!history || history.length === 0) {
+      document.getElementById('downloadCsvBtn').addEventListener('click', async () => {
+        const downloadItems = await getHistoryForDownload();
+        if (!downloadItems || downloadItems.length === 0) {
           toast('No history to download', 'info');
           return;
         }
 
-        const headers = Object.keys(history[0]);
+        const headers = Object.keys(downloadItems[0]);
         const csvRows = [];
         csvRows.push(headers.join(','));
 
-        for (const row of history) {
+        for (const row of downloadItems) {
           const values = headers.map(header => {
             let val = row[header] === null || row[header] === undefined ? '' : String(row[header]);
             val = val.replace(/"/g, '""');
@@ -4076,6 +6255,7 @@
         dlNode.remove();
         toast('Downloaded history.csv', 'success');
       });
+
       function normalizeSavedEntryId(id) {
         const normalizedId = Number(id);
         return Number.isNaN(normalizedId) ? null : normalizedId;
@@ -4090,12 +6270,49 @@
         updateEditor();
         currentResult = entry.result;
         renderResults(entry.result, entry.code);
+        setResultSuccessStatus(entry.result, { mode: 'analyze' });
         document.getElementById('workspace').scrollIntoView({ behavior: 'smooth' });
       }
 
-      function loadEntry(id) {
+      async function loadEntry(id) {
         const normalizedId = normalizeSavedEntryId(id);
         if (normalizedId === null) return;
+
+        const apiBase = getApiBase();
+        const button = document.querySelector(`.item-load-btn[onclick="loadEntry('${id}')"]`);
+        if (button?.disabled) return;
+        if (button) {
+          button.disabled = true;
+          button.setAttribute('aria-busy', 'true');
+        }
+        try {
+          const res = await fetch(`${apiBase}/history/${normalizedId}`, { signal: AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS) });
+          if (!res.ok) {
+            const errInfo = await parseResponseError(res, 'Unable to load history entry');
+            throw new Error(errInfo.message);
+          }
+          const entry = await res.json();
+          const parsedResult = window.QyverixSecurity?.parseJsonSafely
+            ? window.QyverixSecurity.parseJsonSafely(entry.result_json, null)
+            : null;
+          const hydrated = {
+            code: entry.code || '',
+            lang: entry.language || 'python',
+            result: parsedResult
+          };
+          restoreSavedEntry(hydrated);
+          return;
+        } catch (err) {
+          console.warn(`[QyverixAI history] Load entry ${normalizedId} failed; trying local fallback:`, err?.message || err);
+        } finally {
+          if (button) {
+            button.disabled = false;
+            button.removeAttribute('aria-busy');
+          }
+        }
+
+        // Fallback to local
+        const history = readStorageList('qyx_history');
         const entry = history.find(h => h.id === normalizedId);
         restoreSavedEntry(entry);
       }
@@ -4112,12 +6329,12 @@
           code: editor.value,
           result: currentResult,
           lang: currentResult.explanation?.language || selectedLang,
-          ts: new Date().toLocaleDateString(),
+          ts: new Date().toISOString(),
           preview: editor.value.slice(0, 60).replace(/\n/g, ' '),
         };
         favorites.unshift(entry);
         if (favorites.length > 30) favorites = favorites.slice(0, 30);
-        localStorage.setItem('qyx_favorites', JSON.stringify(favorites));
+        writeStorageList('qyx_favorites', favorites);
         renderFavorites();
         toast(getTranslation('toast_saved_favorites'), 'success');
       });
@@ -4125,21 +6342,105 @@
       function renderFavorites() {
         if (!favorites.length) {
           favList.innerHTML = `<div class="list-empty" data-i18n="empty_favorites">${getTranslation('empty_favorites')}</div>`;
+          appendEditorLink(favList);
           return;
         }
-        favList.innerHTML = favorites.map(f => `
-    <div class="fav-item" onclick="loadFav('${f.id}')" tabindex="0" role="button" aria-label="${getTranslation('favorite_entry_label').replace('{lang}', f.lang || '?').replace('{time}', f.ts)}" onkeydown="if(event.key==='Enter'||event.key===' ') { event.preventDefault(); loadFav('${f.id}'); }">
-      <span class="history-lang">${f.lang || '?'}</span>
-      <span class="history-thumb">${escHtml(f.preview)}…</span>
-      <span class="history-meta" style="opacity:0.5"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></span>
-    </div>`).join('');
+        favList.innerHTML = favorites.map(f => {
+          const score = f.result?.suggestions?.overall_score || f.result?.overall_project_score || null;
+          let issueCount = 0;
+          if (f.result) {
+            if (f.result.debugging?.issues) {
+              issueCount = f.result.debugging.issues.length;
+            } else if (f.result.files) {
+              issueCount = f.result.files.reduce((acc, file) => acc + (file.analysis?.debugging?.issues?.length || 0), 0);
+            }
+          }
+          
+          let displayTime = f.ts || '';
+          if (displayTime.includes('T') || displayTime.includes('-')) {
+            try {
+              let isoStr = displayTime;
+              if (!isoStr.endsWith('Z') && !isoStr.includes('T')) {
+                isoStr = isoStr.replace(' ', 'T') + 'Z';
+              }
+              const d = new Date(isoStr);
+              const day = String(d.getDate()).padStart(2, '0');
+              const month = String(d.getMonth() + 1).padStart(2, '0');
+              const year = d.getFullYear();
+              const hours = String(d.getHours()).padStart(2, '0');
+              const minutes = String(d.getMinutes()).padStart(2, '0');
+              const seconds = String(d.getSeconds()).padStart(2, '0');
+              displayTime = `${day}/${month}/${year} ${hours}:${minutes}:${seconds}`;
+            } catch (e) {}
+          }
+
+          let scoreClass = 'score-bad';
+          if (score >= 80) scoreClass = 'score-good';
+          else if (score >= 60) scoreClass = 'score-warn';
+          const scoreHtml = score !== null ? `<span class="history-score ${scoreClass}">Score: ${escHtml(score)}%</span>` : '';
+
+          let issuesClass = issueCount === 0 ? 'issues-clean' : 'issues-exist';
+          const issuesHtml = `<span class="history-issues ${issuesClass}">${escHtml(issueCount)} ${issueCount === 1 ? 'issue' : 'issues'}</span>`;
+
+          const rawLang = f.lang || '?';
+          const label = escHtml(
+            getTranslation('favorite_entry_label')
+              .replace('{lang}', rawLang)
+              .replace('{time}', displayTime)
+          );
+          const safeLang = escHtml(rawLang);
+
+          return `
+            <div class="fav-item">
+              <button type="button" class="item-load-btn" onclick="loadFav('${f.id}')" aria-label="${label}">
+                <span class="history-lang">${safeLang}</span>
+                <span class="history-thumb">${escHtml(f.preview)}…</span>
+                <div class="history-stats" style="display:flex; gap:6px; align-items:center; margin-right:8px; flex-shrink:0;">
+                  ${scoreHtml}
+                  ${issuesHtml}
+                </div>
+                <span class="history-meta" style="opacity:0.5"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></span>
+              </button>
+              <button class="delete-btn" onclick="event.stopPropagation(); confirmDeleteFavorite('${f.id}')"
+              title="Delete favorite" aria-label="Delete favorite">
+              <svg 
+              xmlns="http://www.w3.org/2000/svg"
+              width="16"
+              height="16"
+              viewBox=" 0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2" 
+              stroke-linecap="round" 
+              stroke-linejoin="round">
+              <polyline points="3 6 5 6 21 6"></polyline>
+              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+              <path d="M10 11v6"></path>
+              <path d="M14 11v6"></path>
+              <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+              </svg>
+              </button>
+            </div>`;
+        }).join('');
+      }
+
+      async function confirmDeleteFavorite(id) {
+        if(!confirm("Delete this favorite?")) return;
+
+        const normalizedId = Number(id);
+
+        favorites = favorites.filter(f => f.id !== normalizedId);
+        writeStorageList('qyx_favorites', favorites);
+
+        renderFavorites();
+
       }
 
 document.getElementById('clearFavsBtn').addEventListener('click', () => {
   if (!confirm(getTranslation('confirm_clear_favs'))) return;
 
   favorites = [];
-  localStorage.removeItem('qyx_favorites');
+  removeStorageValue('qyx_favorites');
   renderFavorites();
   toast(getTranslation('toast_favorites_cleared'), 'info');
 });
@@ -4159,11 +6460,130 @@ document.getElementById('clearFavsBtn').addEventListener('click', () => {
         const text = buildReport(currentResult, editor.value);
         const blob = new Blob([text], { type: 'text/plain' });
         const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
+        const url = URL.createObjectURL(blob);
+        a.href = url;
         a.download = `qyverixai-report-${Date.now()}.txt`;
         a.click();
-        URL.revokeObjectURL(a.href);
+        // Delay Blob URL revocation to allow browser download stream initialization
+        setTimeout(() => {
+          URL.revokeObjectURL(url);
+        }, 1000);
         toast(getTranslation('toast_report_downloaded'), 'success');
+      });
+
+      async function copyPlainTextToClipboard(text) {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          await navigator.clipboard.writeText(text);
+          return;
+        }
+        const helper = document.createElement('textarea');
+        helper.value = text;
+        helper.setAttribute('readonly', '');
+        helper.style.position = 'fixed';
+        helper.style.opacity = '0';
+        document.body.appendChild(helper);
+        helper.select();
+        const copied = document.execCommand && document.execCommand('copy');
+        document.body.removeChild(helper);
+        if (!copied) {
+          throw new Error('Clipboard unavailable');
+        }
+      }
+
+      document.getElementById('export-txt-btn').addEventListener('click', async () => {
+        if (!currentResult) return;
+        const formatSummary = window.QyverixSecurity?.buildPlainTextSummary;
+        const summaryText = typeof formatSummary === 'function'
+          ? formatSummary(currentResult)
+          : buildReport(currentResult, '');
+        if (!summaryText) return;
+        try {
+          await copyPlainTextToClipboard(summaryText);
+          toast(getTranslation('toast_summary_copied'), 'success');
+        } catch {
+          toast(getTranslation('toast_summary_copy_failed'), 'error');
+        }
+      });
+
+      // 1. Export as Markdown
+      document.getElementById('export-md-btn').addEventListener('click', () => {
+        if (!currentResult) return alert("No report generated yet!");
+        
+        try {
+            const codeContent = typeof editor !== 'undefined' ? editor.value : '';
+            const rawText = buildReport(currentResult, codeContent);
+            const mdText = "```text\n" + rawText + "\n```";
+            
+            const blob = new Blob([mdText], { type: 'text/markdown' });
+            const a = document.createElement('a');
+            const url = URL.createObjectURL(blob);
+            a.href = url;
+            a.download = `qyverixai-report-${Date.now()}.md`;
+            a.click();
+            // Delay Blob URL revocation to allow browser download stream initialization
+            setTimeout(() => {
+                URL.revokeObjectURL(url);
+            }, 1000);
+            
+            if (typeof toast === 'function') toast('Downloaded as Markdown', 'success');
+        } catch (error) {
+            console.error("Markdown Error: ", error);
+            alert("Oops! Something went wrong generating the Markdown.");
+        }
+      });
+
+      // 2. Export as PDF
+      document.getElementById('export-pdf-btn').addEventListener('click', () => {
+        if (!currentResult) return alert("No report generated yet!");
+        
+        try {
+            const codeContent = typeof editor !== 'undefined' ? editor.value : '';
+            const rawText = buildReport(currentResult, codeContent);
+            
+            const lines = rawText.split('\n');
+            const linesPerPage = 45; 
+            
+            // Build a container in memory
+            const container = document.createElement('div');
+            container.style.width = '700px';
+            container.style.backgroundColor = '#ffffff';
+
+            for (let i = 0; i < lines.length; i += linesPerPage) {
+                const chunkText = lines.slice(i, i + linesPerPage).join('\n');
+                
+                const pageDiv = document.createElement('div');
+                pageDiv.style.fontFamily = 'monospace';
+                pageDiv.style.fontSize = '12px';
+                pageDiv.style.lineHeight = '1.5';
+                pageDiv.style.color = '#000000';
+                pageDiv.style.whiteSpace = 'pre-wrap';
+                pageDiv.innerText = chunkText === '' ? ' ' : chunkText;
+                
+                container.appendChild(pageDiv);
+                
+                if (i + linesPerPage < lines.length) {
+                    const pageBreak = document.createElement('div');
+                    pageBreak.className = 'html2pdf__page-break';
+                    container.appendChild(pageBreak);
+                }
+            }
+
+            const options = {
+              margin:       10,
+              filename:     `qyverixai-report-${Date.now()}.pdf`,
+              image:        { type: 'jpeg', quality: 0.98 },
+              html2canvas:  { scale: 2, scrollY: 0 }, 
+              jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
+            };
+
+            html2pdf().set(options).from(container).save().then(() => {
+              if (typeof toast === 'function') toast('Downloaded as PDF', 'success');
+            });
+            
+        } catch (error) {
+            console.error("PDF Error: ", error);
+            alert("Oops! Something went wrong generating the PDF.");
+        }
       });
 
       function buildReport(r, code) {
@@ -4212,7 +6632,12 @@ document.getElementById('clearFavsBtn').addEventListener('click', () => {
          HELPERS
       ═══════════════════════════════════════════════════════════════ */
       function escHtml(s) {
-        return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        return String(s ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
       }
       function renderMarkdown(s) {
         return s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
@@ -4336,6 +6761,162 @@ int main() {
       window.loadSample = loadSample;
 
       /* ═══════════════════════════════════════════════════════════════
+         SHARED LINK SUMMARY PANEL (#1409)
+      ═══════════════════════════════════════════════════════════════ */
+      const shareInspectorBtn = document.getElementById('shareInspectorBtn');
+      const shareSummaryPanel = document.getElementById('shareSummaryPanel');
+      const sharePanelCloseBtn = document.getElementById('sharePanelCloseBtn');
+      const shareLookupForm = document.getElementById('shareLookupForm');
+      const shareTokenInput = document.getElementById('shareTokenInput');
+      const shareInspectBtn = document.getElementById('shareInspectBtn');
+      const shareStatusMsg = document.getElementById('shareStatusMsg');
+      const shareSummaryBody = document.getElementById('shareSummaryBody');
+      const shareSummaryCard = document.getElementById('shareSummaryCard');
+      const openSharedReportBtn = document.getElementById('openSharedReportBtn');
+      const copyShareLinkBtn = document.getElementById('copyShareLinkBtn');
+      let loadedShareRecord = null;
+
+      function setSharePanelOpen(isOpen) {
+        if (!shareSummaryPanel || !shareInspectorBtn) return;
+        shareSummaryPanel.hidden = !isOpen;
+        shareInspectorBtn.setAttribute('aria-expanded', String(isOpen));
+        if (isOpen && shareTokenInput) {
+          shareTokenInput.focus();
+        }
+      }
+
+      function setShareStatus(message, isError = false) {
+        if (!shareStatusMsg) return;
+        shareStatusMsg.textContent = message;
+        shareStatusMsg.classList.toggle('is-error', isError);
+      }
+
+      function renderSharedSummary(record) {
+        const sec = window.QyverixSecurity;
+        if (!sec || typeof sec.buildShareSummaryData !== 'function' || typeof sec.buildShareSummaryHtml !== 'function') {
+          return;
+        }
+        const summaryData = sec.buildShareSummaryData(record);
+        if (!summaryData) return;
+        shareSummaryCard.innerHTML = sec.buildShareSummaryHtml(summaryData);
+        shareSummaryBody.hidden = false;
+      }
+
+      async function inspectShareToken(rawValue) {
+        const sec = window.QyverixSecurity;
+        const token = sec && typeof sec.extractShareToken === 'function'
+          ? sec.extractShareToken(rawValue)
+          : String(rawValue || '').trim();
+
+        if (!token) {
+          loadedShareRecord = null;
+          if (shareSummaryBody) shareSummaryBody.hidden = true;
+          setShareStatus('Enter a valid share token or ?share= URL.', true);
+          return;
+        }
+
+        if (shareTokenInput) shareTokenInput.value = token;
+        if (shareInspectBtn) shareInspectBtn.disabled = true;
+        setShareStatus('Loading shared analysis summary...', false);
+
+        try {
+          const base = getApiBase();
+          const { response: res, baseUsed, fallbackUsed } = await fetchWithApiFallback(
+            base,
+            `/share/${encodeURIComponent(token)}`,
+            { method: 'GET', timeoutMs: 15000 },
+          );
+          if (fallbackUsed) persistApiBase(baseUsed);
+
+          if (!res.ok) {
+            const errInfo = await parseResponseError(res, 'Shared link unavailable');
+            const apiErr = new Error(errInfo.message);
+            apiErr.kind = errInfo.kind;
+            throw apiErr;
+          }
+
+          const record = await res.json();
+          loadedShareRecord = record;
+          renderSharedSummary(record);
+          setShareStatus('Shared analysis summary loaded. Review details or open the full report.', false);
+        } catch (err) {
+          const classified = formatUiError(err, 'Unable to load shared analysis link.');
+          console.warn(`[QyverixAI share] Inspection (${classified.kind}) failed:`, err?.message || err);
+          loadedShareRecord = null;
+          if (shareSummaryBody) shareSummaryBody.hidden = true;
+          setShareStatus(classified.message, true);
+        } finally {
+          if (shareInspectBtn) shareInspectBtn.disabled = false;
+        }
+      }
+
+      function openLoadedShareReport() {
+        if (!loadedShareRecord) return;
+        const result = loadedShareRecord.result && typeof loadedShareRecord.result === 'object'
+          ? loadedShareRecord.result
+          : {};
+        const detectedLang = String(result.explanation?.language || '').toLowerCase();
+        const matchedTab = detectedLang
+          ? document.querySelector(`.lang-tab[data-lang="${detectedLang}"]`)
+          : null;
+        if (matchedTab) setLanguage(detectedLang);
+
+        const code = typeof loadedShareRecord.code === 'string' ? loadedShareRecord.code : '';
+        editor.value = code;
+        updateEditor();
+        currentResult = result;
+        renderResults(result, code);
+
+        document.getElementById('engineBar').style.display = 'flex';
+        engineInfo.textContent = [result.provider || 'rule-based', result.model || ''].filter(Boolean).join(' · ');
+        timeInfo.textContent = result.analysis_time_ms ? `${result.analysis_time_ms}ms` : '';
+        resultActions.style.display = 'flex';
+        setResultSuccessStatus(result, { mode: 'analyze' });
+        toast('Loaded shared analysis report.', 'success');
+      }
+
+      if (shareInspectorBtn) {
+        shareInspectorBtn.addEventListener('click', () => {
+          setSharePanelOpen(shareSummaryPanel.hidden);
+        });
+      }
+
+      if (sharePanelCloseBtn) {
+        sharePanelCloseBtn.addEventListener('click', () => {
+          setSharePanelOpen(false);
+          shareInspectorBtn?.focus();
+        });
+      }
+
+      if (shareLookupForm) {
+        shareLookupForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          inspectShareToken(shareTokenInput?.value || '');
+        });
+      }
+
+      if (openSharedReportBtn) {
+        openSharedReportBtn.addEventListener('click', openLoadedShareReport);
+      }
+
+      if (copyShareLinkBtn) {
+        copyShareLinkBtn.addEventListener('click', async () => {
+          if (!loadedShareRecord?.id) return;
+          const shareUrl = window.location.protocol === 'file:'
+            ? `?share=${encodeURIComponent(loadedShareRecord.id)}`
+            : `${window.location.origin}${window.location.pathname}?share=${encodeURIComponent(loadedShareRecord.id)}`;
+          try {
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+              await navigator.clipboard.writeText(shareUrl);
+              toast('Share link copied!', 'success');
+            }
+          } catch {
+            toast('Unable to copy share link.', 'error');
+          }
+        });
+      }
+
+      /* ═══════════════════════════════════════════════════════════════
          INIT
       ═══════════════════════════════════════════════════════════════ */
       // Wire up language selector
@@ -4354,15 +6935,28 @@ int main() {
       setAppLanguage(appLang);
       syncApiStatusText();
 
-      renderHistory();
+      setLanguage(selectedLang);
+      setMode(selectedMode);
+
+      loadTheme();
+      fetchHistory();
       renderFavorites();
+      renderAnalytics();
+      fetchAnalyticsHistory();
+      updateEditor();
+
+      const initialShareParam = new URLSearchParams(window.location.search).get('share');
+      if (initialShareParam && window.QyverixSecurity?.extractShareToken(initialShareParam)) {
+        setSharePanelOpen(true);
+        inspectShareToken(initialShareParam);
+      }
 
       // Save API URL
       if (apiUrlInput) {
         apiUrlInput.addEventListener('change', () => {
-          localStorage.setItem('qyx_apiUrl', apiUrlInput.value);
+          writeStorageValue('qyx_apiUrl', apiUrlInput.value);
         });
-        const savedUrl = localStorage.getItem('qyx_apiUrl');
+        const savedUrl = readStorageValue('qyx_apiUrl');
         if (savedUrl) apiUrlInput.value = savedUrl;
       }
 
@@ -4381,22 +6975,783 @@ int main() {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ email }),
+            signal: AbortSignal.timeout(10000),
           });
-          const data = await r.json();
           if (r.ok) {
-            toast(data.message, 'success');
+            const data = await r.json().catch(() => ({}));
+            toast(data.message || 'Subscribed successfully.', 'success');
             document.getElementById('digestEmail').value = '';
           } else {
-            toast(data.detail || 'Subscription failed', 'error');
+            const errInfo = await parseResponseError(r, 'Subscription failed');
+            console.warn('[QyverixAI subscribe] Request failed:', errInfo);
+            toast(errInfo.message, 'error');
           }
-        } catch {
-          toast('Could not reach the server.', 'error');
+        } catch (err) {
+          const classified = formatUiError(err, 'Could not reach the server.');
+          console.warn(`[QyverixAI subscribe] Request (${classified.kind}) failed:`, err?.message || err);
+          toast(classified.message, 'error');
         } finally {
           btn.disabled = false;
           btn.textContent = 'Subscribe';
         }
       });
     </script>
+
+<script>
+(function () {
+  const editor = document.querySelector('#codeEditor');
+  if (!editor) return;
+
+  let socket = null;
+  let currentSessionId = '';
+  let clientId = '';
+  let version = 0;
+  let collaborators = [];
+  let suppressNextInput = false;
+  let debounceTimer = null;
+  let manualDisconnect = false;
+  let syncFailed = false;
+  let hasPendingLocalEdits = false;
+  let preserveLocalOnConnect = false;
+  let lastSyncedCode = '';
+
+    const editorPanel = editor.closest('.panel') || editor.parentElement;
+
+  const toolbarButton = document.createElement('button');
+  toolbarButton.type = 'button';
+  toolbarButton.id = 'collabToggleBtn';
+  toolbarButton.className = 'collab-toolbar-btn';
+  toolbarButton.setAttribute('aria-controls', 'collabDrawer');
+  toolbarButton.setAttribute('aria-expanded', 'false');
+  toolbarButton.title = 'Open live collaboration';
+  toolbarButton.innerHTML = `
+    <span id="collabToolbarDot" class="collab-status-dot"></span>
+    <span>Collaborate</span>
+    <span id="collabToolbarCount" class="collab-user-count">0</span>
+  `;
+
+  const editorHeader =
+    editorPanel.querySelector('.panel-header') ||
+    editorPanel.querySelector('.editor-panel-header') ||
+    editorPanel.querySelector('.panel-head') ||
+    editorPanel.firstElementChild;
+
+  const editorActions =
+    editorHeader?.querySelector('.panel-actions') ||
+    editorHeader?.querySelector('.actions') ||
+    editorHeader;
+
+  if (editorActions) {
+    editorActions.appendChild(toolbarButton);
+  } else {
+    editorPanel.insertBefore(toolbarButton, editorPanel.firstChild);
+  }
+
+  const backdrop = document.createElement('div');
+  backdrop.id = 'collabBackdrop';
+  backdrop.className = 'collab-backdrop';
+  backdrop.hidden = true;
+  document.body.appendChild(backdrop);
+
+  const panel = document.createElement('aside');
+  panel.id = 'collabDrawer';
+  panel.className = 'collab-drawer';
+  panel.setAttribute('aria-labelledby', 'collabDrawerTitle');
+  panel.setAttribute('aria-hidden', 'true');
+  panel.innerHTML = `
+    <div class="collab-drawer-header">
+      <div>
+        <h2 id="collabDrawerTitle">Live Collaboration</h2>
+        <p id="collabDrawerStatus">Not connected</p>
+      </div>
+      <button id="collabCloseBtn" class="collab-close-btn" type="button" aria-label="Close collaboration panel">✕</button>
+    </div>
+
+    <div id="collabNotice" class="collab-notice" role="status" aria-live="polite" hidden></div>
+
+    <div class="collab-drawer-section">
+      <div class="collab-section-heading">
+        <span>Session</span>
+      </div>
+      <div class="collab-panel-top">
+        <input id="collabName" placeholder="Your name" value="Your name"  aria-label="Your name"/>
+        <input id="collabSession" placeholder="Session ID e.g. review-676" aria-label="Session ID"/>
+        <button id="collabJoinBtn" type="button">Join Live</button>
+        <button id="collabLeaveBtn" type="button" disabled>Leave</button>
+        <button id="collabRetryBtn" class="collab-retry-btn" type="button" hidden>Retry Sync</button>
+      </div>
+      <div id="collabStatus" class="collab-status" role="status" aria-live="polite">Live collaboration is not connected.</div>
+    </div>
+
+    <section class="collab-drawer-section">
+      <div class="collab-section-heading">
+        <span>Active users</span>
+        <span id="collabDrawerCount">0</span>
+      </div>
+      <div id="collabUsers" class="collab-users"></div>
+    </section>
+
+    <section class="collab-drawer-section">
+      <div class="collab-section-heading">
+        <span>Review comments</span>
+      </div>
+      <div class="collab-comment-row">
+        <input id="collabLine" class="collab-line-input" type="number" min="1" value="1"  aria-label="Comment line number"/>
+        <input id="collabCommentText" placeholder="Add a live review comment..." aria-label="Review comment"/>
+        <button id="collabCommentBtn" type="button" disabled>Comment</button>
+      </div>
+      <div id="collabComments" class="collab-comments"></div>
+    </section>
+  `;
+  document.body.appendChild(panel);
+
+  const nameInput = panel.querySelector('#collabName');
+  const sessionInput = panel.querySelector('#collabSession');
+  const joinBtn = panel.querySelector('#collabJoinBtn');
+  const leaveBtn = panel.querySelector('#collabLeaveBtn');
+  const retryBtn = panel.querySelector('#collabRetryBtn');
+  const statusEl = panel.querySelector('#collabStatus');
+  const usersEl = panel.querySelector('#collabUsers');
+  const lineInput = panel.querySelector('#collabLine');
+  const commentText = panel.querySelector('#collabCommentText');
+  const commentBtn = panel.querySelector('#collabCommentBtn');
+  const commentsEl = panel.querySelector('#collabComments');
+  const closeBtn = panel.querySelector('#collabCloseBtn');
+  const drawerStatusEl = panel.querySelector('#collabDrawerStatus');
+  const noticeEl = panel.querySelector('#collabNotice');
+  const toolbarDot = toolbarButton.querySelector('#collabToolbarDot');
+  const toolbarCount = toolbarButton.querySelector('#collabToolbarCount');
+  const drawerCount = panel.querySelector('#collabDrawerCount');
+
+  function setDrawerOpen(isOpen) {
+    panel.classList.toggle('open', isOpen);
+    panel.setAttribute('aria-hidden', String(!isOpen));
+    toolbarButton.setAttribute('aria-expanded', String(isOpen));
+    backdrop.hidden = !isOpen;
+
+    if (isOpen) {
+      closeBtn.focus();
+    }
+  }
+
+  toolbarButton.addEventListener('click', () => {
+    setDrawerOpen(!panel.classList.contains('open'));
+  });
+
+  closeBtn.addEventListener('click', () => {
+    setDrawerOpen(false);
+  });
+
+  backdrop.addEventListener('click', () => {
+    setDrawerOpen(false);
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && panel.classList.contains('open')) {
+      setDrawerOpen(false);
+    }
+  });
+
+  const editorShell = document.createElement('div');
+  editorShell.className = 'collab-editor-shell';
+  const remoteCursorLayer = document.createElement('div');
+  remoteCursorLayer.id = 'remoteCursorLayer';
+  remoteCursorLayer.className = 'remote-cursor-layer';
+  remoteCursorLayer.setAttribute('aria-hidden', 'true');
+
+  editor.parentElement.insertBefore(editorShell, editor);
+  editorShell.appendChild(editor);
+  editorShell.appendChild(remoteCursorLayer);
+
+
+  function getApiBase() {
+  const saved = localStorage.getItem('qyx_apiUrl');
+  if (saved) return saved.replace(/\/$/, '');
+
+  if (location.pathname.startsWith('/app')) {
+    return location.origin;
+  }
+
+  return 'http://localhost:8000';
+}
+
+  function getWsBase() {
+    return getApiBase().replace(/^http/, 'ws');
+  }
+
+  function setStatus(text, isError = false) {
+    statusEl.textContent = text;
+    statusEl.classList.toggle('is-error', Boolean(isError));
+  }
+
+  function setSyncFailed(failed, message) {
+    syncFailed = Boolean(failed);
+    if (retryBtn) {
+      retryBtn.hidden = !syncFailed;
+      retryBtn.disabled = false;
+    }
+    if (message) {
+      setStatus(message, syncFailed);
+    }
+  }
+
+  function clearSyncError() {
+    syncFailed = false;
+    if (retryBtn) {
+      retryBtn.hidden = true;
+      retryBtn.disabled = false;
+    }
+    statusEl.classList.remove('is-error');
+  }
+
+  function selectedLanguage() {
+    const activeTab = document.querySelector('.lang-tab.active');
+    return activeTab ? activeTab.dataset.lang || activeTab.textContent.trim().toLowerCase() : 'python';
+  }
+
+  function getCursorPayload() {
+    const value = editor.value || '';
+    const index = editor.selectionStart || 0;
+    const before = value.slice(0, index);
+    const lines = before.split('\n');
+
+    return {
+      line: lines.length,
+      column: lines[lines.length - 1].length + 1,
+      selectionStart: editor.selectionStart || 0,
+      selectionEnd: editor.selectionEnd || editor.selectionStart || 0
+    };
+  }
+
+  function send(payload) {
+    if (!socket || socket.readyState !== WebSocket.OPEN) return false;
+    try {
+      socket.send(JSON.stringify(payload));
+      return true;
+    } catch {
+      setSyncFailed(true, 'Failed to sync collaboration update. Click Retry Sync.');
+      return false;
+    }
+  }
+
+  function updateConnectionUi(isConnected) {
+    toolbarDot.classList.toggle('connected', isConnected);
+    drawerStatusEl.textContent = isConnected
+      ? `Connected to session "${currentSessionId}".`
+      : 'Not connected';
+  }
+
+  function updateUserCounts() {
+    const count = collaborators.length;
+    toolbarCount.textContent = String(count);
+    drawerCount.textContent = String(count);
+  }
+
+  let noticeTimer = null;
+
+  function showNotice(message, duration = 5000) {
+    noticeEl.textContent = message;
+    noticeEl.hidden = false;
+
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => {
+      noticeEl.hidden = true;
+      noticeEl.textContent = '';
+    }, duration);
+  }
+
+  function renderUsers(users) {
+    usersEl.innerHTML = '';
+
+    users.forEach((user) => {
+      const cursor = user.cursor
+        ? ` · L${user.cursor.line}:C${user.cursor.column}`
+        : '';
+
+      const pill = document.createElement('div');
+      pill.className = 'collab-user-pill';
+      pill.innerHTML = `
+        <span class="collab-dot" style="background:${user.color}"></span>
+        <span>${escapeHtml(user.name)}${cursor}</span>
+      `;
+      usersEl.appendChild(pill);
+    });
+
+    updateUserCounts();
+    renderRemoteCursors();
+  }
+
+  function renderComments(comments) {
+    commentsEl.innerHTML = '';
+
+    comments.forEach((comment) => {
+      const item = document.createElement('div');
+      item.className = 'collab-comment';
+      item.innerHTML = `
+        <strong style="color:${comment.color}">${escapeHtml(comment.author)}</strong>
+        on line <strong>${comment.line}</strong>: ${escapeHtml(comment.text)}
+      `;
+      commentsEl.appendChild(item);
+    });
+  }
+
+  function escapeHtml(value) {
+    return String(value)
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#039;');
+  }
+
+  function getTextareaCaretCoordinates(textarea, position) {
+    const mirror = document.createElement('div');
+    const computed = window.getComputedStyle(textarea);
+
+    const copiedProperties = [
+      'boxSizing',
+      'width',
+      'height',
+      'overflowX',
+      'overflowY',
+      'borderTopWidth',
+      'borderRightWidth',
+      'borderBottomWidth',
+      'borderLeftWidth',
+      'paddingTop',
+      'paddingRight',
+      'paddingBottom',
+      'paddingLeft',
+      'fontStyle',
+      'fontVariant',
+      'fontWeight',
+      'fontStretch',
+      'fontSize',
+      'lineHeight',
+      'fontFamily',
+      'letterSpacing',
+      'textTransform',
+      'textAlign',
+      'textIndent',
+      'tabSize',
+      'wordSpacing'
+    ];
+
+    mirror.style.position = 'absolute';
+    mirror.style.visibility = 'hidden';
+    mirror.style.whiteSpace = 'pre-wrap';
+    mirror.style.overflowWrap = 'break-word';
+    mirror.style.top = '0';
+    mirror.style.left = '-9999px';
+
+    copiedProperties.forEach((property) => {
+      mirror.style[property] = computed[property];
+    });
+
+    mirror.textContent = textarea.value.substring(0, position);
+
+    const marker = document.createElement('span');
+    marker.textContent = textarea.value.substring(position, position + 1) || '\u200b';
+
+    mirror.appendChild(marker);
+    document.body.appendChild(mirror);
+
+    const coordinates = {
+      left: marker.offsetLeft - textarea.scrollLeft,
+      top: marker.offsetTop - textarea.scrollTop
+    };
+
+    mirror.remove();
+    return coordinates;
+  }
+
+  function renderRemoteCursors() {
+    remoteCursorLayer.innerHTML = '';
+
+    collaborators.forEach((user) => {
+      if (
+        user.id === clientId ||
+        !user.cursor ||
+        !Number.isInteger(user.cursor.selectionEnd)
+      ) {
+        return;
+      }
+
+      const position = Math.min(user.cursor.selectionEnd, editor.value.length);
+      const coordinates = getTextareaCaretCoordinates(editor, position);
+      const color = user.color || '#5b9cf6';
+
+      const cursor = document.createElement('div');
+      cursor.className = 'remote-cursor';
+      cursor.style.left = `${coordinates.left}px`;
+      cursor.style.top = `${coordinates.top}px`;
+      cursor.style.backgroundColor = color;
+
+      const label = document.createElement('span');
+      label.className = 'remote-cursor-label';
+      label.textContent = user.name || 'Collaborator';
+      label.style.backgroundColor = color;
+
+      cursor.appendChild(label);
+      remoteCursorLayer.appendChild(cursor);
+    });
+  }
+
+  function applyRemoteCode(message) {
+    suppressNextInput = true;
+    editor.value = message.code || '';
+    version = message.version || version;
+    lastSyncedCode = editor.value;
+    hasPendingLocalEdits = false;
+
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
+
+    window.setTimeout(() => {
+      suppressNextInput = false;
+    }, 0);
+  }
+
+  function handleMessage(message) {
+    if (message.type === 'session_state') {
+      clientId = message.clientId;
+      version = message.version || 0;
+      collaborators = message.users || [];
+
+      const localCode = editor.value || '';
+      const resolver = window.QyverixSecurity?.resolveCollabSessionSync;
+      const decision = typeof resolver === 'function'
+        ? resolver({
+          sessionCode: message.code || '',
+          localCode,
+          hasPendingLocalEdits,
+          preserveLocalEdits: preserveLocalOnConnect,
+        })
+        : {
+          applyRemote: Boolean(message.code) && !hasPendingLocalEdits && !preserveLocalOnConnect,
+          pushLocalCode: Boolean(localCode) && (hasPendingLocalEdits || preserveLocalOnConnect || !message.code),
+        };
+
+      preserveLocalOnConnect = false;
+      renderUsers(collaborators);
+      renderComments(message.comments || []);
+      updateConnectionUi(true);
+
+      if (decision.applyRemote) {
+        applyRemoteCode(message);
+        clearSyncError();
+        setStatus(`Connected to session "${message.sessionId}" as ${clientId}.`);
+        return;
+      }
+
+      if (decision.pushLocalCode) {
+        const pushed = send({
+          type: 'code_update',
+          code: localCode,
+          language: selectedLanguage(),
+          version,
+        });
+        if (!pushed) {
+          setSyncFailed(true, 'Reconnected, but failed to upload local edits. Click Retry Sync.');
+          return;
+        }
+        setStatus(`Syncing preserved local edits to "${message.sessionId}"...`);
+        return;
+      }
+
+      lastSyncedCode = localCode;
+      hasPendingLocalEdits = false;
+      clearSyncError();
+      setStatus(`Connected to session "${message.sessionId}" as ${clientId}.`);
+      return;
+    }
+
+    if (message.type === 'presence_update') {
+      collaborators = message.users || [];
+      renderUsers(collaborators);
+      return;
+    }
+
+    if (message.type === 'code_update') {
+      version = message.version || version;
+
+      if (message.senderId === clientId) {
+        lastSyncedCode = editor.value || '';
+        hasPendingLocalEdits = false;
+        clearSyncError();
+        setStatus(`Your edit was synced as v${version}.`);
+        return;
+      }
+
+      applyRemoteCode(message);
+      renderRemoteCursors();
+      clearSyncError();
+      setStatus(`Synced live update v${version}.`);
+      return;
+    }
+
+    if (message.type === 'cursor_update') {
+      if (!message.user) {
+        return;
+      }
+
+      const existingIndex = collaborators.findIndex(
+        (user) => user.id === message.user.id
+      );
+
+  if (existingIndex >= 0) {
+    collaborators[existingIndex] = message.user;
+  } else {
+    collaborators.push(message.user);
+  }
+
+  renderUsers(collaborators);
+  return;
+}
+
+    if (message.type === 'comment_added') {
+      renderComments(message.comments || []);
+      return;
+    }
+
+    if (message.type === 'sync_required') {
+      applyRemoteCode(message);
+      collaborators = message.users || [];
+      renderUsers(collaborators);
+      renderComments(message.comments || []);
+      renderRemoteCursors();
+      clearSyncError();
+      const conflictMessage =
+        'Conflict detected: your local edit was behind the room version, so the latest room state was restored.';
+
+      setStatus(conflictMessage);
+      showNotice(conflictMessage);
+      setDrawerOpen(true);
+
+      return;
+    }
+
+    if (message.type === 'pong') {
+      setStatus(`Connected to session "${currentSessionId}".`);
+      return;
+    }
+
+    if (message.type === 'error') {
+      hasPendingLocalEdits = true;
+      setSyncFailed(true, `Collaboration sync error: ${message.detail} — click Retry Sync.`);
+    }
+  }
+
+  function connect({ preserveLocalEdits = false } = {}) {
+    const session = (sessionInput.value || currentSessionId).trim();
+    const name = nameInput.value.trim() || 'Anonymous';
+
+    if (!session) {
+      setStatus('Enter a session ID before joining.', true);
+      return;
+    }
+
+    sessionInput.value = session;
+    currentSessionId = session;
+    manualDisconnect = false;
+    preserveLocalOnConnect = Boolean(preserveLocalEdits) || hasPendingLocalEdits;
+
+    if (socket) {
+      const staleSocket = socket;
+      socket = null;
+      staleSocket.close();
+    }
+
+    if (retryBtn && !retryBtn.hidden) {
+      retryBtn.disabled = true;
+    }
+    setStatus(`Connecting to "${session}"...`);
+
+    const url = `${getWsBase()}/collaboration/ws/${encodeURIComponent(session)}?name=${encodeURIComponent(name)}`;
+    const ws = new WebSocket(url);
+    socket = ws;
+
+    ws.addEventListener('open', () => {
+      if (ws !== socket) return;
+      joinBtn.disabled = true;
+      leaveBtn.disabled = false;
+      commentBtn.disabled = false;
+      setStatus(`Connected to "${session}".`);
+      updateConnectionUi(true);
+    });
+
+    ws.addEventListener('message', (event) => {
+      if (ws !== socket) return;
+      try {
+        handleMessage(JSON.parse(event.data));
+      } catch {
+        setSyncFailed(true, 'Received an invalid collaboration message. Click Retry Sync.');
+      }
+    });
+
+    ws.addEventListener('close', () => {
+      if (ws !== socket) return;
+      socket = null;
+      joinBtn.disabled = false;
+      leaveBtn.disabled = true;
+      commentBtn.disabled = true;
+      updateConnectionUi(false);
+      collaborators = [];
+      renderUsers(collaborators);
+      renderRemoteCursors();
+
+      if (manualDisconnect) {
+        manualDisconnect = false;
+        clearSyncError();
+        setStatus('Live collaboration disconnected.');
+        return;
+      }
+
+      if ((editor.value || '') !== lastSyncedCode) {
+        hasPendingLocalEdits = true;
+      }
+      setSyncFailed(
+        true,
+        'Collaboration sync failed or disconnected — local edits preserved. Click Retry Sync.',
+      );
+    });
+
+    ws.addEventListener('error', () => {
+      if (ws !== socket) return;
+      if ((editor.value || '') !== lastSyncedCode) {
+        hasPendingLocalEdits = true;
+      }
+      setSyncFailed(
+        true,
+        'Could not connect to live collaboration WebSocket — local edits preserved. Click Retry Sync.',
+      );
+    });
+  }
+
+  function retrySync() {
+    if (retryBtn) {
+      retryBtn.disabled = true;
+    }
+
+    if (socket && socket.readyState === WebSocket.OPEN) {
+      setStatus('Retrying collaboration sync...');
+      const sent = send({
+        type: 'code_update',
+        code: editor.value || '',
+        language: selectedLanguage(),
+        version,
+      });
+      if (!sent) {
+        connect({ preserveLocalEdits: true });
+      }
+      return;
+    }
+
+    connect({ preserveLocalEdits: true });
+  }
+
+  function disconnect() {
+    manualDisconnect = true;
+    currentSessionId = '';
+    hasPendingLocalEdits = false;
+    preserveLocalOnConnect = false;
+    clearSyncError();
+
+    if (socket) {
+      const closingSocket = socket;
+      socket = null;
+      closingSocket.close();
+    }
+
+    joinBtn.disabled = false;
+    leaveBtn.disabled = true;
+    commentBtn.disabled = true;
+    updateConnectionUi(false);
+    collaborators = [];
+    renderUsers(collaborators);
+    renderRemoteCursors();
+    setStatus('Live collaboration disconnected.');
+  }
+
+  editor.addEventListener('input', () => {
+    if (suppressNextInput) return;
+
+    if (currentSessionId) {
+      hasPendingLocalEdits = (editor.value || '') !== lastSyncedCode;
+    }
+
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      if (syncFailed) {
+        setStatus('Local edits preserved — click Retry Sync to reconnect.', true);
+      }
+      return;
+    }
+
+    clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => {
+      send({
+        type: 'code_update',
+        code: editor.value || '',
+        language: selectedLanguage(),
+        version
+      });
+    }, 250);
+    send({
+      type: 'cursor_update',
+      cursor: getCursorPayload()
+    });
+  });
+
+  editor.addEventListener('keyup', () => {
+    send({
+      type: 'cursor_update',
+      cursor: getCursorPayload()
+    });
+  });
+
+  editor.addEventListener('click', () => {
+    send({
+      type: 'cursor_update',
+      cursor: getCursorPayload()
+    });
+  });
+
+    editor.addEventListener('select', () => {
+    send({
+      type: 'cursor_update',
+      cursor: getCursorPayload()
+    });
+  });
+
+  editor.addEventListener('scroll', renderRemoteCursors);
+  window.addEventListener('resize', renderRemoteCursors);
+
+  commentBtn.addEventListener('click', () => {
+    const text = commentText.value.trim();
+    if (!text) return;
+
+    send({
+      type: 'comment_added',
+      line: Number(lineInput.value || 1),
+      text
+    });
+
+    commentText.value = '';
+  });
+
+  joinBtn.addEventListener('click', () => connect());
+  leaveBtn.addEventListener('click', disconnect);
+  if (retryBtn) {
+    retryBtn.addEventListener('click', retrySync);
+  }
+
+  setInterval(() => {
+    send({ type: 'ping' });
+  }, 25000);
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="js/syntax-highlighting.js"></script>
+<script src="js/onboarding.js"></script>
 </body>
 
 </html>

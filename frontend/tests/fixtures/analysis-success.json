@@ -1,0 +1,37 @@
+{
+  "provider": "rule-based",
+  "model": "qyverix-engine-v3",
+  "mode": "rule-based",
+  "analysis_time_ms": 8,
+  "optimized_version": null,
+  "vulnerabilities": [],
+  "explanation": {
+    "language": "JavaScript",
+    "summary": "The double function multiplies its input by two.",
+    "key_points": ["Defines one function."],
+    "complexity": "Beginner",
+    "line_count": 1,
+    "function_count": 1,
+    "class_count": 0,
+    "cyclomatic_complexity": 1,
+    "complexity_risk": "Simple"
+  },
+  "debugging": {
+    "code": "function double(n) { return n * 2; }",
+    "clean": true,
+    "issues": [],
+    "summary": "No issues detected.",
+    "error_count": 0,
+    "warning_count": 0,
+    "info_count": 0
+  },
+  "suggestions": {
+    "suggestions": [
+      { "category": "Testing", "description": "Test negative inputs.", "priority": "high" }
+    ],
+    "overall_score": 88,
+    "grade": "B",
+    "next_step": "Add unit tests.",
+    "dependencies": []
+  }
+}

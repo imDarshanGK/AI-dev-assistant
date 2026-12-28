@@ -72,22 +72,22 @@ def test_import_export_user_data_flow(client):
             {
                 "action": "explain",
                 "code": "print('hello')",
-                "result_json": '{"status": "ok"}'
+                "result_json": '{"status": "ok"}',
             },
             {
                 "action": "debug",
                 "code": "def func(): pass",
-                "result_json": '{"errors": []}'
-            }
+                "result_json": '{"errors": []}',
+            },
         ],
         "favorites": [
             {
                 "title": "My Favorite Code",
                 "action": "explain",
                 "code": "x = 10",
-                "result_json": '{"explanation": "Sets variable x to 10"}'
+                "result_json": '{"explanation": "Sets variable x to 10"}',
             }
-        ]
+        ],
     }
     import_response = client.post("/user/import", json=import_payload, headers=headers)
     assert import_response.status_code == 200
@@ -100,12 +100,12 @@ def test_import_export_user_data_flow(client):
     export_response = client.get("/user/export", headers=headers)
     assert export_response.status_code == 200
     data = export_response.json()
-    
+
     assert len(data["history"]) == 2
     assert data["history"][0]["action"] == "explain"
     assert data["history"][0]["code"] == "print('hello')"
     assert data["history"][0]["result_json"] == '{"status": "ok"}'
-    
+
     assert data["history"][1]["action"] == "debug"
     assert data["history"][1]["code"] == "def func(): pass"
     assert data["history"][1]["result_json"] == '{"errors": []}'
@@ -114,7 +114,10 @@ def test_import_export_user_data_flow(client):
     assert data["favorites"][0]["title"] == "My Favorite Code"
     assert data["favorites"][0]["action"] == "explain"
     assert data["favorites"][0]["code"] == "x = 10"
-    assert data["favorites"][0]["result_json"] == '{"explanation": "Sets variable x to 10"}'
+    assert (
+        data["favorites"][0]["result_json"]
+        == '{"explanation": "Sets variable x to 10"}'
+    )
 
 
 def test_import_validation_failures(client):
@@ -132,7 +135,7 @@ def test_import_validation_failures(client):
             {
                 "action": "ex",
                 "code": "print('hello')",
-                "result_json": '{"status": "ok"}'
+                "result_json": '{"status": "ok"}',
             }
         ]
     }

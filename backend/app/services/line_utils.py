@@ -12,9 +12,13 @@ def get_line_content(code: str, line_number: int) -> str:
 
 
 def get_lines_range(code: str, start: int, end: int) -> list[str]:
-    """Get lines from start to end (inclusive)."""
+    """Get lines from start to end (inclusive).
+
+    Bounds outside the file are clamped. A range that ends before line 1 or
+    before ``start`` is empty.
+    """
     lines = code.splitlines()
-    return lines[max(0, start - 1) : min(len(lines), end)]
+    return lines[max(0, start - 1) : max(0, end)]
 
 
 def _escape_script_tags(text: str) -> str:
@@ -88,7 +92,7 @@ def group_consecutive_lines(line_numbers: list[int]) -> list[tuple[int, int]]:
 def find_function_lines(code: str, language: str = "Python") -> list[dict]:
     """Find all function definitions with their line ranges."""
     if language == "Python":
-        pattern = r"def\s+(\w+)\s*\([^)]*\):"
+        pattern = r"def\s+(\w+)\s*\([^)]*\)\s*(?:->\s*[^:]+)?\s*:"
     elif language in ("JavaScript", "TypeScript"):
         pattern = r"function\s+(\w+)|(\w+)\s*:\s*function|\(\s*\)\s*=>"
     elif language == "Java":
