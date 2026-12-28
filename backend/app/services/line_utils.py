@@ -1,13 +1,54 @@
 """Line number tracking utilities for code analysis."""
 
+import logging
 import re
+from collections.abc import Iterable
+
+logger = logging.getLogger(__name__)
+
+_COMMENT_PREFIXES = ("#", "//", "/*", "*", '"""', "'''")
+
+
+def _require_str(value: object, name: str) -> str:
+    if not isinstance(value, str):
+        logger.warning(
+            "line_utils_invalid_input param=%s expected=str actual=%s",
+            name,
+            type(value).__name__,
+        )
+        raise ValueError(f"{name} must be a string")
+    return value
+
+
+def _require_int(value: object, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        logger.warning(
+            "line_utils_invalid_input param=%s expected=int actual=%s",
+            name,
+            type(value).__name__,
+        )
+        raise ValueError(f"{name} must be an integer")
+    return value
+
+
+def _require_int_list(values: object, name: str) -> list[int]:
+    if isinstance(values, (str, bytes)) or not isinstance(values, Iterable):
+        logger.warning(
+            "line_utils_invalid_input param=%s expected=iterable_of_int actual=%s",
+            name,
+            type(values).__name__,
+        )
+        raise ValueError(f"{name} must be a collection of integers")
+    return [_require_int(item, f"{name}[]") for item in values]
 
 
 def get_line_content(code: str, line_number: int) -> str:
     """Get text of specific line."""
-    lines = code.splitlines()
-    if 1 <= line_number <= len(lines):
-        return lines[line_number - 1]
+    text = _require_str(code, "code")
+    target = _require_int(line_number, "line_number")
+    lines = text.splitlines()
+    if 1 <= target <= len(lines):
+        return lines[target - 1]
     return ""
 
 
@@ -17,15 +58,19 @@ def get_lines_range(code: str, start: int, end: int) -> list[str]:
     Bounds outside the file are clamped. A range that ends before line 1 or
     before ``start`` is empty.
     """
-    lines = code.splitlines()
-    return lines[max(0, start - 1) : max(0, end)]
+    text = _require_str(code, "code")
+    start_line = _require_int(start, "start")
+    end_line = _require_int(end, "end")
+    lines = text.splitlines()
+    return lines[max(0, start_line - 1) : max(0, end_line)]
 
 
 def _escape_script_tags(text: str) -> str:
     """Neutralize raw script tags in code snippets while retaining plain-text content."""
-    text = re.sub(r"(?i)<\s*script\b", "&lt;script", text)
-    text = re.sub(r"(?i)<\s*/\s*script\s*>", "&lt;/script&gt;", text)
-    return text
+    clean = _require_str(text, "text")
+    clean = re.sub(r"(?i)<\s*script\b", "&lt;script", clean)
+    clean = re.sub(r"(?i)<\s*/\s*script\s*>", "&lt;/script&gt;", clean)
+    return clean
 
 
 def format_code_snippet(
@@ -35,18 +80,23 @@ def format_code_snippet(
     Format code snippet with line numbers.
     Highlights specified lines with >>> prefix.
     """
-    lines = code.splitlines()
-    min_line = min(line_numbers) if line_numbers else 1
-    max_line = max(line_numbers) if line_numbers else len(lines)
+    text = _require_str(code, "code")
+    targets = _require_int_list(line_numbers, "line_numbers")
+    context = _require_int(context_lines, "context_lines")
+
+    lines = text.splitlines()
+    min_line = min(targets) if targets else 1
+    max_line = max(targets) if targets else len(lines)
 
     # Add context
-    start = max(0, min_line - 1 - context_lines)
-    end = min(len(lines), max_line + context_lines)
+    start = max(0, min_line - 1 - context)
+    end = min(len(lines), max_line + context)
 
+    target_set = set(targets)
     snippet = ""
     for idx in range(start, end):
         line_num = idx + 1
-        marker = ">>> " if line_num in line_numbers else "    "
+        marker = ">>> " if line_num in target_set else "    "
         line = _escape_script_tags(lines[idx])
         snippet += f"{marker}{line_num}: {line}\n"
 
@@ -55,13 +105,23 @@ def format_code_snippet(
 
 def find_lines_matching_pattern(code: str, pattern: str) -> list[int]:
     """Find all line numbers matching regex pattern."""
-    import re
+    text = _require_str(code, "code")
+    regex = _require_str(pattern, "pattern")
 
-    lines = code.splitlines()
+    try:
+        compiled = re.compile(regex, re.IGNORECASE)
+    except re.error as exc:
+        logger.warning(
+            "line_utils_invalid_regex error_type=%s",
+            type(exc).__name__,
+        )
+        raise
+
+    lines = text.splitlines()
     matches = []
 
     for idx, line in enumerate(lines, start=1):
-        if re.search(pattern, line, re.IGNORECASE):
+        if compiled.search(line):
             matches.append(idx)
 
     return matches
@@ -69,15 +129,16 @@ def find_lines_matching_pattern(code: str, pattern: str) -> list[int]:
 
 def group_consecutive_lines(line_numbers: list[int]) -> list[tuple[int, int]]:
     """Group consecutive line numbers into ranges."""
-    if not line_numbers:
+    clean_numbers = _require_int_list(line_numbers, "line_numbers")
+    if not clean_numbers:
         return []
 
-    line_numbers = sorted(set(line_numbers))
+    sorted_numbers = sorted(set(clean_numbers))
     groups = []
-    start = line_numbers[0]
-    end = line_numbers[0]
+    start = sorted_numbers[0]
+    end = sorted_numbers[0]
 
-    for line_num in line_numbers[1:]:
+    for line_num in sorted_numbers[1:]:
         if line_num == end + 1:
             end = line_num
         else:
@@ -91,28 +152,32 @@ def group_consecutive_lines(line_numbers: list[int]) -> list[tuple[int, int]]:
 
 def find_function_lines(code: str, language: str = "Python") -> list[dict]:
     """Find all function definitions with their line ranges."""
-    if language == "Python":
+    text = _require_str(code, "code")
+    lang = _require_str(language, "language")
+
+    if lang == "Python":
         pattern = r"def\s+(\w+)\s*\([^)]*\)\s*(?:->\s*[^:]+)?\s*:"
-    elif language in ("JavaScript", "TypeScript"):
+    elif lang in ("JavaScript", "TypeScript"):
         pattern = r"function\s+(\w+)|(\w+)\s*:\s*function|\(\s*\)\s*=>"
-    elif language == "Java":
+    elif lang == "Java":
         pattern = (
             r"(public|private|protected)?\s+(static\s+)?(\w+)\s+(\w+)\s*\([^)]*\)\s*\{"
         )
     else:
         return []
 
-    matches = list(re.finditer(pattern, code, re.MULTILINE))
+    matches = list(re.finditer(pattern, text, re.MULTILINE))
     functions = []
+    total_lines = len(text.splitlines())
 
     for i, match in enumerate(matches):
-        start_line = code[: match.start()].count("\n") + 1
+        start_line = text[: match.start()].count("\n") + 1
 
         # Find end: either next function or EOF
         if i + 1 < len(matches):
-            end_line = code[: matches[i + 1].start()].count("\n")
+            end_line = text[: matches[i + 1].start()].count("\n")
         else:
-            end_line = len(code.splitlines())
+            end_line = total_lines
 
         func_name = next((g for g in match.groups() if g), "anonymous")
         functions.append(
@@ -129,14 +194,15 @@ def find_function_lines(code: str, language: str = "Python") -> list[dict]:
 
 def find_undocumented_lines(code: str) -> list[int]:
     """Find code lines that lack documentation/comments."""
-    lines = code.splitlines()
+    text = _require_str(code, "code")
+    lines = text.splitlines()
     undocumented = []
 
     for idx, line in enumerate(lines, start=1):
         stripped = line.strip()
 
         # Skip blank lines and pure comment lines
-        if not stripped or stripped.startswith(("#", "//", "/*", "*", '"""', "'''")):
+        if not stripped or stripped.startswith(_COMMENT_PREFIXES):
             continue
 
         # Check if there's a comment within last 2 lines
@@ -157,5 +223,6 @@ def find_undocumented_lines(code: str) -> list[int]:
 
 def is_code_line(line: str) -> bool:
     """Check if line is actual code (not comment/blank)."""
-    stripped = line.strip()
-    return stripped and not stripped.startswith(("#", "//", "/*", "*", '"""', "'''"))
+    text = _require_str(line, "line")
+    stripped = text.strip()
+    return bool(stripped and not stripped.startswith(_COMMENT_PREFIXES))
