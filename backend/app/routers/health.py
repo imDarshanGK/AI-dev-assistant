@@ -90,12 +90,20 @@ def _check_database(timeout_seconds: float = 2.0) -> tuple[bool, str | None, flo
     except TimeoutError as exc:
         elapsed_ms = (time.perf_counter() - start) * 1000.0
         summary = _sanitize_db_error(exc)
-        logger.warning("health_db_check_timeout elapsed_ms=%.2f error=%s", elapsed_ms, summary)
+        logger.warning(
+            "health_db_check_timeout elapsed_ms=%.2f error=%s",
+            elapsed_ms,
+            summary,
+        )
         return (False, summary, elapsed_ms)
     except Exception as exc:  # noqa: BLE001 — we genuinely want every failure mode.
         elapsed_ms = (time.perf_counter() - start) * 1000.0
         summary = _sanitize_db_error(exc)
-        logger.warning("health_db_check_failed elapsed_ms=%.2f error=%s", elapsed_ms, summary)
+        logger.warning(
+            "health_db_check_failed elapsed_ms=%.2f error=%s",
+            elapsed_ms,
+            summary,
+        )
         return (False, summary, elapsed_ms)
 
 
