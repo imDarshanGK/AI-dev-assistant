@@ -21,6 +21,7 @@ Design notes
 
 from __future__ import annotations
 
+import logging
 import os
 import time
 from contextlib import contextmanager
@@ -116,6 +117,18 @@ APP_INFO = Gauge(
     labelnames=("version", "ai_provider"),
 )
 
+ERROR_TRACKING_INIT_TOTAL = Counter(
+    "qyverixai_error_tracking_init_total",
+    "Total number of Sentry error-tracking initialisation attempts, labelled by outcome.",
+    labelnames=("outcome",),
+)
+
+ERROR_TRACKING_RATE_CLAMPS_TOTAL = Counter(
+    "qyverixai_error_tracking_rate_clamps_total",
+    "Total number of times Sentry traces_sample_rate was clamped to [0.0, 1.0].",
+    labelnames=("bound",),
+)
+
 EMAIL_SENT_TOTAL = Counter(
     "qyverixai_email_sent_total",
     "Total number of emails sent, labelled by type and status.",
@@ -140,6 +153,24 @@ DB_OPERATION_DURATION_SECONDS = Histogram(
     labelnames=("operation",),
 )
 
+CACHE_OPERATIONS_TOTAL = Counter(
+    "qyverixai_cache_operations_total",
+    "Total number of cache operations executed, labelled by operation, backend, and outcome.",
+    labelnames=("operation", "backend", "outcome"),
+)
+
+CACHE_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_cache_operation_duration_seconds",
+    "Latency of cache operations in seconds, labelled by operation and backend.",
+    labelnames=("operation", "backend"),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+
+CACHE_EVICTIONS_TOTAL = Counter(
+    "qyverixai_cache_evictions_total",
+    "Total number of entries evicted from the in-memory LRU cache.",
+)
+
 CODE_ASSISTANT_OPERATIONS_TOTAL = Counter(
     "qyverixai_code_assistant_operations_total",
     "Total number of code assistant operations executed, labelled by operation and status.",
@@ -150,6 +181,32 @@ CODE_ASSISTANT_OPERATION_DURATION_SECONDS = Histogram(
     "qyverixai_code_assistant_operation_duration_seconds",
     "Latency of code assistant operations in seconds, labelled by operation.",
     labelnames=("operation",),
+)
+
+AUDIT_OPERATIONS_TOTAL = Counter(
+    "qyverixai_audit_operations_total",
+    "Total number of audit service operations executed, labelled by operation and status.",
+    labelnames=("operation", "status"),
+)
+
+AUDIT_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_audit_operation_duration_seconds",
+    "Latency of audit service operations in seconds, labelled by operation.",
+    labelnames=("operation",),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+
+ANALYZE_CACHE_REQUESTS_TOTAL = Counter(
+    "qyverixai_analyze_cache_requests_total",
+    "Total number of POST /analyze/ requests, labelled by mode and cache outcome.",
+    labelnames=("mode", "outcome"),
+)
+
+ANALYZE_UNCACHED_DURATION_SECONDS = Histogram(
+    "qyverixai_analyze_uncached_duration_seconds",
+    "Duration of uncached POST /analyze/ runs in seconds, labelled by mode.",
+    labelnames=("mode",),
+    buckets=_LATENCY_BUCKETS_SECONDS,
 )
 
 SUGGESTIONS_PER_RESPONSE = Histogram(
@@ -230,6 +287,19 @@ USER_DATA_FAVORITE_OPERATIONS_TOTAL = Counter(
     "qyverixai_user_data_favorite_operations_total",
     "Total number of favorite record operations via the user data router, labelled by operation and result.",
     labelnames=("operation", "result"),
+)
+
+AUTH_OPERATIONS_TOTAL = Counter(
+    "qyverixai_auth_operations_total",
+    "Total number of authentication operations executed, labelled by operation and result.",
+    labelnames=("operation", "result"),
+)
+
+AUTH_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_auth_operation_duration_seconds",
+    "Latency of authentication endpoint operations in seconds, labelled by operation.",
+    labelnames=("operation",),
+    buckets=_LATENCY_BUCKETS_SECONDS,
 )
 
 LLM_PROVIDER_RETRIES_TOTAL = Counter(
@@ -411,3 +481,78 @@ DIGEST_LAST_RUN_TIMESTAMP = Gauge(
     "Unix timestamp of the last weekly digest job run.",
     labelnames=(),
 )
+
+ERASE_JOBS_TOTAL = Counter(
+    "qyverixai_erase_jobs_total",
+    "Total number of account erasure jobs triggered, labelled by result.",
+    labelnames=("result",),
+)
+
+ERASE_JOB_DURATION_SECONDS = Histogram(
+    "qyverixai_erase_job_duration_seconds",
+    "Duration of the account erasure job in seconds.",
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+
+ERASE_LAST_RUN_TIMESTAMP = Gauge(
+    "qyverixai_erase_last_run_timestamp_seconds",
+    "Unix timestamp of the last account erasure job run.",
+    labelnames=(),
+)
+
+
+UPLOAD_CONFIG_OPERATIONS_TOTAL = Counter(
+    "qyverixai_upload_config_operations_total",
+    "Upload configuration operations by operation and outcome.",
+    labelnames=("operation", "outcome"),
+)
+
+UPLOAD_CONFIG_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_upload_config_operation_duration_seconds",
+    "Duration of upload configuration operations in seconds.",
+    labelnames=("operation", "outcome"),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+
+
+@contextmanager
+def observe_upload_config_operation(
+    operation: str,
+    logger: logging.Logger,
+) -> Iterator[Callable[[str], None]]:
+    """Record upload operation duration and outcome."""
+    started = time.perf_counter()
+    outcome = "success"
+
+    def reject(reason: str) -> None:
+        nonlocal outcome
+        outcome = reason
+
+    try:
+        yield reject
+    except Exception:
+        if outcome == "success":
+            outcome = "error"
+        raise
+    finally:
+        elapsed = time.perf_counter() - started
+
+        if metrics_enabled():
+            UPLOAD_CONFIG_OPERATIONS_TOTAL.labels(
+                operation=operation, outcome=outcome
+            ).inc()
+            UPLOAD_CONFIG_OPERATION_DURATION_SECONDS.labels(
+                operation=operation, outcome=outcome
+            ).observe(elapsed)
+
+        log = logger.warning if outcome == "error" else logger.debug
+        log(
+            "event=upload_config_operation operation=%s outcome=%s duration_ms=%.3f",
+            operation,
+            outcome,
+            elapsed * 1000,
+            extra={
+                "status": outcome,
+                "duration_ms": round(elapsed * 1000, 3),
+            },
+        )

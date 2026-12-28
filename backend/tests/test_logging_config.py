@@ -1,3 +1,4 @@
+import json
 import logging
 
 import pytest
@@ -113,3 +114,26 @@ def test_configure_logging_respects_json_flag(monkeypatch, json_enabled):
     monkeypatch.setattr(logging_config.settings, "log_level", "INFO")
 
     configure_logging()
+
+
+def test_json_formatter_includes_email_observability_fields():
+    record = logging.LogRecord(
+        name="app.services.email_service",
+        level=logging.INFO,
+        pathname="email_service.py",
+        lineno=1,
+        msg="Email digest sent successfully",
+        args=(),
+        exc_info=None,
+    )
+
+    record.email_type = "digest"
+    record.status = "success"
+    record.duration_ms = 125.5
+
+    formatter = logging_config._JsonFormatter()
+    result = json.loads(formatter.format(record))
+
+    assert result["email_type"] == "digest"
+    assert result["status"] == "success"
+    assert result["duration_ms"] == 125.5

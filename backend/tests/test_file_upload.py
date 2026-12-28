@@ -212,3 +212,37 @@ def test_max_file_size_allowed():
     )
 
     assert response.status_code == 200
+
+
+def test_upload_exact_response_size() -> None:
+    """Verify the formatted upload size."""
+    response = client.post(
+        "/upload/validate",
+        files={"file": ("notes.txt", BytesIO(b"a" * 1024), "text/plain")},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["size"] == "1.00 KB"
+
+
+@pytest.mark.parametrize("filename", ["notes.csv", "README"])
+def test_upload_unsupported_extension(filename: str) -> None:
+    """Reject unsupported file extensions."""
+    response = client.post(
+        "/upload/validate",
+        files={"file": (filename, BytesIO(b"hello world"), "text/plain")},
+    )
+
+    assert response.status_code == 415
+    assert "Unsupported file type" in response.json()["detail"]
+
+
+def test_upload_uppercase_extension() -> None:
+    """Accept uppercase supported extensions."""
+    response = client.post(
+        "/upload/validate",
+        files={"file": ("NOTES.TXT", BytesIO(b"hello world"), "text/plain")},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["filename"] == "NOTES.TXT"
