@@ -1,16 +1,21 @@
+
 {
   "name": "qyverixai-frontend-e2e",
   "private": true,
   "version": "0.0.0",
   "description": "Playwright end-to-end tests for the QyverixAI frontend.",
   "scripts": {
-    "test:static": "node tests/sample-comments.test.js && node tests/shortcut-ui.test.js && node tests/empty-states.test.js && node tests/api-base.test.js && node tests/plain-text-summary.test.js && node tests/share-panel.test.js && node tests/collab-retry.test.js && node tests/api-error-handling.test.js && node tests/analysis-status.test.js && node tests/responsive-breakpoints.test.js",
+    "test:static": "node tests/sample-comments.test.js && node tests/shortcut-ui.test.js && node tests/empty-states.test.js && node tests/api-base.test.js && node tests/analytics-language.test.js && node tests/plain-text-summary.test.js && node tests/share-panel.test.js && node tests/collab-retry.test.js && node tests/api-error-handling.test.js && node tests/analysis-status.test.js && node tests/responsive-breakpoints.test.js",
     "test:e2e": "playwright test",
     "test:e2e:ci": "playwright test --reporter=list",
-    "test:e2e:headed": "playwright test --headed"
+    "test:e2e:headed": "playwright test --headed",
+    "lint": "eslint script.js security-utils.js js tests playwright.config.js"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.13.0",
-    "@playwright/test": "^1.53.0"
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.53.0",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1"
   }
 }
