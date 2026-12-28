@@ -3,6 +3,17 @@
 from __future__ import annotations
 
 import ast
+import logging
+import time
+from collections.abc import Callable
+
+from ..observability import (
+    AST_ANALYSES_TOTAL,
+    AST_ANALYSIS_DURATION_SECONDS,
+    metrics_enabled,
+)
+
+logger = logging.getLogger(__name__)
 
 _PYTHON_BUILTINS = frozenset(
     {
@@ -262,6 +273,33 @@ def _split_top_level_statements(source: str) -> list[tuple[str, int]]:
     return chunks
 
 
+def _parse_source_with_mode(source: str) -> tuple[list[ast.AST], bool]:
+    """Parse source into ASTs, returning ``(trees, degraded)``."""
+    try:
+        return [ast.parse(source)], False
+    except (RecursionError, MemoryError, ValueError) as exc:
+        logger.warning(
+            "ast_parse_degraded error_type=%s source_chars=%d",
+            type(exc).__name__,
+            len(source),
+        )
+    trees: list[ast.AST] = []
+    skipped = 0
+    for chunk, start_line in _split_top_level_statements(source):
+        try:
+            tree = ast.parse(chunk)
+        except (SyntaxError, RecursionError, MemoryError, ValueError):
+            skipped += 1
+            continue
+        ast.increment_lineno(tree, start_line - 1)
+        trees.append(tree)
+    if skipped:
+        logger.debug(
+            "ast_parse_degraded_chunks parsed=%d skipped=%d", len(trees), skipped
+        )
+    return trees, True
+
+
 def _parse_source(source: str) -> list[ast.AST]:
     """Parse source into a list of ASTs, degrading gracefully.
 
@@ -272,19 +310,75 @@ def _parse_source(source: str) -> list[ast.AST]:
     the file are still reported. A SyntaxError is re-raised: invalid code
     is not something to degrade around.
     """
-    try:
-        return [ast.parse(source)]
-    except (RecursionError, MemoryError, ValueError):
-        pass
-    trees: list[ast.AST] = []
-    for chunk, start_line in _split_top_level_statements(source):
-        try:
-            tree = ast.parse(chunk)
-        except (SyntaxError, RecursionError, MemoryError, ValueError):
-            continue
-        ast.increment_lineno(tree, start_line - 1)
-        trees.append(tree)
+    trees, _ = _parse_source_with_mode(source)
     return trees
+
+
+def _run_ast_entrypoint(
+    entrypoint: str,
+    code: str,
+    runner: Callable[[list[ast.AST]], list[dict]],
+    *,
+    handle_syntax_error: bool,
+) -> list[dict]:
+    start = time.perf_counter()
+    outcome = "success"
+    issue_count = 0
+    try:
+        try:
+            trees, degraded = _parse_source_with_mode(code)
+        except SyntaxError as exc:
+            outcome = "syntax_error"
+            logger.debug(
+                "ast_analysis_syntax_error entrypoint=%s line=%s",
+                entrypoint,
+                exc.lineno or 1,
+            )
+            if not handle_syntax_error:
+                raise
+            issues = [
+                _issue(
+                    "Syntax Error",
+                    f"Python syntax error: {exc.msg}",
+                    "Fix the syntax error before running further analysis.",
+                    "error",
+                    exc.lineno or 1,
+                )
+            ]
+            issue_count = len(issues)
+            return issues
+
+        if degraded:
+            outcome = "degraded_parse"
+        issues = runner(trees)
+        issue_count = len(issues)
+        return issues
+    except SyntaxError:
+        raise
+    except Exception as exc:
+        outcome = "error"
+        logger.error(
+            "ast_analysis_failed entrypoint=%s error_type=%s duration_ms=%.2f",
+            entrypoint,
+            type(exc).__name__,
+            (time.perf_counter() - start) * 1000,
+        )
+        raise
+    finally:
+        elapsed = time.perf_counter() - start
+        if outcome != "error":
+            logger.debug(
+                "ast_analysis_completed entrypoint=%s outcome=%s issues=%d "
+                "duration_ms=%.2f source_chars=%d",
+                entrypoint,
+                outcome,
+                issue_count,
+                elapsed * 1000,
+                len(code),
+            )
+        if metrics_enabled():
+            AST_ANALYSES_TOTAL.labels(entrypoint=entrypoint, outcome=outcome).inc()
+            AST_ANALYSIS_DURATION_SECONDS.labels(entrypoint=entrypoint).observe(elapsed)
 
 
 def analyze_python_ast(code: str) -> list[dict]:
@@ -293,23 +387,19 @@ def analyze_python_ast(code: str) -> list[dict]:
     Returns a list of issue dicts. If the code has a syntax error,
     returns a single issue describing it instead of crashing.
     """
-    try:
-        trees = _parse_source(code)
-    except SyntaxError as exc:
-        return [
-            _issue(
-                "Syntax Error",
-                f"Python syntax error: {exc.msg}",
-                "Fix the syntax error before running further analysis.",
-                "error",
-                exc.lineno or 1,
-            )
-        ]
 
-    analyzer = PythonASTAnalyzer()
-    for tree in trees:
-        analyzer.visit(tree)
-    return analyzer.issues
+    def _visit_trees(trees: list[ast.AST]) -> list[dict]:
+        analyzer = PythonASTAnalyzer()
+        for tree in trees:
+            analyzer.visit(tree)
+        return analyzer.issues
+
+    return _run_ast_entrypoint(
+        "analyze_python_ast",
+        code,
+        _visit_trees,
+        handle_syntax_error=True,
+    )
 
 
 def _get_snippet(code: str, line: int) -> str:
@@ -499,13 +589,20 @@ def detect_deep_nesting(tree, code):
 
 
 def analyze(source: str) -> list[dict]:
-    trees = _parse_source(source)
-    issues = []
-    for tree in trees:
-        issues += detect_unreachable_code(tree, source)
-        issues += detect_unused_imports(tree, source)
-        issues += detect_unused_arguments(tree, source)
-        issues += detect_too_many_returns(tree, source)
-        issues += detect_deep_nesting(tree, source)
-    issues.sort(key=lambda i: i["line"])
-    return issues
+    def _collect_issues(trees: list[ast.AST]) -> list[dict]:
+        issues = []
+        for tree in trees:
+            issues += detect_unreachable_code(tree, source)
+            issues += detect_unused_imports(tree, source)
+            issues += detect_unused_arguments(tree, source)
+            issues += detect_too_many_returns(tree, source)
+            issues += detect_deep_nesting(tree, source)
+        issues.sort(key=lambda i: i["line"])
+        return issues
+
+    return _run_ast_entrypoint(
+        "analyze",
+        source,
+        _collect_issues,
+        handle_syntax_error=False,
+    )
