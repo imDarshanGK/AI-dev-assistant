@@ -1,5 +1,6 @@
 """Regression coverage for admin lookups, permissions and audit history."""
 
+from collections.abc import Iterator
 from unittest.mock import Mock
 
 import pytest
@@ -10,12 +11,14 @@ from app.security import create_access_token
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
+from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 
-def test_lookup_returns_requested_user():
+def test_lookup_returns_requested_user() -> None:
+    """Look up the target user even when the acting admin has a different ID."""
     db = Mock(spec=Session)
     user = User(id=2)
     db.get.return_value = user
@@ -24,7 +27,8 @@ def test_lookup_returns_requested_user():
     db.get.assert_called_once_with(User, 2)
 
 
-def test_lookup_missing_user_returns_404():
+def test_lookup_missing_user_returns_404() -> None:
+    """Return 404 when the target account does not exist."""
     db = Mock(spec=Session)
     db.get.return_value = None
 
@@ -34,7 +38,8 @@ def test_lookup_missing_user_returns_404():
     assert error.value.status_code == 404
 
 
-def test_lookup_database_failure_returns_503_without_leaking_details():
+def test_lookup_database_failure_returns_503_without_leaking_details() -> None:
+    """Report database failures without exposing the underlying error."""
     db = Mock(spec=Session)
     db.get.side_effect = SQLAlchemyError("internal database failure")
 
@@ -46,7 +51,8 @@ def test_lookup_database_failure_returns_503_without_leaking_details():
 
 
 @pytest.fixture
-def engine():
+def engine() -> Iterator[Engine]:
+    """Seed an isolated in-memory database with two admins and a regular user."""
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
@@ -71,11 +77,13 @@ def engine():
 
 
 @pytest.fixture
-def client(engine):
+def client(engine: Engine) -> Iterator[TestClient]:
+    """Exercise the admin router with real authentication and the test database."""
     app = FastAPI()
     app.include_router(router)
 
-    def override_db():
+    def override_db() -> Iterator[Session]:
+        """Open a fresh session for each request."""
         with Session(engine) as db:
             yield db
 
@@ -84,15 +92,17 @@ def client(engine):
         yield client
 
 
-def auth(user_id):
+def auth(user_id: int) -> dict[str, str]:
+    """Build a bearer authorization header for a seeded user."""
     return {"Authorization": f"Bearer {create_access_token(user_id)}"}
 
 
 @pytest.mark.parametrize("actor_id, status", [(None, 401), (3, 403)])
 @pytest.mark.parametrize("method", ["PUT", "DELETE"])
 def test_unauthorized_writes_leave_user_and_audit_log_unchanged(
-    client, engine, actor_id, status, method
-):
+    client: TestClient, engine: Engine, actor_id: int | None, status: int, method: str
+) -> None:
+    """Reject anonymous and non-admin writes without changing either table."""
     headers = auth(actor_id) if actor_id else {}
     if method == "PUT":
         response = client.put(
@@ -108,7 +118,10 @@ def test_unauthorized_writes_leave_user_and_audit_log_unchanged(
         assert db.scalar(select(AuditLog)) is None
 
 
-def test_demotion_is_logged_and_revokes_access_with_existing_token(client):
+def test_demotion_is_logged_and_revokes_access_with_existing_token(
+    client: TestClient,
+) -> None:
+    """Record the demotion and deny admin access with the original token."""
     target_headers = auth(2)
     assert client.get("/admin/audit-logs", headers=target_headers).status_code == 200
 
@@ -128,7 +141,10 @@ def test_demotion_is_logged_and_revokes_access_with_existing_token(client):
     assert entry["details"]["to"] is False
 
 
-def test_audit_filters_apply_before_newest_first_pagination(client, engine):
+def test_audit_filters_apply_before_newest_first_pagination(
+    client: TestClient, engine: Engine
+) -> None:
+    """Apply the offset and limit only to entries matching both filters."""
     with Session(engine) as db:
         for entry_id, actor_id, action in [
             (1, 1, "user.role_update"),
