@@ -632,37 +632,46 @@ function saveHistory(code, mode, _result) {
   localStorage.setItem('qyverix_history', JSON.stringify(history));
   renderHistory();
 }
-
-function renderHistory() {
-  if (history.length === 0) {
-    historyContainer.innerHTML = '<p class="history-empty">No history yet. Run your first analysis above.</p>';
+function renderList(container, items, emptyMessage, renderItem) {
+  if (items.length === 0) {
+    container.innerHTML = emptyMessage;
     return;
   }
-  historyContainer.innerHTML = history.slice(0, 10).map(h => `
-    <div class="history-item">
-      <div>
-        <div class="history-preview">${escHtml(h.preview)}</div>
-        <div class="history-meta">${escHtml(safeModeLabel(h.mode))} · ${escHtml(h.time)}</div>
+
+  container.innerHTML = items.map(renderItem).join('');
+}
+
+function renderHistory() {
+  renderList(
+    historyContainer,
+    history.slice(0, 10),
+    '<p class="history-empty">No history yet. Run your first analysis above.</p>',
+    h => `
+      <div class="history-item">
+        <div>
+          <div class="history-preview">${escHtml(h.preview)}</div>
+          <div class="history-meta">${escHtml(safeModeLabel(h.mode))} · ${escHtml(h.time)}</div>
+        </div>
       </div>
-    </div>
-  `).join('');
+    `
+  );
 }
 
 function renderFavorites() {
-  if (favorites.length === 0) {
-    favContainer.innerHTML = '<p class="history-empty">No favorites saved yet.</p>';
-    return;
-  }
-  favContainer.innerHTML = favorites.map(f => `
-    <div class="history-item">
-      <div>
-        <div class="history-preview">${escHtml(f.code)}...</div>
-        <div class="history-meta">${escHtml(safeModeLabel(f.mode))} · ${escHtml(f.time)}</div>
+  renderList(
+    favContainer,
+    favorites,
+    '<p class="history-empty">No favorites saved yet.</p>',
+    f => `
+      <div class="history-item">
+        <div>
+          <div class="history-preview">${escHtml(f.code)}...</div>
+          <div class="history-meta">${escHtml(safeModeLabel(f.mode))} · ${escHtml(f.time)}</div>
+        </div>
       </div>
-    </div>
-  `).join('');
+    `
+  );
 }
-
 // ── Toast ──
 function showToast(msg) {
   const t = document.createElement('div');
