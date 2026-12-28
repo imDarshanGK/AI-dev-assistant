@@ -8,6 +8,7 @@ import sys
 import uuid
 import zipfile
 
+import pytest
 from fastapi.testclient import TestClient
 from prometheus_client import REGISTRY
 
@@ -108,7 +109,7 @@ def test_stream_zip_and_single_stage_endpoints_record_latency(monkeypatch):
     assert _sample_count("/analyze/zip/", "bypass", "success") == zip_ok_before + 1.0
     assert _sample_count("/analyze/zip/", "bypass", "error") == zip_err_before + 1.0
 
-    for path in ("/explanation/", "/debugging/", "/suggestions/"):
+    for path in ("/explanation/", "/debugging/"):
         before = _sample_count(path, "bypass", "success")
         resp = client.post(path, json={"code": code, "language": "python"})
         assert resp.status_code == 200
@@ -126,3 +127,24 @@ def test_analyze_latency_histogram_respects_metrics_disabled(monkeypatch):
     assert resp.status_code == 200
     assert _sample_count("/explanation/", "bypass", "success") == before
     assert client.get("/metrics").status_code == 404
+
+
+@pytest.mark.parametrize(
+    "code, status, outcome",
+    [
+        ("print(1)", 200, "success"),
+        ("\x00", 422, "error"),  # Empty after sanitization.
+    ],
+)
+def test_suggestions_records_one_latency_outcome(monkeypatch, code, status, outcome):
+    monkeypatch.setenv("METRICS_ENABLED", "true")
+    path = "/suggestions/"
+    before = {
+        label: _sample_count(path, "bypass", label) for label in ("success", "error")
+    }
+
+    response = client.post(path, json={"code": code, "language": "python"})
+
+    assert response.status_code == status
+    for label, count in before.items():
+        assert _sample_count(path, "bypass", label) == count + (label == outcome)
