@@ -24,24 +24,43 @@ _MAX_TOKEN_LEN = 128
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
-def _validate_email(email: str | None) -> str:
-    """Validate and normalize an email address, raising 422 on invalid input."""
-    if not isinstance(email, str):
+def _require_non_empty_text(
+    value: str | None,
+    field: str,
+    max_len: int,
+    *,
+    lowercase: bool = False,
+) -> str:
+    """Validate, trim, and optionally lowercase a non-empty bounded string."""
+    if not isinstance(value, str):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="email must be a string",
+            detail=f"{field} must be a string",
         )
-    cleaned = email.strip().lower()
+    cleaned = value.strip()
+    if lowercase:
+        cleaned = cleaned.lower()
     if not cleaned:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="email must not be empty",
+            detail=f"{field} must not be empty",
         )
-    if len(cleaned) > _MAX_EMAIL_LEN:
+    if len(cleaned) > max_len:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=f"email exceeds maximum length of {_MAX_EMAIL_LEN} characters",
+            detail=f"{field} exceeds maximum length of {max_len} characters",
         )
+    return cleaned
+
+
+def _validate_email(email: str | None) -> str:
+    """Validate and normalize an email address, raising 422 on invalid input."""
+    cleaned = _require_non_empty_text(
+        email,
+        "email",
+        _MAX_EMAIL_LEN,
+        lowercase=True,
+    )
     if not _EMAIL_RE.match(cleaned):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -52,63 +71,57 @@ def _validate_email(email: str | None) -> str:
 
 def _validate_token(token: str | None) -> str:
     """Validate and trim an unsubscribe token, raising 422 on invalid input."""
-    if not isinstance(token, str):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="token must be a string",
-        )
-    cleaned = token.strip()
-    if not cleaned:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="token must not be empty",
-        )
-    if len(cleaned) > _MAX_TOKEN_LEN:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=f"token exceeds maximum length of {_MAX_TOKEN_LEN} characters",
-        )
-    return cleaned
+    return _require_non_empty_text(token, "token", _MAX_TOKEN_LEN)
+
+
+def _find_subscription(
+    db: Session,
+    email: str,
+    *,
+    active_only: bool = False,
+) -> DigestSubscription | None:
+    """Look up a DigestSubscription row by normalized email."""
+    query = db.query(DigestSubscription).filter(DigestSubscription.email == email)
+    if active_only:
+        query = query.filter(DigestSubscription.is_active.is_(True))
+    return query.first()
+
+
+def _run_unsubscribe(
+    db: Session, email: str, token: str, attempt_counter
+) -> tuple[str, str | None]:
+    """Validate parameters, apply DB unsubscribe logic once, and return (clean_email, error)."""
+    clean_email = _validate_email(email)
+    clean_token = _validate_token(token)
+
+    sub = _find_subscription(db, clean_email, active_only=True)
+    if not sub:
+        attempt_counter.labels(result="not_found").inc()
+        return clean_email, "not_found"
+
+    if sub.unsubscribe_token != clean_token:
+        attempt_counter.labels(result="invalid_token").inc()
+        return clean_email, "invalid_token"
+
+    sub.is_active = False
+    db.commit()
+    attempt_counter.labels(result="success").inc()
+    return clean_email, None
 
 
 def _process_unsubscribe(
     db: Session, email: str, token: str, attempt_counter
 ) -> str | None:
-    """Helper function to handle the shared database logic for unsubscribing."""
-    clean_email = _validate_email(email)
-    clean_token = _validate_token(token)
-
-    sub = (
-        db.query(DigestSubscription)
-        .filter(
-            DigestSubscription.email == clean_email,
-            DigestSubscription.is_active.is_(True),
-        )
-        .first()
-    )
-
-    if not sub:
-        attempt_counter.labels(result="not_found").inc()
-        return "not_found"
-
-    if sub.unsubscribe_token != clean_token:
-        attempt_counter.labels(result="invalid_token").inc()
-        return "invalid_token"
-
-    sub.is_active = False
-    db.commit()
-    attempt_counter.labels(result="success").inc()
-    return None
+    """Handle the shared database logic for unsubscribing."""
+    _, error = _run_unsubscribe(db, email, token, attempt_counter)
+    return error
 
 
 @router.post("/", response_model=SubscribeResponse)
 def subscribe(body: SubscribeRequest, db: Session = Depends(get_db)):
     """Subscribe an email address to the weekly digest."""
     email = _validate_email(body.email)
-
-    existing = (
-        db.query(DigestSubscription).filter(DigestSubscription.email == email).first()
-    )
+    existing = _find_subscription(db, email)
 
     if existing:
         if existing.is_active:
@@ -143,10 +156,8 @@ def subscribe(body: SubscribeRequest, db: Session = Depends(get_db)):
 @router.post("/unsubscribe")
 def unsubscribe(body: UnsubscribeRequest, db: Session = Depends(get_db)):
     """Unsubscribe an email address from the weekly digest."""
-    clean_email = _validate_email(body.email)
-    clean_token = _validate_token(body.token)
-    error = _process_unsubscribe(
-        db, clean_email, clean_token, UNSUBSCRIBE_POST_ATTEMPTS_TOTAL
+    clean_email, error = _run_unsubscribe(
+        db, body.email, body.token, UNSUBSCRIBE_POST_ATTEMPTS_TOTAL
     )
 
     if error == "not_found":
@@ -169,11 +180,7 @@ def unsubscribe_via_get(
     db: Session = Depends(get_db),
 ):
     """GET-based unsubscribe for one-click links in email."""
-    clean_email = _validate_email(email)
-    clean_token = _validate_token(token)
-    error = _process_unsubscribe(
-        db, clean_email, clean_token, UNSUBSCRIBE_GET_ATTEMPTS_TOTAL
-    )
+    _, error = _run_unsubscribe(db, email, token, UNSUBSCRIBE_GET_ATTEMPTS_TOTAL)
 
     if error == "not_found":
         return {"message": "Subscription not found or already inactive."}
