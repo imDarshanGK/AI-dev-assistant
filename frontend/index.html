@@ -14,7 +14,8 @@
   <!-- Syntax Highlighting -->
 <link rel="stylesheet" id="hljs-dark"  href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css">
 <link rel="stylesheet" id="hljs-light" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-light.min.css" disabled>
-<link rel="stylesheet" href="css/syntax.css">  <script>
+<link rel="stylesheet" href="css/syntax.css">
+<link rel="stylesheet" href="css/onboarding.css"> <script>
     (function() {
       const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
       let savedTheme = '';
@@ -261,6 +262,7 @@
     .nav-links {
       display: flex;
       align-items: center;
+      flex-wrap: wrap;
       gap: 8px
     }
 
@@ -549,16 +551,19 @@
       animation: fadeUp 0.6s 0.4s ease both;
     }
 
-    @media(max-width:900px) {
-      .workspace {
-        grid-template-columns: 1fr
-      }
+    .workspace {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 16px;
+      animation: fadeUp 0.6s 0.4s ease both;
     }
 
     .panel {
       background: var(--bg2);
       border: 1px solid var(--border);
       border-radius: var(--r);
+      min-width: 0;
       overflow: hidden;
       transition: border-color var(--transition);
     }
@@ -569,8 +574,10 @@
 
     .panel-header {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
+      gap: 8px;
       padding: 14px 18px;
       border-bottom: 1px solid var(--border);
       background: var(--bg3);
@@ -773,13 +780,23 @@
 
     .editor-footer {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
+      gap: 8px 12px;
       padding: 10px 18px;
       border-top: 1px solid var(--border);
       font-size: 0.75rem;
       color: var(--text3);
       font-family: var(--font-mono);
+    }
+
+    .editor-mode-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      max-width: 100%;
     }
 
     #charCount {
@@ -1144,18 +1161,6 @@ details.issue-card[open] {
       }
     }
 
-    .issue-card.error {
-      border-left-color: var(--red)
-    }
-
-    .issue-card.warning {
-      border-left-color: var(--yellow)
-    }
-
-    .issue-card.info {
-      border-left-color: var(--accent)
-    }
-
     .issue-header {
       display: flex;
       align-items: center;
@@ -1224,7 +1229,8 @@ details.issue-card[open] {
       font-weight: 600
     }
 
-    .issue-desc {
+    .issue-desc,
+    .suggest-desc {
       font-size: 0.82rem;
       color: var(--text2);
       margin-bottom: 8px;
@@ -1553,14 +1559,17 @@ details.issue-card[open] {
       padding: 9px 10px
     }
 
+    .issue-card.error,
     .zip-issue.error {
       border-left-color: var(--red)
     }
 
+    .issue-card.warning,
     .zip-issue.warning {
       border-left-color: var(--yellow)
     }
 
+    .issue-card.info,
     .zip-issue.info {
       border-left-color: var(--accent)
     }
@@ -1614,13 +1623,6 @@ details.issue-card[open] {
     .suggest-title {
       font-size: 0.78rem;
       font-weight: 500
-    }
-
-    .suggest-desc {
-      font-size: 0.82rem;
-      color: var(--text2);
-      margin-bottom: 8px;
-      line-height: 1.5
     }
 
     .suggest-example {
@@ -1855,12 +1857,6 @@ details.issue-card[open] {
       animation: fadeUp 0.6s 0.5s ease both;
     }
 
-    @media(max-width:700px) {
-      .bottom-grid {
-        grid-template-columns: 1fr
-      }
-    }
-
     .analytics-panel{
       margin-bottom:16px;
     }
@@ -2014,14 +2010,16 @@ details.issue-card[open] {
       flex-shrink: 0;
     }
 
-    .history-score {
+    .history-score,
+    .history-issues {
       font-size: 0.65rem;
       font-weight: 700;
       padding: 2px 6px;
       border-radius: 4px;
       flex-shrink: 0;
     }
-    .history-score.score-good {
+    .history-score.score-good,
+    .history-issues.issues-clean {
       background: rgba(34, 212, 123, 0.15);
       color: var(--green);
       border: 1px solid rgba(34, 212, 123, 0.25);
@@ -2031,24 +2029,7 @@ details.issue-card[open] {
       color: var(--yellow);
       border: 1px solid rgba(245, 200, 66, 0.25);
     }
-    .history-score.score-bad {
-      background: rgba(242, 87, 87, 0.15);
-      color: var(--red);
-      border: 1px solid rgba(242, 87, 87, 0.25);
-    }
-
-    .history-issues {
-      font-size: 0.65rem;
-      font-weight: 700;
-      padding: 2px 6px;
-      border-radius: 4px;
-      flex-shrink: 0;
-    }
-    .history-issues.issues-clean {
-      background: rgba(34, 212, 123, 0.15);
-      color: var(--green);
-      border: 1px solid rgba(34, 212, 123, 0.25);
-    }
+    .history-score.score-bad,
     .history-issues.issues-exist {
       background: rgba(242, 87, 87, 0.15);
       color: var(--red);
@@ -2103,6 +2084,7 @@ details.issue-card[open] {
 
     .api-config-inner {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 8px
     }
@@ -2127,7 +2109,8 @@ details.issue-card[open] {
     }
 
     #apiUrl {
-      flex: 1;
+      flex: 1 1 180px;
+      min-width: 0;
       padding: 7px 12px;
       border-radius: var(--r2);
       background: var(--bg);
@@ -2377,47 +2360,98 @@ details.issue-card[open] {
 .summary-title { font-weight: 600; }
 .summary-subtitle { font-size: 0.85rem; opacity: 0.8; }
 
+/* Unified responsive breakpoints across narrow desktop, tablet, and portrait/landscape mobile */
+@media (max-width: 1024px) {
+  .app { padding: 0 18px 36px; }
+  nav { margin: 0 -18px; padding: 16px 18px; flex-wrap: wrap; gap: 8px 12px; }
+  .workspace { gap: 14px; }
+}
+
+@media (max-width: 900px) {
+  .workspace,
+  .bottom-grid { grid-template-columns: 1fr; }
+  #workspace > .panel { grid-column: 1 !important; min-width: 0; }
+  .hero { padding: 48px 0 36px; }
+  .features-row { padding: 12px 0 36px; }
+}
+
+@media (max-width: 640px) {
+  .hero h1 { font-size: 2.2rem; }
+  nav { gap: 8px; }
+  .nav-links .nav-link span { display: none; }
+  .hero { padding: 42px 0 32px; }
+  .hero-sub { font-size: 0.98rem; }
+  .features-row { display: flex; flex-direction: column; gap: 8px; max-width: 360px; margin-inline: auto; padding: 16px 0 32px; }
+  .feat-pill { gap: 10px; padding: 10px 14px; min-width: 0; }
+  .feat-pill-icon { width: 32px; height: 32px; flex-shrink: 0; }
+  .feat-pill-info { min-width: 0; overflow-wrap: break-word; }
+  .feat-pill-info .feat-pill-title { font-size: 0.82rem; line-height: 1.25; }
+  .feat-pill-info p { font-size: 0.74rem; line-height: 1.25; }
+  .panel-header { padding: 12px 14px; }
+  .editor-footer { padding: 10px 14px; }
+  .editor-mode-controls { width: 100%; }
+  .mode-row { width: 100%; gap: 6px; padding: 8px 0; }
+  .mode-btn { padding: 8px 6px; font-size: 0.74rem; }
+  .analyze-row { padding: 10px 14px; }
+  .btn-analyze { padding: 14px; }
+  .result-content { min-height: 260px; max-height: 420px; padding: 14px; }
+  .bottom-grid { gap: 14px; }
+  .history-controls-row { padding: 8px 14px !important; }
+  .history-pagination-row { padding: 8px 14px !important; flex-wrap: wrap; gap: 8px; }
+  .history-list, .fav-list { max-height: 200px; }
+  .score-ring-wrap { flex-direction: column; text-align: center; gap: 12px; }
+  .stat-bar { gap: 6px; }
+  .stat-chip { padding: 8px 10px; }
+  .stat-chip-num { font-size: 1.2rem; }
+  #toastContainer { bottom: 12px; right: 12px; left: 12px; }
+  .toast { min-width: unset; width: 100%; }
+  .hero-cta { gap: 8px; }
+  .btn { padding: 11px 18px; font-size: 0.85rem; }
+}
+
 @media (max-width: 480px) {
   .summary-stats { gap: 0.75rem; }
   .stat-item { min-width: 70px; }
-}  
-/* responsive */
-@media(max-width:600px){
-  .hero h1{font-size:2.2rem}
-  nav{flex-wrap:wrap;gap:8px}
-  .nav-links .nav-link span{display:none}
-  .hero{padding:50px 0 40px}
-  .hero-sub{font-size:0.98rem}
-  .features-row{display:flex;flex-direction:column;gap:8px;max-width:340px;margin-inline:auto;padding:16px 0 40px}
-  .feat-pill{gap:10px;padding:10px 14px;min-width:0}
-  .feat-pill-icon{width:32px;height:32px;flex-shrink:0}
-  .feat-pill-info{min-width:0;overflow-wrap:break-word}
-  .feat-pill-info .feat-pill-title{font-size:0.82rem;line-height:1.25}
-  .feat-pill-info p{font-size:0.74rem;line-height:1.25}
-  .workspace{gap:14px}
-  #workspace > .panel{grid-column:1 !important;min-width:0}
-  .panel-header{padding:12px 14px}
-  .mode-row{gap:6px;padding:10px 14px}
-  .mode-btn{padding:8px 4px;font-size:0.74rem}
-  .analyze-row{padding:10px 14px}
-  .btn-analyze{padding:14px}
-  .result-content{min-height:280px;max-height:420px;padding:14px}
-  .bottom-grid{gap:14px}
-  .history-list,.fav-list{max-height:200px}
-  .score-ring-wrap{flex-direction:column;text-align:center;gap:12px}
-  .stat-bar{gap:6px}
-  .stat-chip{padding:8px 10px}
-  .stat-chip-num{font-size:1.2rem}
-  #toastContainer{bottom:12px;right:12px;left:12px}
-  .toast{min-width:unset;width:100%}
-  .hero-cta{gap:8px}
-  .btn{padding:11px 18px;font-size:0.85rem}
+  .app { padding: 0 14px 48px; }
+  nav {
+    margin: 0 -14px;
+    padding: 10px 14px;
+    gap: 8px;
+  }
+
+  .nav-links {
+    width: 100%;
+    min-width: 0;
+    gap: 6px;
+  }
+
+  .nav-links .nav-link,
+  .nav-links .theme-btn {
+    flex: 0 0 44px;
+    min-height: 44px;
+    justify-content: center;
+    padding: 8px;
+  }
+
+  .nav-links .lang-select {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 44px;
+    margin-right: 0;
+  }
+  .hero h1 { font-size: 1.9rem; }
+  .lang-tab { padding: 7px 10px; font-size: 0.72rem; }
+  .result-tab { padding: 9px 12px; font-size: 0.75rem; }
+  .lang-select { max-width: 145px; padding: 7px 8px; font-size: 0.8rem; }
 }
-@media(max-width:400px){
-  .app{padding:0 14px 60px}
-  .hero h1{font-size:1.9rem}
-  .lang-tab{padding:7px 10px;font-size:0.72rem}
-  .result-tab{padding:9px 12px;font-size:0.75rem}
+
+@media (max-height: 540px) and (orientation: landscape) {
+  nav { position: static; padding-top: 10px; padding-bottom: 10px; }
+  .hero { padding: 20px 0 18px; }
+  .features-row { padding: 8px 0 18px; }
+  .line-numbers,
+  #codeEditor { min-height: 180px; max-height: 260px; }
+  .result-content { min-height: 200px; max-height: 300px; }
 }
 
 /* ── Live Collaboration ── */
@@ -2481,6 +2515,7 @@ details.issue-card[open] {
   z-index: 1100;
   width: min(390px, 92vw);
   height: 100vh;
+  height: 100dvh;
   overflow-y: auto;
   padding: 18px;
   background: var(--bg2);
@@ -2941,6 +2976,138 @@ details.issue-card[open] {
   }
 }
 
+.analysis-status-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg3);
+  font-size: 0.78rem;
+  color: var(--text);
+  transition: background var(--transition), border-color var(--transition);
+}
+
+.analysis-status-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.analysis-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--text3);
+}
+
+.analysis-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border2);
+  background: var(--bg2);
+  color: var(--text);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.analysis-status-text {
+  color: var(--text);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.analysis-status-meta {
+  color: var(--text3);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  flex-shrink: 0;
+}
+
+.analysis-status-banner[data-status="running"] {
+  background: rgba(91, 156, 246, 0.12);
+  border-bottom-color: rgba(91, 156, 246, 0.32);
+}
+
+.analysis-status-banner[data-status="running"] .analysis-status-dot {
+  background: var(--accent);
+  animation: analysisStatusPulse 1.2s ease-in-out infinite;
+}
+
+.analysis-status-banner[data-status="running"] .analysis-status-badge {
+  color: var(--accent);
+  border-color: rgba(91, 156, 246, 0.42);
+}
+
+.analysis-status-banner[data-status="success"] {
+  background: rgba(34, 212, 123, 0.10);
+  border-bottom-color: rgba(34, 212, 123, 0.30);
+}
+
+.analysis-status-banner[data-status="success"] .analysis-status-dot {
+  background: var(--green);
+}
+
+.analysis-status-banner[data-status="success"] .analysis-status-badge {
+  color: var(--green);
+  border-color: rgba(34, 212, 123, 0.38);
+}
+
+.analysis-status-banner[data-status="error"] {
+  background: rgba(242, 87, 87, 0.10);
+  border-bottom-color: rgba(242, 87, 87, 0.36);
+}
+
+.analysis-status-banner[data-status="error"] .analysis-status-dot {
+  background: var(--red);
+}
+
+.analysis-status-banner[data-status="error"] .analysis-status-badge {
+  color: var(--red);
+  border-color: rgba(242, 87, 87, 0.42);
+}
+
+@keyframes analysisStatusPulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.85);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .analysis-status-banner[data-status="running"] .analysis-status-dot {
+    animation: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .analysis-status-banner {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 10px 14px;
+    gap: 6px;
+  }
+
+  .analysis-status-main {
+    flex: none;
+    width: 100%;
+  }
+}
+
 </style>
 <link rel="icon" href="data:,">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
@@ -3154,7 +3321,7 @@ details.issue-card[open] {
 
         <div class="editor-footer">
           <div id="charCount">0 chars · 0 lines</div>
-          <div style="display:flex;gap:8px">
+          <div class="editor-mode-controls">
             <div class="mode-row" role="group" aria-label="Mode selector">
               <button class="mode-btn active" data-mode="analyze" aria-pressed="true" aria-keyshortcuts="Control+Alt+1" data-i18n="mode_full">Full</button>
               <button class="mode-btn" data-mode="explain" aria-pressed="false" aria-keyshortcuts="Control+Alt+2" data-i18n="tab_explain">Explain</button>
@@ -3204,6 +3371,14 @@ details.issue-card[open] {
               <span>Shared Link</span>
             </button>
           </div>
+        </div>
+        <div id="analysisStatusBanner" class="analysis-status-banner" data-status="idle" role="status" aria-live="polite" aria-atomic="true">
+          <div class="analysis-status-main">
+            <span class="analysis-status-dot" aria-hidden="true"></span>
+            <span id="analysisStatusBadge" class="analysis-status-badge">Idle</span>
+            <span id="analysisStatusText" class="analysis-status-text">Paste code or upload a file, then run analysis.</span>
+          </div>
+          <span id="analysisStatusMeta" class="analysis-status-meta"></span>
         </div>
         <section id="shareSummaryPanel" class="share-summary-panel" aria-labelledby="sharePanelTitle" hidden>
           <div class="share-panel-header">
@@ -3356,7 +3531,9 @@ details.issue-card[open] {
         border-radius:4px;
         padding:4px 8px;
         font-size:0.72rem;
-        min-width:220px;
+        flex:1 1 180px;
+        min-width:0;
+        max-width:100%;
       "
     >
         <span style="color:var(--text3);">Language:</span>
@@ -3451,9 +3628,9 @@ cursor:pointer;
 
         <div style="max-width:360px;">
           <p style="margin:0 0 6px;font-size:0.8rem;font-weight:600;color:var(--accent);">Weekly Digest</p>
-          <form id="digestForm" style="display:flex;gap:6px;">
+          <form id="digestForm" style="display:flex;flex-wrap:wrap;gap:6px;">
             <input type="email" id="digestEmail" placeholder="your@email.com" required
-                   style="flex:1;min-width:180px;padding:7px 10px;font-size:0.8rem;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--fg);">
+                   style="flex:1 1 180px;min-width:0;padding:7px 10px;font-size:0.8rem;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--fg);">
             <button type="submit" id="digestBtn" style="padding:7px 14px;font-size:0.8rem;font-weight:600;background:#1d4ed8;color:#fff;border:none;border-radius:6px;cursor:pointer;">Subscribe</button>
           </form>
           <p style="margin:6px 0 0;font-size:0.7rem;color:var(--muted);">Get a Sunday email with your weekly analysis stats.</p>
@@ -3516,6 +3693,23 @@ cursor:pointer;
           api_status_error: "Error {status}",
           btn_ping: "Ping",
           btn_analyze_code: "Analyze Code",
+          btn_analyzing: "Analyzing...",
+          status_idle_badge: "Idle",
+          status_ready_badge: "Ready",
+          status_idle_msg: "Paste code or upload a file, then run analysis.",
+          status_ready_zip: "ZIP ready ({name}) — select Analyze Code to scan.",
+          status_running_badge: "Analyzing",
+          status_running_mode: "Running {mode} analysis...",
+          status_running_zip: "Analyzing project archive ({name})...",
+          status_running_meta: "Please wait",
+          status_done_badge: "Completed",
+          status_done_mode: "{mode} analysis complete",
+          status_done_zip: "ZIP analysis complete ({name})",
+          status_meta_files: "{count} file(s)",
+          status_meta_issues: "{count} issue(s)",
+          status_failed_badge: "Failed",
+          status_failed_generic: "Analysis failed. Check your input or API connection and retry.",
+          status_retry_hint: "Edit code or retry",
           desktop_hint: "(Ctrl+Enter)",
           shortcuts_label: "Keyboard shortcuts",
           shortcut_focus: "Focus editor",
@@ -4007,6 +4201,40 @@ cursor:pointer;
       const resultActions = document.getElementById('resultActions');
       const engineInfo = document.getElementById('engineInfo');
       const timeInfo = document.getElementById('timeInfo');
+      const analysisStatusBanner = document.getElementById('analysisStatusBanner');
+      const analysisStatusBadge = document.getElementById('analysisStatusBadge');
+      const analysisStatusText = document.getElementById('analysisStatusText');
+      const analysisStatusMeta = document.getElementById('analysisStatusMeta');
+      const analyzeBtnText = analyzeBtn?.querySelector('.btn-text');
+
+      let analysisStatusInput = { state: 'idle' };
+
+      function setAnalysisStatus(state, details = {}) {
+        analysisStatusInput = { state, ...details };
+        if (!analysisStatusBanner || !analysisStatusBadge || !analysisStatusText) return;
+        const resolved = QyverixSecurity.buildAnalysisStatusState({
+          ...analysisStatusInput,
+          translate: getTranslation,
+        });
+        analysisStatusBanner.dataset.status = resolved.state;
+        analysisStatusBadge.textContent = resolved.badgeText;
+        analysisStatusText.textContent = resolved.messageText;
+        if (analysisStatusMeta) {
+          analysisStatusMeta.textContent = resolved.metaText || '';
+          analysisStatusMeta.style.display = resolved.metaText ? 'inline' : 'none';
+        }
+      }
+
+      function setResultSuccessStatus(result, { mode = 'analyze', filename = '', elapsedMs = null } = {}) {
+        const hasFiles = Array.isArray(result?.files);
+        setAnalysisStatus('success', {
+          mode,
+          filename,
+          elapsedMs: elapsedMs ?? result?.analysis_time_ms ?? null,
+          issueCount: Array.isArray(result?.debugging?.issues) ? result.debugging.issues.length : null,
+          fileCount: hasFiles ? (result.file_count ?? result.files.length) : null,
+        });
+      }
 
       const resultActionLabels = {
         favBtn: 'Save current analysis to favorites',
@@ -4100,7 +4328,7 @@ cursor:pointer;
         });
 
         syncApiStatusText();
-
+        setAnalysisStatus(analysisStatusInput.state, analysisStatusInput);
         updateEditor();
         fetchHistory();
         renderFavorites();
@@ -4153,12 +4381,20 @@ cursor:pointer;
 
       function getApiBase() {
         const configuredBase = ((apiUrlInput && apiUrlInput.value) || readStorageValue('qyx_apiUrl')).trim();
-        if (configuredBase) return configuredBase.replace(/\/$/, '');
-        return getDefaultApiBase(window.location);
+        return resolveApiBase(configuredBase, window.location);
+      }
+
+      function resolveApiBase(configuredBase, location) {
+        const normalizedBase = String(configuredBase || '').trim().replace(/\/$/, '');
+        const isLocalPage = location.protocol === 'file:' ||
+          location.hostname === 'localhost' ||
+          location.hostname === '127.0.0.1';
+        if (isLocalPage && normalizedBase === REMOTE_API_BASE) return LOCAL_API_BASE;
+        return normalizedBase || getDefaultApiBase(location);
       }
 
       function getDefaultApiBase(location) {
-        if (location.protocol === 'file:') return REMOTE_API_BASE;
+        if (location.protocol === 'file:') return LOCAL_API_BASE;
         // The backend serves this page at /app, so its API is on the same origin.
         if (/^\/app(\/|$)/.test(location.pathname)) return location.origin;
         return LOCAL_API_BASE;
@@ -4415,6 +4651,7 @@ cursor:pointer;
           editor.value = `ZIP ready for project analysis: ${file.name}\n\nClick Analyze Code to scan up to 20 source files.`;
           updateEditor();
           resetResults();
+          setAnalysisStatus('idle', { filename: file.name });
           toast(`Loaded ZIP ${file.name}`, 'success');
           return;
         }
@@ -4451,6 +4688,7 @@ cursor:pointer;
       function setLanguage(lang) {
         selectedLang = lang;
         writeStorageValue('qyx_selected_lang', lang);
+        renderAnalytics();
 
         // 1. Update the visual tabs
         document.querySelectorAll('.lang-tab').forEach(t => {
@@ -4645,6 +4883,9 @@ cursor:pointer;
         // Loading state
         analyzeBtn.classList.add('loading');
         analyzeBtn.disabled = true;
+        analyzeBtn.setAttribute('aria-busy', 'true');
+        if (analyzeBtnText) analyzeBtnText.textContent = getTranslation('btn_analyzing');
+        setAnalysisStatus('running', { mode: selectedMode, filename: selectedZipFile?.name });
         showShimmers();
 
         try {
@@ -4675,6 +4916,10 @@ cursor:pointer;
             engineInfo.textContent = `${data.provider || 'rule-based'} · ${data.model || ''}`;
             timeInfo.textContent = data.analysis_time_ms ? data.analysis_time_ms + 'ms' : '';
             resultActions.style.display = 'flex';
+            setResultSuccessStatus(data, {
+              mode: 'analyze',
+              filename: selectedZipFile.name,
+            });
             return;
           }
 
@@ -4718,6 +4963,11 @@ cursor:pointer;
           if (elapsed) timeInfo.textContent = parseFloat(elapsed).toFixed(0) + 'ms';
           else if (data.analysis_time_ms) timeInfo.textContent = data.analysis_time_ms + 'ms';
           resultActions.style.display = 'flex';
+          const parsedElapsed = elapsed ? parseFloat(elapsed) : data.analysis_time_ms;
+          setResultSuccessStatus(result, {
+            mode: selectedMode,
+            elapsedMs: parsedElapsed,
+          });
 
         } catch (err) {
           const classified = formatUiError(err, 'Analysis failed');
@@ -4725,9 +4975,16 @@ cursor:pointer;
           toast(getTranslation('toast_analysis_failed').replace('{message}', classified.message), 'error');
 
           resetResults();
+          setAnalysisStatus('error', {
+            mode: selectedMode,
+            filename: selectedZipFile?.name,
+            errorMessage: classified.message,
+          });
         } finally {
           analyzeBtn.classList.remove('loading');
           analyzeBtn.disabled = false;
+          analyzeBtn.setAttribute('aria-busy', 'false');
+          if (analyzeBtnText) analyzeBtnText.textContent = getTranslation('btn_analyze_code');
         }
       }
 
@@ -5420,67 +5677,76 @@ cursor:pointer;
         timeInfo.textContent = '';
         currentResult = null;
         document.getElementById('issue-summary-card').style.display = 'none';
+        setAnalysisStatus('idle');
       }
 
-      function renderAnalytics() {
-        const entries = analyticsHistory.length ? analyticsHistory : history;
-        const total = entries.length;
+      function normalizeAnalyticsLanguage(language) {
+        const normalized = String(language || '').trim().toLowerCase();
+        if (['cpp', 'c++', 'cc', 'cxx'].includes(normalized)) return 'c++';
+        if (normalized === 'js') return 'javascript';
+        if (normalized === 'ts') return 'typescript';
+        if (normalized === 'py') return 'python';
+        return normalized;
+      }
 
-        document.getElementById('analyticsTotal').textContent = total;
-
-        if (!total) {
-          document.getElementById('analyticsLanguage').textContent = '-';
-          document.getElementById('analyticsScore').textContent = '0';
-          document.getElementById('analyticsIssues').textContent = '0';
-          return;
-        }
-
-        const languageCounts = {};
+      function summarizeAnalytics(entries, selectedLanguage) {
+        const selected = normalizeAnalyticsLanguage(selectedLanguage);
+        const languageLabels = {
+          python: 'Python',
+          javascript: 'JavaScript',
+          typescript: 'TypeScript',
+          java: 'Java',
+          'c++': 'C++',
+        };
+        const selectedEntries = (Array.isArray(entries) ? entries : []).filter(entry => {
+          const entryLanguage =
+            entry?.lang ||
+            entry?.language ||
+            entry?.result?.explanation?.language ||
+            '';
+          return normalizeAnalyticsLanguage(entryLanguage) === selected;
+        });
         let totalScore = 0;
-        let totalIssues = 0;
         let scoreCount = 0;
-        let issueCount = 0;
+        let totalIssues = 0;
 
-        entries.forEach(entry => {
-
-        const lang = entry.lang || entry.language || "Unknown";
-        languageCounts[lang] = (languageCounts[lang] || 0) + 1;
-
-        const score =
+        selectedEntries.forEach(entry => {
+          const score =
             entry.score ??
             entry.result?.suggestions?.overall_score ??
             entry.result?.suggestions?.quality_score ??
             entry.result?.overall_project_score ??
             entry.result?.quality_score;
 
-        if (typeof score === "number") {
+          if (typeof score === 'number' && Number.isFinite(score)) {
             totalScore += score;
             scoreCount++;
-        }
+          }
 
-        const issues =
+          const issues =
             entry.issue_count ??
             entry.result?.debugging?.issues?.length ??
             0;
+          const issueCount = Number(issues);
+          if (Number.isFinite(issueCount)) totalIssues += issueCount;
+        });
 
-        totalIssues += issues;
-        issueCount++;
-      });
+        return {
+          totalAnalyses: selectedEntries.length,
+          language: languageLabels[selected] || selectedLanguage || '-',
+          averageScore: scoreCount ? (totalScore / scoreCount).toFixed(1) : '0',
+          totalIssues,
+        };
+      }
 
-        const topLanguage =
-          Object.entries(languageCounts)
-            .sort((a, b) => b[1] - a[1])[0]?.[0] || '-';
+      function renderAnalytics() {
+        const entries = analyticsHistory.length ? analyticsHistory : history;
+        const summary = summarizeAnalytics(entries, selectedLang);
 
-        document.getElementById("analyticsLanguage").textContent =
-          topLanguage === "-"
-              ? "-"
-              : topLanguage.charAt(0).toUpperCase() + topLanguage.slice(1);
-
-        document.getElementById('analyticsScore').textContent =
-          scoreCount ? (totalScore / scoreCount).toFixed(1) : '0';
-
-        document.getElementById('analyticsIssues').textContent =
-          issueCount ? (totalIssues / issueCount).toFixed(1) : '0';
+        document.getElementById('analyticsTotal').textContent = summary.totalAnalyses;
+        document.getElementById('analyticsLanguage').textContent = summary.language;
+        document.getElementById('analyticsScore').textContent = summary.averageScore;
+        document.getElementById('analyticsIssues').textContent = summary.totalIssues;
       }
 
       /* ═══════════════════════════════════════════════════════════════
@@ -6004,6 +6270,7 @@ document.getElementById('historyIssueFilter')
         updateEditor();
         currentResult = entry.result;
         renderResults(entry.result, entry.code);
+        setResultSuccessStatus(entry.result, { mode: 'analyze' });
         document.getElementById('workspace').scrollIntoView({ behavior: 'smooth' });
       }
 
@@ -6604,6 +6871,7 @@ int main() {
         engineInfo.textContent = [result.provider || 'rule-based', result.model || ''].filter(Boolean).join(' · ');
         timeInfo.textContent = result.analysis_time_ms ? `${result.analysis_time_ms}ms` : '';
         resultActions.style.display = 'flex';
+        setResultSuccessStatus(result, { mode: 'analyze' });
         toast('Loaded shared analysis report.', 'success');
       }
 
@@ -7483,6 +7751,7 @@ int main() {
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
 <script src="js/syntax-highlighting.js"></script>
+<script src="js/onboarding.js"></script>
 </body>
 
 </html>
