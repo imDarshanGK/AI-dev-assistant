@@ -556,3 +556,23 @@ def observe_upload_config_operation(
                 "duration_ms": round(elapsed * 1000, 3),
             },
         )
+
+
+UPLOAD_FILE_VALIDATIONS_TOTAL = Counter(
+    "qyverixai_upload_file_validations_total",
+    "Total number of file upload validation requests processed, labelled by outcome.",
+    labelnames=("outcome",),
+)
+
+UPLOAD_FILE_VALIDATION_DURATION_SECONDS = Histogram(
+    "qyverixai_upload_file_validation_duration_seconds",
+    "Duration of file upload validation requests in seconds, labelled by outcome.",
+    labelnames=("outcome",),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+
+UPLOAD_FILE_SIZE_BYTES = Histogram(
+    "qyverixai_upload_file_size_bytes",
+    "Size in bytes of uploaded files submitted for validation.",
+    buckets=(1024, 10240, 102400, 524288, 1048576, 5242880, 10485760),
+)
