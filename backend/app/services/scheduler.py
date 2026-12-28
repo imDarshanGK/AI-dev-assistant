@@ -9,7 +9,9 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from apscheduler.schedulers.background import BackgroundScheduler
+from prometheus_client import Gauge, Histogram
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..database import SessionLocal
@@ -20,6 +22,9 @@ from ..observability import (
     DIGEST_JOB_DURATION_SECONDS,
     DIGEST_JOBS_TOTAL,
     DIGEST_LAST_RUN_TIMESTAMP,
+    ERASE_JOB_DURATION_SECONDS,
+    ERASE_JOBS_TOTAL,
+    ERASE_LAST_RUN_TIMESTAMP,
 )
 from .email_service import compute_subscriber_stats, send_digest
 from .user_deletion import erase_expired_user_data
@@ -59,12 +64,22 @@ def _delivery_failure_reason(exc: BaseException) -> str:
     return "delivery_error"
 
 
-def _rollback_quietly(db) -> None:
+def _rollback_quietly(db: Session, job_id: str) -> None:
     """Roll back after a failed DB operation without masking the original error."""
     try:
         db.rollback()
     except Exception:
-        log.warning("event=rollback_failed job=weekly_digest", exc_info=True)
+        log.warning("event=rollback_failed job=%s", job_id, exc_info=True)
+
+
+def _finish_job(
+    db: Session | None, start: float, last_run: Gauge, duration: Histogram
+) -> None:
+    """Record timing even for runs that never opened a session."""
+    last_run.set(time.time())
+    duration.observe(time.perf_counter() - start)
+    if db is not None:
+        db.close()
 
 
 def _send_weekly_digests() -> DigestRunResult:
@@ -74,15 +89,15 @@ def _send_weekly_digests() -> DigestRunResult:
     stable reason code and logged with the subscriber id (never the email
     address or exception text sent to anyone). Returns a ``DigestRunResult``.
     """
-    start = time.time()
-
-    if not settings.digest_enabled:
-        log.info("event=digest_skipped reason=disabled")
-        DIGEST_JOBS_TOTAL.labels(result="skipped").inc()
-        return DigestRunResult(status="skipped")
-
-    db = SessionLocal()
+    start = time.perf_counter()
+    db = None
     try:
+        if not settings.digest_enabled:
+            log.info("event=digest_skipped reason=disabled")
+            DIGEST_JOBS_TOTAL.labels(result="skipped").inc()
+            return DigestRunResult(status="skipped")
+
+        db = SessionLocal()
         subs = (
             db.query(DigestSubscription)
             .filter(DigestSubscription.is_active.is_(True))
@@ -130,7 +145,7 @@ def _send_weekly_digests() -> DigestRunResult:
                 stats = compute_subscriber_stats(db, email)
             except Exception as exc:
                 if isinstance(exc, SQLAlchemyError):
-                    _rollback_quietly(db)
+                    _rollback_quietly(db, JOB_ID)
                 log.exception(
                     "event=digest_failed reason=stats_error subscriber_id=%s", sub_id
                 )
@@ -148,7 +163,7 @@ def _send_weekly_digests() -> DigestRunResult:
             except Exception as exc:
                 reason = _delivery_failure_reason(exc)
                 if reason == "persistence_error":
-                    _rollback_quietly(db)
+                    _rollback_quietly(db, JOB_ID)
                 log.warning(
                     "event=digest_failed reason=%s subscriber_id=%s error_type=%s",
                     reason,
@@ -171,7 +186,7 @@ def _send_weekly_digests() -> DigestRunResult:
             try:
                 db.commit()
             except SQLAlchemyError:
-                _rollback_quietly(db)
+                _rollback_quietly(db, JOB_ID)
                 failures["persistence_error"] = failures.get("persistence_error", 0) + 1
                 log.exception(
                     "event=digest_persist_failed subscriber_id=%s "
@@ -198,14 +213,14 @@ def _send_weekly_digests() -> DigestRunResult:
             failures=failures,
         )
     except Exception:
-        _rollback_quietly(db)
-        log.exception("Error in weekly digest job event=digest_job_failed")
         DIGEST_JOBS_TOTAL.labels(result="error").inc()
+        if db is None:
+            raise
+        _rollback_quietly(db, JOB_ID)
+        log.exception("Error in weekly digest job event=digest_job_failed")
         return DigestRunResult(status="error")
     finally:
-        DIGEST_LAST_RUN_TIMESTAMP.set(time.time())
-        DIGEST_JOB_DURATION_SECONDS.observe(time.time() - start)
-        db.close()
+        _finish_job(db, start, DIGEST_LAST_RUN_TIMESTAMP, DIGEST_JOB_DURATION_SECONDS)
 
 
 def _erase_expired_accounts() -> None:
@@ -214,8 +229,10 @@ def _erase_expired_accounts() -> None:
     `POST /user/data-purge` only marks the account as pending deletion and
     promises erasure after the retention period; this job keeps that promise.
     """
-    db = SessionLocal()
+    start = time.perf_counter()
+    db = None
     try:
+        db = SessionLocal()
         result = erase_expired_user_data(db)
         if result.users_erased:
             log.info(
@@ -227,15 +244,15 @@ def _erase_expired_accounts() -> None:
                 result.shares_deleted,
             )
     except Exception:
-        try:
-            db.rollback()
-        except Exception:
-            log.warning(
-                "event=rollback_failed job=erase_expired_accounts", exc_info=True
-            )
+        ERASE_JOBS_TOTAL.labels(result="error").inc()
+        if db is None:
+            raise
+        _rollback_quietly(db, ERASE_JOB_ID)
         log.exception("Error in account erasure job event=erase_job_failed")
+    else:
+        ERASE_JOBS_TOTAL.labels(result="success").inc()
     finally:
-        db.close()
+        _finish_job(db, start, ERASE_LAST_RUN_TIMESTAMP, ERASE_JOB_DURATION_SECONDS)
 
 
 def start_scheduler() -> None:

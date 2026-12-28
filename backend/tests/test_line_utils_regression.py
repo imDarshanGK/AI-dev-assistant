@@ -203,3 +203,25 @@ class TestIsCodeLine:
         assert not is_code_line(" * doc line")
         assert not is_code_line('"""docstring"""')
         assert not is_code_line("'''docstring'''")
+
+
+def test_python_function_with_return_annotation():
+    code = "def add(a: int, b: int) -> int:\n    return a + b\n"
+
+    assert find_function_lines(code, "Python") == [
+        {"name": "add", "start_line": 1, "end_line": 2, "length": 2}
+    ]
+
+
+def test_python_function_with_multiline_return_annotation():
+    code = (
+        "def get_values() -> tuple[\n"
+        "    int,\n"
+        "    str\n"
+        "]:\n"
+        "    return 1, 'hello'\n"
+    )
+
+    assert find_function_lines(code, "Python") == [
+        {"name": "get_values", "start_line": 1, "end_line": 5, "length": 5}
+    ]

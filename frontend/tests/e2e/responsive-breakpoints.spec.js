@@ -59,3 +59,45 @@ test('portrait mobile, narrow desktop, and landscape phone viewports stay readab
   const navPosition = await page.locator('nav').evaluate((el) => getComputedStyle(el).position);
   expect(navPosition).toBe('static');
 });
+
+test('navigation controls fit on one row at 320px', async ({ page }) => {
+  await page.route('**/history/**', (route) => route.abort());
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto('/app/');
+
+  const controls = [
+    page.locator('#langSelect'),
+    page.locator('.nav-links .nav-link').nth(0),
+    page.locator('.nav-links .nav-link').nth(1),
+    page.locator('#themeToggle'),
+  ];
+
+  const boxes = [];
+
+  for (const control of controls) {
+    await expect(control).toBeVisible();
+    const box = await control.boundingBox();
+
+    expect(box).not.toBeNull();
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(320);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+
+    boxes.push(box);
+  }
+
+  // All navigation controls should share the same row.
+  for (const box of boxes) {
+    expect(Math.abs(box.y - boxes[0].y)).toBeLessThanOrEqual(2);
+  }
+
+  await expect(page.locator('#codeEditor')).toBeVisible();
+  await expect(page.locator('#analyzeBtn')).toBeVisible();
+
+  const overflow = await page.evaluate(() => (
+    document.documentElement.scrollWidth -
+    document.documentElement.clientWidth
+  ));
+
+  expect(overflow).toBeLessThanOrEqual(0);
+});
