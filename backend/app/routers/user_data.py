@@ -1,3 +1,4 @@
+import json
 import logging
 from typing import cast
 
@@ -30,9 +31,64 @@ logger = logging.getLogger("app.routers.user_data")
 
 router = APIRouter(prefix="/user", tags=["User Data"])
 
+_MAX_ACTION_LEN = 64
+_MAX_TITLE_LEN = 200
+_MAX_CODE_LEN = 200_000
+_MAX_RESULT_JSON_BYTES = 512_000
+_MAX_CONFIRMATION_LEN = 128
+
 
 def _client_ip(request: Request) -> str | None:
     return request.client.host if request.client else None
+
+
+def _require_non_empty_text(value: str | None, field: str, max_len: int) -> str:
+    if not isinstance(value, str):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"{field} must be a string",
+        )
+    trimmed = value.strip()
+    if not trimmed:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"{field} must not be empty",
+        )
+    if len(trimmed) > max_len:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"{field} exceeds maximum length of {max_len} characters",
+        )
+    return trimmed
+
+
+def _validate_result_json(result_json: str | None) -> str:
+    if not isinstance(result_json, str):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="result_json must be a JSON string",
+        )
+    trimmed = result_json.strip()
+    if not trimmed:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="result_json must not be empty",
+        )
+    if len(trimmed.encode("utf-8")) > _MAX_RESULT_JSON_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"result_json exceeds maximum size of {_MAX_RESULT_JSON_BYTES} bytes",
+        )
+    try:
+        json.loads(
+            trimmed, parse_constant=lambda c: (_ for _ in ()).throw(ValueError(c))
+        )
+    except (json.JSONDecodeError, ValueError, TypeError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="result_json must be valid JSON",
+        ) from exc
+    return trimmed
 
 
 def _db_unavailable(operation: str, user_id: int, exc: Exception) -> HTTPException:
@@ -101,8 +157,11 @@ def purge_data(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    confirmation = _require_non_empty_text(
+        payload.confirmation, "confirmation", _MAX_CONFIRMATION_LEN
+    )
     try:
-        result = purge_user_data(db, current_user, payload.confirmation)
+        result = purge_user_data(db, current_user, confirmation)
     except HTTPException:
         USER_DATA_PURGE_ATTEMPTS_TOTAL.labels(result="invalid_confirmation").inc()
         logger.warning(
@@ -184,11 +243,15 @@ def create_history(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    action = _require_non_empty_text(payload.action, "action", _MAX_ACTION_LEN)
+    code = _require_non_empty_text(payload.code, "code", _MAX_CODE_LEN)
+    result_json = _validate_result_json(payload.result_json)
+
     record = QueryHistory(
         user_id=current_user.id,
-        action=payload.action,
-        code=payload.code,
-        result_json=payload.result_json,
+        action=action,
+        code=code,
+        result_json=result_json,
     )
     try:
         db.add(record)
@@ -318,12 +381,17 @@ def create_favorite(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    title = _require_non_empty_text(payload.title, "title", _MAX_TITLE_LEN)
+    action = _require_non_empty_text(payload.action, "action", _MAX_ACTION_LEN)
+    code = _require_non_empty_text(payload.code, "code", _MAX_CODE_LEN)
+    result_json = _validate_result_json(payload.result_json)
+
     record = FavoriteResult(
         user_id=current_user.id,
-        title=payload.title,
-        action=payload.action,
-        code=payload.code,
-        result_json=payload.result_json,
+        title=title,
+        action=action,
+        code=code,
+        result_json=result_json,
     )
     try:
         db.add(record)

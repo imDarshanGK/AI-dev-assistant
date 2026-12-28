@@ -8,6 +8,7 @@ import re
 import secrets
 import smtplib
 import time
+from collections import Counter
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from email.mime.multipart import MIMEMultipart
@@ -27,6 +28,9 @@ from ..observability import (
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
 logger = logging.getLogger(__name__)
+log = logger
+
+_DEFAULT_BASE_URL = "https://qyverixai.onrender.com"
 
 _EMAIL_RE = re.compile(r"^[^@\s\r\n]+@[^@\s\r\n]+\.[^@\s\r\n]+$")
 _MAX_EMAIL_LENGTH = 254
@@ -109,19 +113,41 @@ def _build_unsubscribe_url(email: str, token: str) -> str:
     return f"{base}/subscribe/unsubscribe?{query}"
 
 
+def _app_url(stats: dict) -> str:
+    """Return the app link URL for digest templates."""
+    return f"{stats.get('base_url', _DEFAULT_BASE_URL)}/app"
+
+
+def _parse_result_dict(result_json: str) -> dict:
+    """Parse a stored analysis result JSON string and ensure it is a dict."""
+    data = json.loads(result_json)
+    if not isinstance(data, dict):
+        raise ValueError("result is not an object")
+    return data
+
+
+def _extract_score(data: dict) -> int | None:
+    """Extract an integer overall_score from a parsed result dict."""
+    score = (data.get("suggestions") or {}).get("overall_score")
+    return int(score) if score is not None else None
+
+
 def _parse_score(result_json: str) -> int | None:
     """Extract overall_score from an analysis result JSON."""
     try:
-        data = json.loads(result_json)
-        return data.get("suggestions", {}).get("overall_score")
-    except (json.JSONDecodeError, TypeError, AttributeError):
+        data = _parse_result_dict(result_json)
+        return _extract_score(data)
+    except (json.JSONDecodeError, TypeError, ValueError, AttributeError):
         return None
+
+
+def _average_score(scores: list[int]) -> float | None:
+    """Return the rounded mean score, or None when the list is empty."""
+    return round(sum(scores) / len(scores), 1) if scores else None
 
 
 def _most_common_bug(issues: list[dict]) -> str | None:
     """Return the most frequent bug type from a list of debug issues."""
-    from collections import Counter
-
     types = [i.get("type", "Unknown") for i in issues if i.get("type")]
     if not types:
         return None
@@ -180,8 +206,17 @@ def compute_subscriber_stats(db: Session, email: str) -> dict | None:
 
     for h in this_week:
         try:
-            data = json.loads(cast(str, h.result_json))
-        except json.JSONDecodeError:
+            data = _parse_result_dict(cast(str, h.result_json))
+            explanation = data.get("explanation") or {}
+            lang = explanation.get("language") or data.get("language")
+            parsed_score = _extract_score(data)
+            issues = (data.get("debugging") or {}).get("issues") or []
+            if not isinstance(issues, list):
+                raise ValueError("issues is not a list")
+            issues = [i for i in issues if isinstance(i, dict)]
+
+        except (ValueError, TypeError, AttributeError):
+            skipped_rows += 1
             continue
 
         # Language from explanation
@@ -198,15 +233,14 @@ def compute_subscriber_stats(db: Session, email: str) -> dict | None:
         issues = data.get("debugging", {}).get("issues", [])
         all_issues.extend(issues)
 
-    avg_score = round(sum(scores) / len(scores), 1) if scores else None
+    avg_score = _average_score(scores)
 
-    # Last week average for comparison
-    last_scores: list[int] = []
-    for h in last_week:
-        s = _parse_score(cast(str, h.result_json))
-        if s is not None:
-            last_scores.append(s)
-    prev_avg = round(sum(last_scores) / len(last_scores), 1) if last_scores else None
+    last_scores = [
+        s
+        for h in last_week
+        if (s := _parse_score(cast(str, h.result_json))) is not None
+    ]
+    prev_avg = _average_score(last_scores)
 
     improvement: float | None = None
     trend: str = "stable"
@@ -291,7 +325,7 @@ def _build_html(stats: dict, unsubscribe_url: str) -> str:
       </table>
     </td></tr>
     <tr><td style="padding:0 32px 24px;text-align:center;">
-      <a href="{stats.get("base_url", "https://qyverixai.onrender.com")}/app" style="display:inline-block;padding:10px 24px;background:#f0a030;color:#1a1a2e;text-decoration:none;border-radius:6px;font-weight:bold;font-size:0.9rem;">Open QyverixAI</a>
+      <a href="{_app_url(stats)}" style="display:inline-block;padding:10px 24px;background:#f0a030;color:#1a1a2e;text-decoration:none;border-radius:6px;font-weight:bold;font-size:0.9rem;">Open QyverixAI</a>
     </td></tr>
     <tr><td style="padding:16px 32px;background:#faf8f5;font-size:0.75rem;color:#888;text-align:center;">
       <p style="margin:0;">This email was sent to {stats["email"]} because you subscribed to the QyverixAI weekly digest.</p>
@@ -319,9 +353,23 @@ def _build_text(stats: dict, unsubscribe_url: str) -> str:
         f"{score}\n"
         f"Issues Found: {stats['total_issues']}\n"
         f"{bug}\n\n"
-        f"Open QyverixAI: {stats.get('base_url', 'https://qyverixai.onrender.com')}/app\n\n"
+        f"Open QyverixAI: {_app_url(stats)}\n\n"
         f"Unsubscribe: {unsubscribe_url}"
     )
+
+
+def _build_digest_message(stats: dict, unsubscribe_url: str) -> MIMEMultipart:
+    """Construct the multipart plain-text + HTML digest email message."""
+    recipient = stats["email"]
+    msg = MIMEMultipart("alternative")
+    msg["Subject"] = (
+        f"QyverixAI Weekly Digest — {stats['week_start']} to {stats['week_end']}"
+    )
+    msg["From"] = settings.email_from
+    msg["To"] = recipient
+    msg.attach(MIMEText(_build_text(stats, unsubscribe_url), "plain"))
+    msg.attach(MIMEText(_build_html(stats, unsubscribe_url), "html"))
+    return msg
 
 
 # ── SMTP send ────────────────────────────────────────────────────────────────
@@ -403,20 +451,9 @@ def send_digest_result(stats: dict, unsubscribe_token: str) -> DigestSendResult:
         logger.warning("Rejected invalid digest payload or unsubscribe token")
         return DigestSendResult(ok=False, reason="invalid_stats", retryable=False)
 
-    email = validated["email"].strip()
-    token = unsubscribe_token.strip()
-
-    start_time = time.perf_counter()
     try:
-        unsubscribe_url = _build_unsubscribe_url(email, token)
-        msg = MIMEMultipart("alternative")
-        msg["Subject"] = (
-            f"QyverixAI Weekly Digest — {validated['week_start']} to {validated['week_end']}"
-        )
-        msg["From"] = settings.email_from
-        msg["To"] = email
-        msg.attach(MIMEText(_build_text(validated, unsubscribe_url), "plain"))
-        msg.attach(MIMEText(_build_html(validated, unsubscribe_url), "html"))
+        unsubscribe_url = _build_unsubscribe_url(stats["email"], unsubscribe_token)
+        msg = _build_digest_message(stats, unsubscribe_url)
 
         with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=30) as server:
             if settings.smtp_port == 587:

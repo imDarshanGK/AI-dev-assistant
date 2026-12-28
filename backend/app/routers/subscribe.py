@@ -1,8 +1,10 @@
-"""Rest endpoint for weekly digest subscription managemnt"""
+"""Rest endpoint for weekly digest subscription management."""
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+import re
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from ..database import get_db
@@ -17,12 +19,64 @@ from ..services.email_service import _generate_token
 
 router = APIRouter(tags=["subscribe"])
 
+_MAX_EMAIL_LEN = 254
+_MAX_TOKEN_LEN = 128
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _validate_email(email: str | None) -> str:
+    """Validate and normalize an email address, raising 422 on invalid input."""
+    if not isinstance(email, str):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="email must be a string",
+        )
+    cleaned = email.strip().lower()
+    if not cleaned:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="email must not be empty",
+        )
+    if len(cleaned) > _MAX_EMAIL_LEN:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"email exceeds maximum length of {_MAX_EMAIL_LEN} characters",
+        )
+    if not _EMAIL_RE.match(cleaned):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="email must be a valid email address",
+        )
+    return cleaned
+
+
+def _validate_token(token: str | None) -> str:
+    """Validate and trim an unsubscribe token, raising 422 on invalid input."""
+    if not isinstance(token, str):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="token must be a string",
+        )
+    cleaned = token.strip()
+    if not cleaned:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="token must not be empty",
+        )
+    if len(cleaned) > _MAX_TOKEN_LEN:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"token exceeds maximum length of {_MAX_TOKEN_LEN} characters",
+        )
+    return cleaned
+
 
 def _process_unsubscribe(
     db: Session, email: str, token: str, attempt_counter
 ) -> str | None:
     """Helper function to handle the shared database logic for unsubscribing."""
-    clean_email = email.strip().lower()
+    clean_email = _validate_email(email)
+    clean_token = _validate_token(token)
 
     sub = (
         db.query(DigestSubscription)
@@ -37,7 +91,7 @@ def _process_unsubscribe(
         attempt_counter.labels(result="not_found").inc()
         return "not_found"
 
-    if sub.unsubscribe_token != token:
+    if sub.unsubscribe_token != clean_token:
         attempt_counter.labels(result="invalid_token").inc()
         return "invalid_token"
 
@@ -50,7 +104,7 @@ def _process_unsubscribe(
 @router.post("/", response_model=SubscribeResponse)
 def subscribe(body: SubscribeRequest, db: Session = Depends(get_db)):
     """Subscribe an email address to the weekly digest."""
-    email = body.email.strip().lower()
+    email = _validate_email(body.email)
 
     existing = (
         db.query(DigestSubscription).filter(DigestSubscription.email == email).first()
@@ -89,8 +143,10 @@ def subscribe(body: SubscribeRequest, db: Session = Depends(get_db)):
 @router.post("/unsubscribe")
 def unsubscribe(body: UnsubscribeRequest, db: Session = Depends(get_db)):
     """Unsubscribe an email address from the weekly digest."""
+    clean_email = _validate_email(body.email)
+    clean_token = _validate_token(body.token)
     error = _process_unsubscribe(
-        db, body.email, body.token, UNSUBSCRIBE_POST_ATTEMPTS_TOTAL
+        db, clean_email, clean_token, UNSUBSCRIBE_POST_ATTEMPTS_TOTAL
     )
 
     if error == "not_found":
@@ -102,7 +158,7 @@ def unsubscribe(body: UnsubscribeRequest, db: Session = Depends(get_db)):
 
     return {
         "message": "You've been unsubscribed from the weekly digest.",
-        "email": body.email.strip().lower(),
+        "email": clean_email,
     }
 
 
@@ -113,7 +169,11 @@ def unsubscribe_via_get(
     db: Session = Depends(get_db),
 ):
     """GET-based unsubscribe for one-click links in email."""
-    error = _process_unsubscribe(db, email, token, UNSUBSCRIBE_GET_ATTEMPTS_TOTAL)
+    clean_email = _validate_email(email)
+    clean_token = _validate_token(token)
+    error = _process_unsubscribe(
+        db, clean_email, clean_token, UNSUBSCRIBE_GET_ATTEMPTS_TOTAL
+    )
 
     if error == "not_found":
         return {"message": "Subscription not found or already inactive."}
