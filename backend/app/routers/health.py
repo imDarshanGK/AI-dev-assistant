@@ -22,9 +22,10 @@ unchanged for backward compatibility with anything already pointing at them.
 
 from __future__ import annotations
 
+import logging
 import time
 
-from fastapi import APIRouter, Response, status
+from fastapi import APIRouter, HTTPException, Response, status
 from sqlalchemy import text
 
 from ..database import engine
@@ -32,6 +33,7 @@ from ..logging_config import get_effective_levels
 from ..schemas import LivenessResponse, ReadinessResponse
 
 router = APIRouter(prefix="/healthz", tags=["System"])
+logger = logging.getLogger(__name__)
 
 
 # ── Liveness ──────────────────────────────────────────────────────────────────
@@ -85,12 +87,16 @@ def _check_database(timeout_seconds: float = 2.0) -> tuple[bool, str | None, flo
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))
         return True, None, (time.perf_counter() - start) * 1000.0
+    except TimeoutError as exc:
+        elapsed_ms = (time.perf_counter() - start) * 1000.0
+        summary = _sanitize_db_error(exc)
+        logger.warning("health_db_check_timeout elapsed_ms=%.2f error=%s", elapsed_ms, summary)
+        return (False, summary, elapsed_ms)
     except Exception as exc:  # noqa: BLE001 — we genuinely want every failure mode.
-        return (
-            False,
-            _sanitize_db_error(exc),
-            (time.perf_counter() - start) * 1000.0,
-        )
+        elapsed_ms = (time.perf_counter() - start) * 1000.0
+        summary = _sanitize_db_error(exc)
+        logger.warning("health_db_check_failed elapsed_ms=%.2f error=%s", elapsed_ms, summary)
+        return (False, summary, elapsed_ms)
 
 
 @router.get(
@@ -145,4 +151,11 @@ async def readiness(response: Response) -> ReadinessResponse:
     include_in_schema=False,
 )
 async def log_levels() -> dict[str, str]:
-    return get_effective_levels()
+    try:
+        return get_effective_levels()
+    except Exception as exc:
+        logger.exception("health_log_levels_failed error_type=%s", type(exc).__name__)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Unable to retrieve logging levels",
+        ) from exc
