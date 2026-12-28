@@ -7,7 +7,6 @@ from typing import Any
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .config import settings
-from .sanitize import sanitize_code_input
 from .schema_validators import (
     validate_chat_history,
     validate_stored_action,
@@ -40,8 +39,8 @@ class CodeRequest(BaseModel):
     @field_validator("code")
     @classmethod
     def validate_code(cls, v: str) -> str:
-        if not sanitize_code_input(v).strip():
-            raise ValueError("code must not be empty or whitespace")
+        if not v.strip():
+            raise ValueError("code must not be empty")
         if len(v) > MAX_CODE_CHARS:
             raise ValueError("code exceeds 50,000 character limit")
         return v

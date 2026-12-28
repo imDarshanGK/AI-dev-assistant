@@ -206,8 +206,14 @@ def _read_member(archive: zipfile.ZipFile, info: zipfile.ZipInfo, limit: int) ->
     response_class=StreamingResponse,
 )
 async def analyze_stream(req: CodeRequest):
+    code = sanitize_code_input(req.code)
+    if not code.strip():
+        raise HTTPException(
+            status_code=422, detail="code must not be empty or whitespace"
+        )
+    language = sanitize_language_hint(req.language)
     return StreamingResponse(
-        _stream_analysis(req.code, req.language),
+        _stream_analysis(code, language),
         media_type="text/event-stream",
         headers=_SSE_HEADERS,
     )
@@ -222,16 +228,23 @@ async def analyze_stream_get(
     code: str = Query(..., description="Source code to analyze"),
     language: str | None = Query(None, description="Optional language hint"),
 ):
+    sanitized_code = sanitize_code_input(code)
+    if not sanitized_code.strip():
+        raise HTTPException(
+            status_code=400, detail="code must not be empty or whitespace"
+        )
     try:
         validated = CodeRequest(code=code, language=language)
     except ValidationError as exc:
         detail = exc.errors()[0].get("msg", "Invalid code input")
         if detail.startswith("Value error, "):
             detail = detail.removeprefix("Value error, ")
-        status_code = 400 if "whitespace" in detail.lower() else 422
-        raise HTTPException(status_code=status_code, detail=detail) from exc
+        raise HTTPException(status_code=422, detail=detail) from exc
     return StreamingResponse(
-        _stream_analysis(validated.code, validated.language),
+        _stream_analysis(
+            sanitize_code_input(validated.code),
+            sanitize_language_hint(validated.language),
+        ),
         media_type="text/event-stream",
         headers=_SSE_HEADERS,
     )
@@ -255,8 +268,15 @@ def _record_analyze_metrics(
 )
 async def analyze(req: CodeRequest, response: Response):
     """Run hybrid or rule-based analysis and export per-request latency."""
+    code = sanitize_code_input(req.code)
+    if not code.strip():
+        raise HTTPException(
+            status_code=422, detail="code must not be empty or whitespace"
+        )
+    language = sanitize_language_hint(req.language)
+
     with observe_analyze_latency(ENDPOINT_ANALYZE, cache_status="miss") as timing:
-        cache_input = f"{req.language or 'auto'}\n{req.code}"
+        cache_input = f"{language or 'auto'}\n{code}"
         # Separate cache namespaces so hybrid and rule-only results never collide.
         mode_key = "hybrid" if llm_analysis_client.enabled else "rule-based"
         namespace = f"analyze:v2:{mode_key}"
@@ -270,7 +290,7 @@ async def analyze(req: CodeRequest, response: Response):
 
         t0 = time.perf_counter()
         try:
-            payload = await hybrid_analysis(req.code, req.language)
+            payload = await hybrid_analysis(code, language)
 
             deps = payload.get("suggestions", {}).get("dependencies", [])
             payload["vulnerabilities"] = (

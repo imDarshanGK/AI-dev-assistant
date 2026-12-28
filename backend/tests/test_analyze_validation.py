@@ -127,3 +127,35 @@ def test_analyze_stream_preserves_meaningful_indentation(method: str):
         "suggestions",
         "done",
     ]
+
+
+@pytest.mark.parametrize(
+    "bad_code",
+    [
+        "",
+        "   ",
+        "\n\t  \n",
+        "\x00",
+        "\x1b[31m\x1b[0m",
+        "\x00\x1b[31m   ",
+    ],
+)
+def test_post_analyze_rejects_empty_and_control_noise_code(bad_code: str):
+    """POST /analyze/ rejects empty, whitespace, and control-noise-only code inputs."""
+    response = client.post("/analyze/", json={"code": bad_code})
+    assert response.status_code == 422
+    assert "detail" in response.json()
+
+
+def test_post_analyze_sanitizes_null_bytes_ansi_and_language_hint():
+    """POST /analyze/ strips null bytes and ANSI sequences before caching and analysis."""
+    dirty_code = "\x1b[31mdef add(a, b):\n    return a + b\x00\x1b[0m\n"
+    response = client.post(
+        "/analyze/",
+        json={"code": dirty_code, "language": "  python\x07\x1b[31m  "},
+    )
+    assert response.status_code == 200
+    raw = json.dumps(response.json())
+    assert "\\u0000" not in raw
+    assert "\\u001b" not in raw
+    assert response.json()["explanation"]["language"] == "Python"
