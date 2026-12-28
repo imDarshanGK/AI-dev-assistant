@@ -632,6 +632,7 @@ function saveHistory(code, mode, _result) {
   localStorage.setItem('qyverix_history', JSON.stringify(history));
   renderHistory();
 }
+
 function renderList(container, items, emptyMessage, renderItem) {
   if (items.length === 0) {
     container.innerHTML = emptyMessage;
@@ -672,6 +673,7 @@ function renderFavorites() {
     `
   );
 }
+
 // ── Toast ──
 function showToast(msg) {
   const t = document.createElement('div');
