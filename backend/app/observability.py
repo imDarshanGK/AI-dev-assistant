@@ -354,6 +354,30 @@ AUTH_OPERATION_DURATION_SECONDS = Histogram(
     buckets=_LATENCY_BUCKETS_SECONDS,
 )
 
+LLM_PROVIDER_REQUEST_DURATION_SECONDS = Histogram(
+    "qyverixai_llm_provider_request_duration_seconds",
+    "Duration of individual LLM provider HTTP attempts in seconds.",
+    labelnames=("provider",),
+    buckets=(0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 15.0, 20.0, 30.0, 60.0, 120.0),
+)
+
+
+@contextmanager
+def observe_llm_provider_latency(provider: str) -> Iterator[None]:
+    """Record provider request duration, including failed attempts."""
+    if not metrics_enabled():
+        yield
+        return
+
+    started = time.perf_counter()
+    try:
+        yield
+    finally:
+        LLM_PROVIDER_REQUEST_DURATION_SECONDS.labels(provider=provider).observe(
+            time.perf_counter() - started
+        )
+
+
 LLM_PROVIDER_RETRIES_TOTAL = Counter(
     "qyverixai_llm_provider_retries_total",
     "Total number of LLM provider call retries, labelled by provider and failure type.",
