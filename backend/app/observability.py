@@ -379,6 +379,19 @@ LLM_ANALYSIS_RETRIES_TOTAL = Counter(
     labelnames=("operation",),
 )
 
+CHAT_OPERATIONS_TOTAL = Counter(
+    "qyverixai_chat_operations_total",
+    "Total number of chat router requests, labelled by endpoint, mode, and outcome.",
+    labelnames=("endpoint", "mode", "outcome"),
+)
+
+CHAT_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_chat_operation_duration_seconds",
+    "Latency of chat router operations in seconds, labelled by endpoint and mode.",
+    labelnames=("endpoint", "mode"),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+
 
 def initialise_app_info(version: str, ai_provider: str) -> None:
     """Set the app_info gauge once at startup so dashboards can display it."""
