@@ -279,6 +279,19 @@ PRESENCE_SEND_FAILURES_TOTAL = Counter(
     "Failed presence update deliveries to individual WebSockets.",
 )
 
+SHARE_OPERATIONS_TOTAL = Counter(
+    "qyverixai_share_operations_total",
+    "Total number of share router operations, labelled by operation and result.",
+    labelnames=("operation", "result"),
+)
+
+SHARE_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_share_operation_duration_seconds",
+    "Latency of share router operations in seconds, labelled by operation.",
+    labelnames=("operation",),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+
 SUBSCRIBE_ATTEMPTS_TOTAL = Counter(
     "qyverixai_subscribe_attempts_total",
     "Total number of subscription attempts, labelled by result.",
@@ -388,6 +401,19 @@ LLM_ANALYSIS_RETRIES_TOTAL = Counter(
     "qyverixai_llm_analysis_retries_total",
     "Total number of LLM structured analysis retries, labelled by operation.",
     labelnames=("operation",),
+)
+
+CHAT_OPERATIONS_TOTAL = Counter(
+    "qyverixai_chat_operations_total",
+    "Total number of chat router requests, labelled by endpoint, mode, and outcome.",
+    labelnames=("endpoint", "mode", "outcome"),
+)
+
+CHAT_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_chat_operation_duration_seconds",
+    "Latency of chat router operations in seconds, labelled by endpoint and mode.",
+    labelnames=("endpoint", "mode"),
+    buckets=_LATENCY_BUCKETS_SECONDS,
 )
 
 
