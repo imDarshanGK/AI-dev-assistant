@@ -1,0 +1,67 @@
+groups:
+  - name: llm-provider-latency
+    rules:
+      - record: qyverixai:llm_provider_latency:mean5m
+        expr: |
+          sum by (provider) (
+            rate(qyverixai_llm_provider_request_duration_seconds_sum[5m])
+          )
+          /
+          sum by (provider) (
+            rate(qyverixai_llm_provider_request_duration_seconds_count[5m])
+          )
+
+      - record: qyverixai:llm_provider_latency:p95_5m
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (provider, le) (
+              rate(qyverixai_llm_provider_request_duration_seconds_bucket[5m])
+            )
+          )
+
+      - record: qyverixai:llm_provider_attempts:increase5m
+        expr: |
+          sum by (provider) (
+            increase(qyverixai_llm_provider_request_duration_seconds_count[5m])
+          )
+
+      - alert: LLMProviderLatencyWarning
+        expr: |
+          (
+            qyverixai:llm_provider_latency:mean5m > 5
+            or
+            qyverixai:llm_provider_latency:p95_5m > 10
+          )
+          and on (provider)
+          (qyverixai:llm_provider_attempts:increase5m >= 10)
+        for: 5m
+        labels:
+          severity: warning
+          component: llm-provider
+        annotations:
+          summary: "Elevated latency for {{ $labels.provider }}"
+          description: >-
+            Average or p95 provider latency has exceeded the warning
+            threshold for five minutes. Investigate provider performance
+            and retry activity.
+
+      - alert: LLMProviderLatencyCritical
+        expr: |
+          (
+            qyverixai:llm_provider_latency:mean5m > 15
+            or
+            qyverixai:llm_provider_latency:p95_5m > 25
+          )
+          and on (provider)
+          (qyverixai:llm_provider_attempts:increase5m >= 10)
+        for: 5m
+        labels:
+          severity: critical
+          component: llm-provider
+        annotations:
+          summary: "Critical latency for {{ $labels.provider }}"
+          description: >-
+            Provider latency has exceeded the critical threshold for
+            five minutes. Escalate to the on-call operator and investigate
+            provider health, timeouts, and fallback availability.
