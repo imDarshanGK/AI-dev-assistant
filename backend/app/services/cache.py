@@ -4,6 +4,7 @@ import logging
 import time
 from collections import OrderedDict
 from threading import Lock
+from typing import Literal
 
 from ..config import settings
 from ..observability import (
@@ -31,6 +32,14 @@ def _record_cache_metric(
     ).inc()
 
 
+def _is_cache_enabled() -> bool:
+    """Check if cache is enabled via settings, returning True as default."""
+    try:
+        return bool(getattr(settings, "cache_enabled", True))
+    except Exception:  # noqa: BLE001
+        return True
+
+
 class AppCache:
     def __init__(self):
         self._memory_store: OrderedDict[str, tuple[float, dict]] = OrderedDict()
@@ -54,13 +63,8 @@ class AppCache:
     def _make_key(self, namespace: str, key: str):
         return self._get_valid_key(namespace, key)
 
-    def _get_valid_key(self, namespace: str, key: str):
-        try:
-            enabled = bool(getattr(settings, "cache_enabled", True))
-        except Exception:  # noqa: BLE001
-            enabled = True
-
-        if not enabled:
+    def _get_valid_key(self, namespace: str, key: str) -> str | None:
+        if not _is_cache_enabled():
             return None
 
         ns = _validate_non_empty_str(namespace, "namespace")
@@ -68,16 +72,34 @@ class AppCache:
         digest = hashlib.sha256(k.encode("utf-8")).hexdigest()
         return f"ai-assistant:v2:{ns}:{digest}"
 
-    def get(self, namespace: str, key: str):
-        start_time = time.perf_counter()
+    def _prepare_cache_key(
+        self,
+        operation: Literal["get", "set"],
+        namespace: str,
+        key: str,
+        start_time: float,
+        payload: object = None,
+    ) -> str | None:
+        """Validate inputs and record operations that stop before backend access."""
         try:
+            if operation == "set":
+                # Writes validate the payload even when caching is disabled.
+                _validate_payload(payload)
             cache_key = self._get_valid_key(namespace, key)
         except CacheValidationError:
-            _record_cache_metric("get", self._backend, "validation_error", start_time)
+            _record_cache_metric(
+                operation, self._backend, "validation_error", start_time
+            )
             raise
 
-        if not cache_key:
-            _record_cache_metric("get", "disabled", "skipped", start_time)
+        if cache_key is None:
+            _record_cache_metric(operation, "disabled", "skipped", start_time)
+        return cache_key
+
+    def get(self, namespace: str, key: str):
+        start_time = time.perf_counter()
+        cache_key = self._prepare_cache_key("get", namespace, key, start_time)
+        if cache_key is None:
             return None
 
         if self._redis_client is not None:
@@ -111,15 +133,8 @@ class AppCache:
 
     def set(self, namespace: str, key: str, payload: dict) -> None:
         start_time = time.perf_counter()
-        try:
-            _validate_payload(payload)
-            cache_key = self._get_valid_key(namespace, key)
-        except CacheValidationError:
-            _record_cache_metric("set", self._backend, "validation_error", start_time)
-            raise
-
-        if not cache_key:
-            _record_cache_metric("set", "disabled", "skipped", start_time)
+        cache_key = self._prepare_cache_key("set", namespace, key, start_time, payload)
+        if cache_key is None:
             return
 
         ttl = int(getattr(settings, "cache_ttl_seconds", 0) or 0)
