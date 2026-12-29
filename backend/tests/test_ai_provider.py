@@ -609,3 +609,102 @@ class TestCallLlmRegression:
 
         assert result is None
         client.assert_not_called()
+
+
+class TestCallLlmErrorMappingAndSanitization:
+    @pytest.mark.asyncio
+    async def test_invalid_base_url_fails_fast_without_retries(self, enabled_env):
+        mod = _reload_module(
+            {
+                **enabled_env,
+                "LLM_BASE_URL": "not-a-valid-url",
+                "LLM_MAX_RETRIES": "3",
+            }
+        )
+        with patch.object(mod.httpx, "AsyncClient") as mock_cls:
+            result = await mod.call_llm_detailed("sys", "usr")
+
+        mock_cls.assert_not_called()
+        assert result["success"] is False
+        assert result["content"] is None
+        assert result["failure_type"] == "configuration_error"
+        assert result["retryable"] is False
+        assert result["fallback_available"] is True
+
+    @pytest.mark.asyncio
+    async def test_json_decode_error_maps_to_invalid_response_without_retry(
+        self, enabled_env
+    ):
+        mod = _reload_module({**enabled_env, "LLM_MAX_RETRIES": "3"})
+        resp = MagicMock()
+        resp.raise_for_status = MagicMock()
+        resp.json.side_effect = ValueError("Expecting value: line 1 column 1")
+
+        patcher, client = _patch_httpx(resp)
+        try:
+            with patch.object(mod.asyncio, "sleep", new_callable=AsyncMock) as sleep:
+                result = await mod.call_llm_detailed("sys", "usr")
+                sleep.assert_not_awaited()
+        finally:
+            patcher.stop()
+
+        assert client.post.await_count == 1
+        assert result["success"] is False
+        assert result["failure_type"] == "invalid_response"
+        assert result["fallback_available"] is True
+
+    @pytest.mark.asyncio
+    async def test_unexpected_exception_does_not_leak_internal_details_in_logs(
+        self, enabled_env, caplog
+    ):
+        mod = _reload_module({**enabled_env, "LLM_MAX_RETRIES": "2"})
+        secret_msg = "secret-internal-token-sk-99999"
+        mock_client = AsyncMock()
+        mock_client.post = AsyncMock(side_effect=RuntimeError(secret_msg))
+
+        with (
+            caplog.at_level("ERROR", logger="ai_provider"),
+            patch("app.services.ai_provider.httpx.AsyncClient") as mock_cls,
+        ):
+            mock_cls.return_value.__aenter__ = AsyncMock(return_value=mock_client)
+            mock_cls.return_value.__aexit__ = AsyncMock(return_value=False)
+            result = await mod.call_llm_detailed("sys", "usr")
+
+        assert result["success"] is False
+        assert result["failure_type"] == "unexpected_error"
+        assert result["error"] is not None
+        assert secret_msg not in result["error"]
+        assert all(secret_msg not in rec.getMessage() for rec in caplog.records)
+
+    @pytest.mark.asyncio
+    async def test_timeout_and_provider_errors_produce_consistent_response_shapes(
+        self, enabled_env
+    ):
+        mod = _reload_module(
+            {**enabled_env, "LLM_MAX_RETRIES": "1", "LLM_RETRY_BACKOFF": "0"}
+        )
+        patcher, _ = _patch_client_sequence(
+            [
+                httpx.TimeoutException("read timeout"),
+                httpx.TimeoutException("read timeout"),
+            ]
+        )
+        try:
+            timeout_res = await mod.call_llm_detailed("sys", "usr")
+        finally:
+            patcher.stop()
+
+        assert set(timeout_res.keys()) == {
+            "success",
+            "content",
+            "error",
+            "provider",
+            "failure_type",
+            "retryable",
+            "retry_suggestion",
+            "fallback_available",
+        }
+        assert timeout_res["success"] is False
+        assert timeout_res["failure_type"] == "timeout"
+        assert timeout_res["retryable"] is True
+        assert timeout_res["fallback_available"] is True
