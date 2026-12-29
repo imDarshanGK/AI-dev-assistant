@@ -14,6 +14,8 @@ from .schema_validators import (
     validate_stored_result_json,
 )
 
+MAX_CODE_CHARS = 50_000
+
 
 # ── Core request ──────────────────────────────────────────────────────────────
 class CodeRequest(BaseModel):
@@ -28,7 +30,8 @@ class CodeRequest(BaseModel):
         default=None,
         description=(
             "Programming language. Accepted values: `python`, `javascript`, `typescript`, `java`, `cpp`. "
-            "If omitted, the engine auto-detects the language from the code."
+            "When supplied, it is treated as the selected language and code that appears to use another "
+            "language is reported as a mismatch. If omitted, the engine auto-detects the language from the code."
         ),
         example="python",
     )
@@ -36,10 +39,9 @@ class CodeRequest(BaseModel):
     @field_validator("code")
     @classmethod
     def validate_code(cls, v: str) -> str:
-        v = v.strip()
-        if not v:
+        if not v.strip():
             raise ValueError("code must not be empty")
-        if len(v) > 50_000:
+        if len(v) > MAX_CODE_CHARS:
             raise ValueError("code exceeds 50,000 character limit")
         return v
 

@@ -7,11 +7,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
-
 from app import main as app_main
 from app.services.cache import cache
 from app.services.llm_analysis import LLMAnalysisClient, LLMAnalysisError
+from fastapi.testclient import TestClient
 
 client = TestClient(app_main.app)
 SAMPLE_CODE = "def divide(a, b):\n    return a / b\n"

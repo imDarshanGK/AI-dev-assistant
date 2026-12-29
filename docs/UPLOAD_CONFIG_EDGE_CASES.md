@@ -92,3 +92,19 @@ Because size is checked first, a file that is both oversized *and* has a blocked
 | **No content-based malware/static-analysis scanning** | Validation is limited to extension allow/block lists and libmagic MIME sniffing — there is no signature-based or heuristic scan of file contents beyond what `python-magic` infers from headers/magic bytes. |
 | **Double-extension defense is case-sensitive** | See "Extension casing is normalized inconsistently" above — `BLOCKED_EXTENSIONS` membership in `has_double_extension()` will not match a differently-cased earlier suffix. |
 | **Config is process-wide and unauthenticated to read** | `GET /upload/` exposes the full validation config to any caller. This is intended as a discovery endpoint for clients, but it also hands an attacker the exact allow/block lists and MIME map being enforced. |
+
+## Observability
+
+Upload configuration access and validation expose the following Prometheus metrics:
+
+- `qyverixai_upload_config_operations_total`
+- `qyverixai_upload_config_operation_duration_seconds`
+
+Both use bounded `operation` and `outcome` labels. Operations cover configuration
+reads, upload reads, size checks, extension checks and MIME checks.
+
+Metrics respect `METRICS_ENABLED`. Routine operation logs use DEBUG level;
+unexpected errors use WARNING level. Instrumentation does not include raw
+filenames, file contents or exception messages in its logs or metric labels.
+
+Validation order, accepted file types, size limits and API responses are unchanged.
