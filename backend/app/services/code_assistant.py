@@ -2092,11 +2092,11 @@ def debug_code(code: str, language: str = "Python") -> DebugResult:
 
 
 # ── Combined ───────────────────────────────────────────────────────────────────
-def _build_debugging_report(code: str, raw_issues: list[dict]) -> dict:
+def build_debugging_report(code: str, raw_issues: list[dict]) -> dict:
     """Summarize raw issue findings into the standard debugging response block."""
-    errors = sum(1 for i in raw_issues if i["severity"] == "error")
-    warnings = sum(1 for i in raw_issues if i["severity"] == "warning")
-    infos = sum(1 for i in raw_issues if i["severity"] == "info")
+    errors = sum(1 for i in raw_issues if i.get("severity") == "error")
+    warnings = sum(1 for i in raw_issues if i.get("severity") == "warning")
+    infos = sum(1 for i in raw_issues if i.get("severity") == "info")
     summary = (
         f"Found {len(raw_issues)} issue(s): {errors} error(s), {warnings} warning(s), {infos} info."
         if raw_issues
@@ -2130,7 +2130,7 @@ def full_analysis(code: str, language_hint: str | None = None) -> dict:
     t0 = time.perf_counter()
     language = detect_language(code, language_hint)
     explanation = run_explanation(code, language)
-    debugging = _build_debugging_report(code, run_bug_detection(code, language))
+    debugging = build_debugging_report(code, run_bug_detection(code, language))
     sugg = run_suggestions(code, language)
     elapsed_ms = (time.perf_counter() - t0) * 1000
 
