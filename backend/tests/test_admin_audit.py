@@ -296,3 +296,72 @@ def test_entry_with_non_object_details_does_not_break_listing(name, stored):
     )
     assert r.status_code == 200, r.text
     assert r.json()[0]["details"] == {"message": stored}
+
+
+def test_role_update_rejects_missing_is_admin():
+    admin = _signup("strict-admin@example.com")
+    _make_admin(admin["user_id"])
+
+    r = client.put(
+        "/admin/users/999999/role",
+        json={},
+        headers=_auth(admin["access_token"]),
+    )
+    assert r.status_code == 422
+
+
+@pytest.mark.parametrize("value", ["true", "false", 1, 0, None])
+def test_role_update_rejects_non_boolean_is_admin(value):
+    admin = _signup(f"strict-{value}@example.com")
+    _make_admin(admin["user_id"])
+    target = _signup(f"target-{value}@example.com")
+
+    r = client.put(
+        f"/admin/users/{target['user_id']}/role",
+        json={"is_admin": value},
+        headers=_auth(admin["access_token"]),
+    )
+    assert r.status_code == 422
+
+
+def test_role_update_rejects_malformed_json():
+    admin = _signup("malformed-admin@example.com")
+    _make_admin(admin["user_id"])
+
+    r = client.put(
+        "/admin/users/1/role",
+        data='{"is_admin":',
+        headers={
+            **_auth(admin["access_token"]),
+            "Content-Type": "application/json",
+        },
+    )
+    assert r.status_code == 422
+
+
+def test_audit_logs_rejects_invalid_pagination():
+    admin = _signup("pagination-admin@example.com")
+    _make_admin(admin["user_id"])
+    headers = _auth(admin["access_token"])
+
+    for params in [
+        {"limit": 0},
+        {"limit": 201},
+        {"offset": -1},
+        {"actor_id": "abc"},
+    ]:
+        r = client.get("/admin/audit-logs", params=params, headers=headers)
+        assert r.status_code == 422, params
+
+
+def test_audit_logs_accepts_pagination_boundaries():
+    admin = _signup("boundary-admin@example.com")
+    _make_admin(admin["user_id"])
+    headers = _auth(admin["access_token"])
+
+    for params in [
+        {"limit": 1, "offset": 0},
+        {"limit": 200, "offset": 0},
+    ]:
+        r = client.get("/admin/audit-logs", params=params, headers=headers)
+        assert r.status_code == 200, r.text
