@@ -81,7 +81,29 @@ async def upload_file(file: UploadFile):
                 )
 
             filename = file.filename
-            filecontent = await file.read()
+            try:
+                filecontent = await file.read()
+            except (OSError, RuntimeError, ValueError) as exc:
+                reject("read_error")
+                logger.error(
+                    "upload_stream_read_failed error_type=%s",
+                    type(exc).__name__,
+                )
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Failed to read uploaded file.",
+                ) from exc
+
+            if not isinstance(filecontent, (bytes, bytearray)):
+                reject("invalid_payload")
+                logger.error(
+                    "upload_stream_invalid_payload payload_type=%s",
+                    type(filecontent).__name__,
+                )
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Failed to read uploaded file.",
+                )
 
         filesize = len(filecontent)
         logger.debug("Received upload (%d bytes)", filesize)
@@ -101,9 +123,21 @@ async def upload_file(file: UploadFile):
             detected_mime = validate_file(filename=filename, filecontent=filecontent)
         except ValueError as e:
             outcome = "invalid_file"
+            logger.warning("upload_validation_rejected error_type=ValueError")
             raise HTTPException(
                 status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail=str(e)
+            ) from e
+        except HTTPException:
+            raise
+        except Exception as exc:
+            logger.error(
+                "upload_validation_failed error_type=%s",
+                type(exc).__name__,
             )
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Unable to validate uploaded file.",
+            ) from exc
 
         outcome = "success"
         return {
