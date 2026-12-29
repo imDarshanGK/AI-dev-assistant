@@ -634,3 +634,44 @@ async def test_provider_latency_counts_retry_attempts(enabled_env, monkeypatch):
     assert result == "ok"
     assert client.post.await_count == 2
     assert REGISTRY.get_sample_value(metric, labels) == before + 2
+
+
+class TestCallLlmInputValidation:
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "invalid", [None, 123, True, [], {}, "", "   ", "\t\n"]
+    )
+    @pytest.mark.parametrize("field", ["system", "user"])
+    async def test_rejects_invalid_prompts(
+        self, enabled_env, invalid, field
+    ):
+        from fastapi import HTTPException
+
+        mod = _reload_module(enabled_env)
+        prompts = {"system": "system prompt", "user": "user prompt"}
+        prompts[field] = invalid
+
+        with patch.object(mod.httpx, "AsyncClient") as client:
+            with pytest.raises(HTTPException) as exc:
+                await mod.call_llm(**prompts)
+
+            assert exc.value.status_code == 422
+            assert exc.value.detail == f"{field} must be a non-empty string"
+            client.assert_not_called()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("prompt", ["a", "  valid prompt  "])
+    async def test_accepts_valid_prompts(self, enabled_env, prompt):
+        mod = _reload_module(enabled_env)
+        patcher, client = _patch_httpx(_make_llm_response("ok"))
+
+        try:
+            result = await mod.call_llm(prompt, prompt)
+        finally:
+            patcher.stop()
+
+        assert result == "ok"
+        payload = client.post.call_args.kwargs["json"]
+        assert payload["messages"][0]["content"] == prompt
+        assert payload["messages"][1]["content"] == prompt

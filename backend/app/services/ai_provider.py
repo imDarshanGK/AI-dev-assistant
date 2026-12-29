@@ -13,6 +13,7 @@ import time
 from urllib.parse import urlparse
 
 import httpx
+from fastapi import HTTPException
 
 from ..observability import (
     LLM_PROVIDER_RETRIES_TOTAL,
@@ -90,7 +91,16 @@ def _record_retry_metric(provider_name: str, failure_type: str) -> None:
 
 
 async def call_llm(system: str, user: str) -> str | None:
-    """Return LLM text response or None if disabled/error."""
+    """Return LLM text response or None if disabled/error.
+
+    Raise HTTPException for invalid prompt inputs.
+    """
+    for name, value in (("system", system), ("user", user)):
+        if not isinstance(value, str) or not value.strip():
+            raise HTTPException(
+                status_code=422,
+                detail=f"{name} must be a non-empty string",
+            )
     if not is_enabled():
         return None
 
