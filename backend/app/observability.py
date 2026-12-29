@@ -660,3 +660,16 @@ UPLOAD_FILE_SIZE_BYTES = Histogram(
     "Size in bytes of uploaded files submitted for validation.",
     buckets=(1024, 10240, 102400, 524288, 1048576, 5242880, 10485760),
 )
+
+FILE_VALIDATOR_OPERATIONS_TOTAL = Counter(
+    "qyverixai_file_validator_operations_total",
+    "Total number of file validator service operations, labelled by operation and outcome.",
+    labelnames=("operation", "outcome"),
+)
+
+FILE_VALIDATOR_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_file_validator_operation_duration_seconds",
+    "Latency of file validator service operations in seconds, labelled by operation.",
+    labelnames=("operation",),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
