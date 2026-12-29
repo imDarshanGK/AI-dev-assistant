@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
-import pytest
 from unittest.mock import patch
-from sqlalchemy.exc import SQLAlchemyError
+
+import pytest
 from app.database import Base, get_db
 from app.main import app as fastapi_app
 from app.models import DigestSubscription
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
