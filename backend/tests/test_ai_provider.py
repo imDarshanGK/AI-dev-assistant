@@ -609,3 +609,28 @@ class TestCallLlmRegression:
 
         assert result is None
         client.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_provider_latency_counts_retry_attempts(enabled_env, monkeypatch):
+    from prometheus_client import REGISTRY
+
+    mod = _reload_module({**enabled_env, "LLM_RETRY_BACKOFF": "0"})
+    monkeypatch.setenv("METRICS_ENABLED", "true")
+
+    metric = "qyverixai_llm_provider_request_duration_seconds_count"
+    labels = {"provider": "openai"}
+    before = REGISTRY.get_sample_value(metric, labels) or 0.0
+
+    patcher, client = _patch_client_sequence(
+        [_make_error_response(503), _make_llm_response("ok")]
+    )
+
+    try:
+        result = await mod.call_llm("sys", "usr")
+    finally:
+        patcher.stop()
+
+    assert result == "ok"
+    assert client.post.await_count == 2
+    assert REGISTRY.get_sample_value(metric, labels) == before + 2
