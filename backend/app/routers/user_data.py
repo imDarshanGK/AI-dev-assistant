@@ -132,6 +132,100 @@ def _clear_owned_records(db: Session, model, user_id: int) -> int:
         raise _db_unavailable(f"clear_{model.__name__}", user_id, exc) from exc
 
 
+def _create_owned_record(
+    db: Session,
+    model,
+    *,
+    user_id: int,
+    operation: str,
+    counter,
+    log_event: str,
+    id_field: str,
+    **fields,
+):
+    record = model(user_id=user_id, **fields)
+    try:
+        db.add(record)
+        db.commit()
+        db.refresh(record)
+    except SQLAlchemyError as exc:
+        db.rollback()
+        raise _db_unavailable(operation, user_id, exc) from exc
+
+    counter.labels(operation="create", result="success").inc()
+    logger.info(
+        "%s user_id=%s %s=%s",
+        log_event,
+        user_id,
+        id_field,
+        record.id,
+    )
+    return record
+
+
+def _delete_owned_record(
+    db: Session,
+    model,
+    *,
+    record_id: int,
+    user_id: int,
+    operation: str,
+    counter,
+    not_found_detail: str,
+    log_event: str,
+    id_field: str,
+) -> None:
+    try:
+        record = db.execute(
+            select(model).where(model.id == record_id, model.user_id == user_id)
+        ).scalar_one_or_none()
+    except SQLAlchemyError as exc:
+        raise _db_unavailable(operation, user_id, exc) from exc
+
+    if record is None:
+        counter.labels(operation="delete", result="not_found").inc()
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=not_found_detail
+        )
+
+    try:
+        db.delete(record)
+        db.commit()
+    except SQLAlchemyError as exc:
+        db.rollback()
+        raise _db_unavailable(operation, user_id, exc) from exc
+
+    counter.labels(operation="delete", result="success").inc()
+    logger.info(
+        "%s user_id=%s %s=%s",
+        log_event,
+        user_id,
+        id_field,
+        record_id,
+    )
+
+
+def _to_history_record(record: QueryHistory) -> HistoryRecord:
+    return HistoryRecord(
+        id=record.id,
+        action=record.action,
+        code=record.code,
+        result_json=record.result_json,
+        created_at=record.created_at.isoformat(),
+    )
+
+
+def _to_favorite_record(record: FavoriteResult) -> FavoriteRecord:
+    return FavoriteRecord(
+        id=record.id,
+        title=record.title,
+        action=record.action,
+        code=record.code,
+        result_json=record.result_json,
+        created_at=record.created_at.isoformat(),
+    )
+
+
 @router.get("/data-purge/preview", response_model=UserDataPurgePreviewResponse)
 def preview_data_purge(
     current_user: User = Depends(get_current_user),
@@ -224,17 +318,7 @@ def list_history(
     db: Session = Depends(get_db),
 ):
     records = _list_owned_records(db, QueryHistory, current_user.id, limit, offset)
-
-    return [
-        HistoryRecord(
-            id=record.id,
-            action=record.action,
-            code=record.code,
-            result_json=record.result_json,
-            created_at=record.created_at.isoformat(),
-        )
-        for record in records
-    ]
+    return [_to_history_record(record) for record in records]
 
 
 @router.post("/history", response_model=HistoryRecord)
@@ -247,36 +331,19 @@ def create_history(
     code = _require_non_empty_text(payload.code, "code", _MAX_CODE_LEN)
     result_json = _validate_result_json(payload.result_json)
 
-    record = QueryHistory(
+    record = _create_owned_record(
+        db,
+        QueryHistory,
         user_id=current_user.id,
+        operation="create_history",
+        counter=USER_DATA_HISTORY_OPERATIONS_TOTAL,
+        log_event="user_history_created",
+        id_field="history_id",
         action=action,
         code=code,
         result_json=result_json,
     )
-    try:
-        db.add(record)
-        db.commit()
-        db.refresh(record)
-    except SQLAlchemyError as exc:
-        db.rollback()
-        raise _db_unavailable("create_history", current_user.id, exc) from exc
-
-    USER_DATA_HISTORY_OPERATIONS_TOTAL.labels(
-        operation="create", result="success"
-    ).inc()
-    logger.info(
-        "user_history_created user_id=%s history_id=%s",
-        current_user.id,
-        record.id,
-    )
-
-    return HistoryRecord(
-        id=record.id,
-        action=record.action,
-        code=record.code,
-        result_json=record.result_json,
-        created_at=record.created_at.isoformat(),
-    )
+    return _to_history_record(record)
 
 
 @router.delete(
@@ -300,39 +367,17 @@ def delete_history(
     - If the history_id does not exist, returns a 404 Not Found.
     - If the database is unreachable, returns a 503 Service Unavailable.
     """
-    try:
-        record = db.execute(
-            select(QueryHistory).where(
-                QueryHistory.id == history_id, QueryHistory.user_id == current_user.id
-            )
-        ).scalar_one_or_none()
-    except SQLAlchemyError as exc:
-        raise _db_unavailable("delete_history", current_user.id, exc) from exc
-
-    if record is None:
-        USER_DATA_HISTORY_OPERATIONS_TOTAL.labels(
-            operation="delete", result="not_found"
-        ).inc()
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="History record not found"
-        )
-
-    try:
-        db.delete(record)
-        db.commit()
-    except SQLAlchemyError as exc:
-        db.rollback()
-        raise _db_unavailable("delete_history", current_user.id, exc) from exc
-
-    USER_DATA_HISTORY_OPERATIONS_TOTAL.labels(
-        operation="delete", result="success"
-    ).inc()
-    logger.info(
-        "user_history_deleted user_id=%s history_id=%s",
-        current_user.id,
-        history_id,
+    _delete_owned_record(
+        db,
+        QueryHistory,
+        record_id=history_id,
+        user_id=current_user.id,
+        operation="delete_history",
+        counter=USER_DATA_HISTORY_OPERATIONS_TOTAL,
+        not_found_detail="History record not found",
+        log_event="user_history_deleted",
+        id_field="history_id",
     )
-
     return {"status": "deleted", "history_id": history_id}
 
 
@@ -361,18 +406,7 @@ def list_favorites(
     db: Session = Depends(get_db),
 ):
     records = _list_owned_records(db, FavoriteResult, current_user.id, limit, offset)
-
-    return [
-        FavoriteRecord(
-            id=record.id,
-            title=record.title,
-            action=record.action,
-            code=record.code,
-            result_json=record.result_json,
-            created_at=record.created_at.isoformat(),
-        )
-        for record in records
-    ]
+    return [_to_favorite_record(record) for record in records]
 
 
 @router.post("/favorites", response_model=FavoriteRecord)
@@ -386,38 +420,20 @@ def create_favorite(
     code = _require_non_empty_text(payload.code, "code", _MAX_CODE_LEN)
     result_json = _validate_result_json(payload.result_json)
 
-    record = FavoriteResult(
+    record = _create_owned_record(
+        db,
+        FavoriteResult,
         user_id=current_user.id,
+        operation="create_favorite",
+        counter=USER_DATA_FAVORITE_OPERATIONS_TOTAL,
+        log_event="user_favorite_created",
+        id_field="favorite_id",
         title=title,
         action=action,
         code=code,
         result_json=result_json,
     )
-    try:
-        db.add(record)
-        db.commit()
-        db.refresh(record)
-    except SQLAlchemyError as exc:
-        db.rollback()
-        raise _db_unavailable("create_favorite", current_user.id, exc) from exc
-
-    USER_DATA_FAVORITE_OPERATIONS_TOTAL.labels(
-        operation="create", result="success"
-    ).inc()
-    logger.info(
-        "user_favorite_created user_id=%s favorite_id=%s",
-        current_user.id,
-        record.id,
-    )
-
-    return FavoriteRecord(
-        id=record.id,
-        title=record.title,
-        action=record.action,
-        code=record.code,
-        result_json=record.result_json,
-        created_at=record.created_at.isoformat(),
-    )
+    return _to_favorite_record(record)
 
 
 @router.delete("/favorites/{favorite_id}")
@@ -426,40 +442,17 @@ def delete_favorite(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    try:
-        record = db.execute(
-            select(FavoriteResult).where(
-                FavoriteResult.id == favorite_id,
-                FavoriteResult.user_id == current_user.id,
-            )
-        ).scalar_one_or_none()
-    except SQLAlchemyError as exc:
-        raise _db_unavailable("delete_favorite", current_user.id, exc) from exc
-
-    if record is None:
-        USER_DATA_FAVORITE_OPERATIONS_TOTAL.labels(
-            operation="delete", result="not_found"
-        ).inc()
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Favorite not found"
-        )
-
-    try:
-        db.delete(record)
-        db.commit()
-    except SQLAlchemyError as exc:
-        db.rollback()
-        raise _db_unavailable("delete_favorite", current_user.id, exc) from exc
-
-    USER_DATA_FAVORITE_OPERATIONS_TOTAL.labels(
-        operation="delete", result="success"
-    ).inc()
-    logger.info(
-        "user_favorite_deleted user_id=%s favorite_id=%s",
-        current_user.id,
-        favorite_id,
+    _delete_owned_record(
+        db,
+        FavoriteResult,
+        record_id=favorite_id,
+        user_id=current_user.id,
+        operation="delete_favorite",
+        counter=USER_DATA_FAVORITE_OPERATIONS_TOTAL,
+        not_found_detail="Favorite not found",
+        log_event="user_favorite_deleted",
+        id_field="favorite_id",
     )
-
     return {"status": "deleted", "favorite_id": favorite_id}
 
 
