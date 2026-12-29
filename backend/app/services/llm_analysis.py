@@ -13,8 +13,10 @@ from ..observability import (
     LLM_ANALYSIS_OPERATIONS_TOTAL,
     LLM_ANALYSIS_RETRIES_TOTAL,
     metrics_enabled,
+    observe_llm_provider_latency,
 )
 from ..sanitize import sanitize_code_input, sanitize_language_hint, sanitize_text_input
+from .ai_provider import _get_provider_name
 
 logger = logging.getLogger("ai_assistant.api")
 
@@ -372,14 +374,16 @@ class LLMAnalysisClient:
             retry_after: float | None = None
             try:
                 async with httpx.AsyncClient(timeout=resolved_timeout) as client:
-                    try:
-                        response = await asyncio.wait_for(
-                            client.post(url, headers=headers, json=payload),
-                            timeout=resolved_timeout,
-                        )
-                    except asyncio.TimeoutError as exc:
-                        raise httpx.TimeoutException("LLM request timed out") from exc
-
+                    with observe_llm_provider_latency(_get_provider_name(base_url)):
+                        try:
+                            response = await asyncio.wait_for(
+                                client.post(url, headers=headers, json=payload),
+                                timeout=resolved_timeout,
+                            )
+                        except asyncio.TimeoutError as exc:
+                            raise httpx.TimeoutException(
+                                "LLM request timed out"
+                            ) from exc
                 response.raise_for_status()
                 return self._parse_completion_response(response)
             except LLMAnalysisError as exc:

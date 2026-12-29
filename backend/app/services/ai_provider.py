@@ -14,7 +14,11 @@ from urllib.parse import urlparse
 
 import httpx
 
-from ..observability import LLM_PROVIDER_RETRIES_TOTAL, metrics_enabled
+from ..observability import (
+    LLM_PROVIDER_RETRIES_TOTAL,
+    metrics_enabled,
+    observe_llm_provider_latency,
+)
 
 logger = logging.getLogger("ai_provider")
 
@@ -129,18 +133,18 @@ async def call_llm(
         failure_type = "unexpected_error"
         try:
             async with httpx.AsyncClient(timeout=effective_timeout) as client:
-                try:
-                    r = await asyncio.wait_for(
-                        client.post(
-                            f"{LLM_BASE_URL}/chat/completions",
-                            headers=headers,
-                            json=payload,
-                        ),
-                        timeout=effective_timeout,
-                    )
-                except asyncio.TimeoutError as exc:
-                    raise httpx.TimeoutException("LLM request timed out") from exc
-
+                with observe_llm_provider_latency(provider_name):
+                    try:
+                        r = await asyncio.wait_for(
+                            client.post(
+                                f"{LLM_BASE_URL}/chat/completions",
+                                headers=headers,
+                                json=payload,
+                            ),
+                            timeout=effective_timeout,
+                        )
+                    except asyncio.TimeoutError as exc:
+                        raise httpx.TimeoutException("LLM request timed out") from exc
                 r.raise_for_status()
                 data = r.json()
                 logger.info(
