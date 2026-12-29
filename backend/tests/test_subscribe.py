@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from unittest.mock import patch
+
 import pytest
 from app.database import Base, get_db
 from app.main import app as fastapi_app
 from app.models import DigestSubscription
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -202,3 +205,43 @@ def test_unsubscribe_get_already_inactive_returns_friendly_message():
 
     assert response.status_code == 200
     assert "not found" in response.json()["message"].lower()
+
+
+def test_unsubscribe_post_database_lookup_failure_returns_503():
+    with patch(
+        "app.routers.subscribe.Session.query",
+        side_effect=SQLAlchemyError("internal database error"),
+    ):
+        response = client.post(
+            "/subscribe/unsubscribe",
+            json={
+                "email": "failure@example.com",
+                "token": "anytoken",
+            },
+        )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == (
+        "A database error occurred while processing your request"
+    )
+    assert "internal database error" not in response.text
+
+
+def test_unsubscribe_post_database_commit_failure_returns_503():
+    email = "commit_failure@example.com"
+    token = _get_token(email)
+
+    with patch(
+        "app.routers.subscribe.Session.commit",
+        side_effect=SQLAlchemyError("internal database error"),
+    ):
+        response = client.post(
+            "/subscribe/unsubscribe",
+            json={"email": email, "token": token},
+        )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == (
+        "A database error occurred while processing your request"
+    )
+    assert "internal database error" not in response.text
