@@ -17,3 +17,12 @@ scrape_configs:
     # authorization:
     #   type: Bearer
     #   credentials: "REPLACE_WITH_METRICS_AUTH_TOKEN"
+
+rule_files:
+  - provider-latency.rules.yaml
+
+# Uncomment after configuring and deploying Alertmanager.
+# alerting:
+#   alertmanagers:
+#     - static_configs:
+#         - targets: ['localhost:9093']
