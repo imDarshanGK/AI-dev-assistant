@@ -639,13 +639,9 @@ async def test_provider_latency_counts_retry_attempts(enabled_env, monkeypatch):
 class TestCallLlmInputValidation:
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize(
-        "invalid", [None, 123, True, [], {}, "", "   ", "\t\n"]
-    )
+    @pytest.mark.parametrize("invalid", [None, 123, True, [], {}, "", "   ", "\t\n"])
     @pytest.mark.parametrize("field", ["system", "user"])
-    async def test_rejects_invalid_prompts(
-        self, enabled_env, invalid, field
-    ):
+    async def test_rejects_invalid_prompts(self, enabled_env, invalid, field):
         from fastapi import HTTPException
 
         mod = _reload_module(enabled_env)
