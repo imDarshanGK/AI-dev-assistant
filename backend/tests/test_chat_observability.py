@@ -167,9 +167,7 @@ def test_chat_fallback_failure_records_error(
     def failing_fallback(**_kwargs):
         raise ValueError("SECRET_FALLBACK_ERROR")
 
-    monkeypatch.setattr(
-        chat_router, "chat_fallback_reply", failing_fallback
-    )
+    monkeypatch.setattr(chat_router, "chat_fallback_reply", failing_fallback)
 
     before = _counter_value(endpoint, "fallback", "error")
 
@@ -179,10 +177,7 @@ def test_chat_fallback_failure_records_error(
     assert res.status_code == 500
     assert _counter_value(endpoint, "fallback", "error") == before + 1
 
-    records = [
-        record for record in caplog.records
-        if record.name == "app.routers.chat"
-    ]
+    records = [record for record in caplog.records if record.name == "app.routers.chat"]
 
     assert any(
         record.levelno == logging.ERROR
@@ -191,10 +186,7 @@ def test_chat_fallback_failure_records_error(
         for record in records
     )
 
-    assert not any(
-        "chat_request_completed" in record.message
-        for record in records
-    )
+    assert not any("chat_request_completed" in record.message for record in records)
 
     assert "SECRET_FALLBACK_ERROR" not in "\n".join(
         record.message for record in records
