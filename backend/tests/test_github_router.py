@@ -22,12 +22,16 @@ def test_github_contributor_proxy_paginates_and_caches(monkeypatch):
     ]
     page_two = [{"login": "future-contributor", "avatar_url": "https://avatars/101"}]
 
-    responses = iter([
-        MockResponse(200, page_one),
-        MockResponse(200, page_two),
-    ])
+    responses = iter(
+        [
+            MockResponse(200, page_one),
+            MockResponse(200, page_two),
+        ]
+    )
 
-    with patch.object(requests, "get", side_effect=lambda *args, **kwargs: next(responses)):
+    with patch.object(
+        requests, "get", side_effect=lambda *args, **kwargs: next(responses)
+    ):
         first = github.get_contributors()
         second = github.get_contributors()
 
