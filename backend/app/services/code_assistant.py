@@ -1,6 +1,6 @@
 """
 QyverixAI — Rule-Based Code Analysis Engine
-Covers 40+ patterns across Python, JavaScript, TypeScript, Java, C++, PHP and Rust.
+Rule-based checks are defined for the supported languages.
 """
 
 from __future__ import annotations
