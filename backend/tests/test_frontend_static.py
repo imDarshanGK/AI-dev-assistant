@@ -1,8 +1,7 @@
 """Tests for static frontend assets served by the API."""
 
-from fastapi.testclient import TestClient
-
 from app.main import app
+from fastapi.testclient import TestClient
 
 client = TestClient(app)
 
