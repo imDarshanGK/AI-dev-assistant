@@ -5,6 +5,9 @@ All notable changes to QyverixAI are documented in this file.
 ## [Unreleased]
 
 ### Added
+- Added structured observability logs (completion, rejection, timeout, failure) to
+  `POST /explanation/` with language, code length, duration, and exception type; 
+  submitted source code and secrets are never logged (#1186).
 - Added a responsive, accessible analysis status banner (`#analysisStatusBanner`,
   plus active button label and `aria-busy` state) in `frontend/index.html`
   backed by `QyverixSecurity.buildAnalysisStatusState` in
@@ -36,6 +39,7 @@ All notable changes to QyverixAI are documented in this file.
   queryable `GET /admin/audit-logs` endpoint and admin-gated user role
   management (`PUT /admin/users/{id}/role`) and deletion
   (`DELETE /admin/users/{id}`).
+
 
 ### Changed
 - Linked the changelog from `README.md` for faster discoverability.
