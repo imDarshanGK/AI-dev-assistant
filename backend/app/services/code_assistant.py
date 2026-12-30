@@ -1391,33 +1391,61 @@ def _run_python_analyzer(analyzer, code: str) -> list[dict]:
     on is expected input. Anything else is a bug in the analyzer: it is logged,
     and the request still returns the regex findings instead of a 500.
     """
+    if not callable(analyzer):
+        logger.warning("python_ast_analysis_failed analyzer=invalid")
+        return []
+    analyzer_name = getattr(analyzer, "__name__", type(analyzer).__name__)
     try:
-        return analyzer(code)
+        result = analyzer(code)
     except (SyntaxError, RecursionError, MemoryError, ValueError):
         return []
     except Exception:
-        logger.exception("python_ast_analysis_failed analyzer=%s", analyzer.__name__)
+        logger.exception("python_ast_analysis_failed analyzer=%s", analyzer_name)
         return []
+    if not isinstance(result, list):
+        logger.warning(
+            "python_ast_analysis_invalid_result analyzer=%s result_type=%s",
+            analyzer_name,
+            type(result).__name__,
+        )
+        return []
+    return result
 
 
 def _source_syntax_issue(code: str, language: str) -> dict | None:
     """Return a syntax issue for a supported language when its parser reports one."""
-    if language == "JavaScript":
-        grammar = tree_sitter_javascript.language()
-    elif language == "TypeScript":
-        grammar = tree_sitter_typescript.language_typescript()
-    elif language == "Java":
-        import tree_sitter_java
+    try:
+        if language == "JavaScript":
+            grammar = tree_sitter_javascript.language()
+        elif language == "TypeScript":
+            grammar = tree_sitter_typescript.language_typescript()
+        elif language == "Java":
+            import tree_sitter_java
 
-        grammar = tree_sitter_java.language()
-    elif language == "C++":
-        import tree_sitter_cpp
+            grammar = tree_sitter_java.language()
+        elif language == "C++":
+            import tree_sitter_cpp
 
-        grammar = tree_sitter_cpp.language()
-    else:
+            grammar = tree_sitter_cpp.language()
+        else:
+            return None
+
+        root = Parser(Language(grammar)).parse(code.encode("utf-8")).root_node
+    except (
+        ImportError,
+        OSError,
+        RuntimeError,
+        ValueError,
+        TypeError,
+        MemoryError,
+        UnicodeEncodeError,
+    ) as exc:
+        logger.warning(
+            "tree_sitter_syntax_check_failed language=%s error_type=%s",
+            language,
+            type(exc).__name__,
+        )
         return None
-
-    root = Parser(Language(grammar)).parse(code.encode("utf-8")).root_node
     if not root.has_error:
         return None
 
@@ -1499,7 +1527,16 @@ def run_bug_detection(code: str, language: str) -> list[dict]:
         if bp.detector:
             detector = _BUG_DETECTORS.get(bp.detector)
             if detector is not None:
-                for line_no in detector(code):
+                try:
+                    detected_lines = detector(code)
+                except Exception as exc:
+                    logger.warning(
+                        "bug_detector_failed detector=%s error_type=%s",
+                        bp.detector,
+                        type(exc).__name__,
+                    )
+                    detected_lines = ()
+                for line_no in detected_lines:
                     _record_issue(found, seen, _build_issue(bp, line_no, lines, code))
                 continue
 
@@ -2020,6 +2057,12 @@ def debug_code(code: str, language: str = "Python") -> DebugResult:
             )
         )
         return DebugResult(issues=issues, summary="Syntax error detected")
+    except (RecursionError, MemoryError, ValueError) as exc:
+        logger.warning(
+            "debug_code_parse_failed error_type=%s",
+            type(exc).__name__,
+        )
+        return DebugResult(issues=issues, summary="Unable to parse source AST cleanly")
 
     # Track simple assignments to infer literal container lengths
     container_lengths: dict[str, int] = {}
@@ -2292,7 +2335,10 @@ async def hybrid_analysis(code: str, language_hint: str | None = None) -> dict:
         base["mode"] = "degraded"
         return base
     except Exception as exc:  # noqa: BLE001 — never crash /analyze on LLM errors
-        logger.warning("hybrid_analysis_unexpected_error detail=%s", str(exc))
+        logger.warning(
+            "hybrid_analysis_unexpected_error error_type=%s",
+            type(exc).__name__,
+        )
         base["mode"] = "degraded"
         return base
     if not isinstance(llm_result, dict):
