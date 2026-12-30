@@ -230,3 +230,120 @@ def test_post_analyze_zip_rejects_invalid_uploads():
     )
     assert empty_res.status_code == 400
     assert "does not contain any files" in empty_res.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    "issues, expected_counts, expected_summary",
+    [
+        (
+            [],
+            (0, 0, 0),
+            "✅ No issues detected!",
+        ),
+        (
+            [
+                {"severity": "error"},
+                {"severity": "warning"},
+                {"severity": "warning"},
+                {"severity": "info"},
+            ],
+            (1, 2, 1),
+            "Found 4 issue(s): 1 error(s), 2 warning(s), 1 info.",
+        ),
+    ],
+)
+def test_shared_debugging_report(issues, expected_counts, expected_summary):
+    """Shared debugging reports preserve severity counts and summaries."""
+    report = analyze_router.build_debugging_report("sample code", issues)
+
+    assert report["issues"] == issues
+    assert report["code"] == "sample code"
+    assert report["clean"] == (not issues)
+    assert report["summary"] == expected_summary
+    assert (
+        report["error_count"],
+        report["warning_count"],
+        report["info_count"],
+    ) == expected_counts
+
+
+def test_stream_debugging_preserves_response_shape():
+    """Streaming debugging matches full analysis without the code field."""
+    payload = {
+        "code": "def divide():\n    return 1 / 0\n",
+        "language": "python",
+    }
+
+    full = client.post("/analyze/", json=payload)
+    stream = client.post("/analyze/stream", json=payload)
+
+    assert full.status_code == 200
+    assert stream.status_code == 200
+
+    events = [
+        json.loads(line.removeprefix("data: "))
+        for line in stream.text.splitlines()
+        if line.startswith("data: ")
+    ]
+
+    debugging = next(event["data"] for event in events if event["type"] == "debugging")
+    expected = full.json()["debugging"].copy()
+    expected.pop("code", None)
+
+    assert "code" not in debugging
+    assert debugging == expected
+    assert events[-1]["provider"] == "rule-based"
+    assert events[-1]["model"] == "qyverix-engine-v3"
+
+
+def test_zip_preserves_engine_metadata_and_project_score():
+    """ZIP analysis preserves metadata, source size, and aggregate scoring."""
+    source = "print('hello')\n"
+    archive = _build_zip({"main.py": source})
+
+    response = client.post(
+        "/analyze/zip/",
+        files={"file": ("project.zip", archive, "application/zip")},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+
+    assert data["provider"] == "rule-based"
+    assert data["model"] == "qyverix-engine-v3"
+    assert data["file_count"] == 1
+    assert data["total_size_bytes"] == len(source.encode("utf-8"))
+    assert data["overall_project_score"] == round(
+        data["files"][0]["analysis"]["suggestions"]["overall_score"]
+    )
+    assert "_deps" not in data["files"][0]
+
+
+def test_zip_rejects_oversized_source_member():
+    """The extracted ZIP helpers preserve decompression limits."""
+    archive = _build_zip({"large.py": b"x" * (2 * 1024 * 1024 + 1)})
+
+    response = client.post(
+        "/analyze/zip/",
+        files={"file": ("large.zip", archive, "application/zip")},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == (
+        "File 'large.py' exceeds 2MB limit after decompression"
+    )
+
+
+def test_zip_rejects_archive_without_readable_sources():
+    """An archive containing only unsupported files remains invalid."""
+    archive = _build_zip({"README.md": "# Documentation"})
+
+    response = client.post(
+        "/analyze/zip/",
+        files={"file": ("docs.zip", archive, "application/zip")},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == (
+        "ZIP file does not contain readable source files"
+    )

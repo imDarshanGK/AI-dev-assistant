@@ -27,6 +27,9 @@ from ..sanitize import sanitize_code_input, sanitize_language_hint
 from ..schemas import AnalyzeResponse, CodeRequest, ZipAnalyzeResponse
 from ..services.cache import cache
 from ..services.code_assistant import (
+    RULE_BASED_MODEL,
+    RULE_BASED_PROVIDER,
+    build_debugging_report,
     detect_language,
     full_analysis,
     hybrid_analysis,
@@ -119,25 +122,8 @@ async def _stream_analysis(code: str, language_hint: str | None):
         # Debugging
         raw_issues = run_bug_detection(code, language)
 
-        errors = [i for i in raw_issues if i["severity"] == "error"]
-        warnings = [i for i in raw_issues if i["severity"] == "warning"]
-        infos = [i for i in raw_issues if i["severity"] == "info"]
-
-        debugging = {
-            "issues": raw_issues,
-            "summary": (
-                f"Found {len(raw_issues)} issue(s): "
-                f"{len(errors)} error(s), "
-                f"{len(warnings)} warning(s), "
-                f"{len(infos)} info."
-                if raw_issues
-                else "✅ No issues detected!"
-            ),
-            "clean": len(raw_issues) == 0,
-            "error_count": len(errors),
-            "warning_count": len(warnings),
-            "info_count": len(infos),
-        }
+        debugging = build_debugging_report(code, raw_issues)
+        debugging.pop("code")
 
         yield f"data: {json.dumps({'type': 'debugging', 'data': debugging})}\n\n"
         await asyncio.sleep(0)
@@ -150,8 +136,8 @@ async def _stream_analysis(code: str, language_hint: str | None):
         elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
         done_payload = {
             "type": "done",
-            "provider": "rule-based",
-            "model": "qyverix-engine-v3",
+            "provider": RULE_BASED_PROVIDER,
+            "model": RULE_BASED_MODEL,
             "analysis_time_ms": elapsed_ms,
         }
         yield f"data: {json.dumps(done_payload)}\n\n"
@@ -316,9 +302,8 @@ async def analyze_zip(request: Request, file: UploadFile = File(...)):
         return await _execute_zip_analysis(request, file)
 
 
-async def _execute_zip_analysis(request: Request, file: UploadFile) -> dict:
-    """Validate and analyze source files inside an uploaded ZIP archive."""
-
+async def _open_zip_upload(request: Request, file: UploadFile) -> zipfile.ZipFile:
+    """Validate and open an uploaded ZIP archive."""
     # 1. Fast check via Content-Length header to reject large uploads early
     # Limit upload size to 10MB (compressed) to prevent OOM/DoS
     MAX_UPLOAD_SIZE = 10 * 1024 * 1024
@@ -364,8 +349,11 @@ async def _execute_zip_analysis(request: Request, file: UploadFile) -> dict:
             detail="Invalid ZIP file",
         ) from exc
 
-    t0 = time.perf_counter()
+    return archive
 
+
+def _analyze_zip_members(archive: zipfile.ZipFile) -> tuple[list[dict], list[str], int]:
+    """Validate and analyze readable source members."""
     results: list[dict] = []
     skipped_files: list[str] = []
     total_size = 0
@@ -487,6 +475,11 @@ async def _execute_zip_analysis(request: Request, file: UploadFile) -> dict:
             detail="ZIP file does not contain readable source files",
         )
 
+    return results, skipped_files, total_size
+
+
+async def _attach_zip_vulnerabilities(results: list[dict]) -> None:
+    """Attach vulnerabilities using shared dependency correlation."""
     # Correlate once for the union of dependencies across the whole archive,
     # instead of once per file, to avoid redundant NVD calls.
     all_deps = sorted({dep for item in results for dep in item["_deps"]})
@@ -503,6 +496,11 @@ async def _execute_zip_analysis(request: Request, file: UploadFile) -> dict:
             vuln for dep in file_deps for vuln in vulns_by_package.get(dep, [])
         ]
 
+
+def _build_zip_response(
+    results: list[dict], skipped_files: list[str], total_size: int, t0: float
+) -> dict:
+    """Build the project-level analysis response."""
     scores = [item["analysis"]["suggestions"]["overall_score"] for item in results]
 
     overall_score = round(sum(scores) / len(scores))
@@ -516,8 +514,8 @@ async def _execute_zip_analysis(request: Request, file: UploadFile) -> dict:
     )
 
     return {
-        "provider": "rule-based",
-        "model": "qyverix-engine-v3",
+        "provider": RULE_BASED_PROVIDER,
+        "model": RULE_BASED_MODEL,
         "file_count": len(results),
         "total_size_bytes": total_size,
         "overall_project_score": overall_score,
@@ -527,3 +525,12 @@ async def _execute_zip_analysis(request: Request, file: UploadFile) -> dict:
         "skipped_files": skipped_files,
         "analysis_time_ms": round(elapsed_ms, 2),
     }
+
+
+async def _execute_zip_analysis(request: Request, file: UploadFile) -> dict:
+    """Validate and analyze source files inside an uploaded ZIP archive."""
+    archive = await _open_zip_upload(request, file)
+    t0 = time.perf_counter()
+    results, skipped_files, total_size = _analyze_zip_members(archive)
+    await _attach_zip_vulnerabilities(results)
+    return _build_zip_response(results, skipped_files, total_size, t0)

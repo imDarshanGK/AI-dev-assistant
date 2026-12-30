@@ -106,7 +106,7 @@ async def debug(req: CodeRequest):
                 detail="Failed to run code debugging.",
             )
 
-        report = build_debugging_report(code, issues)
+        report = build_debugging_report(code, issues, strict_severity=False)
         errors = report["error_count"]
         warnings = report["warning_count"]
         infos = report["info_count"]

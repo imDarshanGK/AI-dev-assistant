@@ -2129,11 +2129,32 @@ def debug_code(code: str, language: str = "Python") -> DebugResult:
 
 
 # ── Combined ───────────────────────────────────────────────────────────────────
-def build_debugging_report(code: str, raw_issues: list[dict]) -> dict:
+RULE_BASED_PROVIDER = "rule-based"
+RULE_BASED_MODEL = "qyverix-engine-v3"
+
+
+def build_debugging_report(
+    code: str,
+    raw_issues: list[dict],
+    *,
+    strict_severity: bool = False,
+) -> dict:
     """Summarize raw issue findings into the standard debugging response block."""
-    errors = sum(1 for i in raw_issues if i.get("severity") == "error")
-    warnings = sum(1 for i in raw_issues if i.get("severity") == "warning")
-    infos = sum(1 for i in raw_issues if i.get("severity") == "info")
+    errors = sum(
+        1
+        for i in raw_issues
+        if (i["severity"] if strict_severity else i.get("severity")) == "error"
+    )
+    warnings = sum(
+        1
+        for i in raw_issues
+        if (i["severity"] if strict_severity else i.get("severity")) == "warning"
+    )
+    infos = sum(
+        1
+        for i in raw_issues
+        if (i["severity"] if strict_severity else i.get("severity")) == "info"
+    )
     summary = (
         f"Found {len(raw_issues)} issue(s): {errors} error(s), {warnings} warning(s), {infos} info."
         if raw_issues
@@ -2171,8 +2192,8 @@ def full_analysis(code: str, language_hint: str | None = None) -> dict:
     elapsed_ms = (time.perf_counter() - t0) * 1000
 
     return {
-        "provider": "rule-based",
-        "model": "qyverix-engine-v3",
+        "provider": RULE_BASED_PROVIDER,
+        "model": RULE_BASED_MODEL,
         "explanation": explanation,
         "debugging": debugging,
         "suggestions": sugg,
