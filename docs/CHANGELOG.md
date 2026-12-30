@@ -44,6 +44,9 @@ All notable changes to QyverixAI are documented in this file.
   parse failures.
 
 ### Fixed
+- LLM analysis now respects the configured `MAX_CODE_CHARS` limit and
+  rejects malformed message roles with a consistent, non-retryable
+  input validation error instead of raising `TypeError` (#1224).
 - `Promise Not Awaited` no longer reports a `fetch()` or `new Promise()` that is
   awaited, returned or followed by `.catch()`, including chains split over
   several lines and calls inside `await Promise.all([...])`.
