@@ -211,16 +211,13 @@ async def readiness(response: Response) -> ReadinessResponse:
     ),
     include_in_schema=False,
 )
-
 async def log_levels() -> dict[str, str]:
     started = time.perf_counter()
     try:
         levels = get_effective_levels()
     except Exception as exc:
         _record_health_probe("log_levels", "error", time.perf_counter() - started)
-        logger.exception(
-            "health_log_levels_failed error_type=%s", type(exc).__name__
-        )
+        logger.exception("health_log_levels_failed error_type=%s", type(exc).__name__)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Unable to retrieve logging levels",
