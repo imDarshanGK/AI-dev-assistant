@@ -218,7 +218,9 @@ async def log_levels() -> dict[str, str]:
         levels = get_effective_levels()
     except Exception as exc:
         _record_health_probe("log_levels", "error", time.perf_counter() - started)
-        logger.exception("health_log_levels_failed error_type=%s", type(exc).__name__)
+        logger.exception(
+            "health_log_levels_failed error_type=%s", type(exc).__name__
+        )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Unable to retrieve logging levels",
