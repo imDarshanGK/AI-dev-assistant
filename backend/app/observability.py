@@ -710,3 +710,16 @@ HEALTH_CHECK_DURATION_SECONDS = Histogram(
     labelnames=("probe",),
     buckets=_LATENCY_BUCKETS_SECONDS,
 )
+
+METRICS_SCRAPE_OPERATIONS_TOTAL = Counter(
+    "qyverixai_metrics_scrape_operations_total",
+    "Total number of /metrics scrape requests, labelled by status.",
+    labelnames=("status",),
+)
+
+METRICS_SCRAPE_DURATION_SECONDS = Histogram(
+    "qyverixai_metrics_scrape_duration_seconds",
+    "Latency of /metrics scrape requests in seconds, labelled by status.",
+    labelnames=("status",),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
