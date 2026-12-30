@@ -1,9 +1,16 @@
 import logging
+import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import magic
 
-from ..observability import observe_upload_config_operation
+from ..observability import (
+    FILE_VALIDATOR_OPERATION_DURATION_SECONDS,
+    FILE_VALIDATOR_OPERATIONS_TOTAL,
+    metrics_enabled,
+    observe_upload_config_operation,
+)
 from .upload_config import (
     ALLOWED_EXTENSIONS,
     ALLOWED_MIME_TYPES,
@@ -12,6 +19,49 @@ from .upload_config import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+@contextmanager
+def _observe_validator_operation(operation: str):
+    """Record count, duration metrics, and safe logs for a validator operation."""
+    started = time.perf_counter()
+    outcome = "success"
+    try:
+        yield
+    except ValueError:
+        outcome = "rejected"
+        raise
+    except Exception as exc:
+        outcome = "error"
+        logger.error(
+            "file_validator_failed operation=%s error_type=%s duration_ms=%.2f",
+            operation,
+            type(exc).__name__,
+            (time.perf_counter() - started) * 1000,
+        )
+        raise
+    finally:
+        elapsed = time.perf_counter() - started
+        duration_ms = elapsed * 1000
+        if outcome == "success":
+            logger.debug(
+                "file_validator_completed operation=%s duration_ms=%.2f",
+                operation,
+                duration_ms,
+            )
+        elif outcome == "rejected":
+            logger.warning(
+                "file_validator_rejected operation=%s duration_ms=%.2f",
+                operation,
+                duration_ms,
+            )
+        if metrics_enabled():
+            FILE_VALIDATOR_OPERATIONS_TOTAL.labels(
+                operation=operation, outcome=outcome
+            ).inc()
+            FILE_VALIDATOR_OPERATION_DURATION_SECONDS.labels(
+                operation=operation
+            ).observe(elapsed)
 
 
 def _raise_upload_error(message_key: str, detail: str = "") -> None:
@@ -78,9 +128,10 @@ def validate_file_extension(filename: str) -> str:
 
 def detect_mime_type(file_content: bytes) -> str:
     """Detect the MIME type of uploaded bytes using libmagic."""
-    payload = _validate_content_bytes(file_content)
-    mime = magic.Magic(mime=True)
-    return mime.from_buffer(payload)
+    with _observe_validator_operation("detect_mime_type"):
+        payload = _validate_content_bytes(file_content)
+        mime = magic.Magic(mime=True)
+        return mime.from_buffer(payload)
 
 
 def validate_mime_type(ext: str, filecontent: bytes) -> str:
@@ -119,5 +170,6 @@ def validate_mime_type(ext: str, filecontent: bytes) -> str:
 
 def validate_file(filename: str, filecontent: bytes) -> str:
     """Validate filename extension and byte-level MIME type."""
-    ext = validate_file_extension(filename)
-    return validate_mime_type(ext=ext, filecontent=filecontent)
+    with _observe_validator_operation("validate_file"):
+        ext = validate_file_extension(filename)
+        return validate_mime_type(ext=ext, filecontent=filecontent)

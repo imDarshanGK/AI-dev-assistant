@@ -259,8 +259,8 @@ class LLMAnalysisClient:
     @staticmethod
     def _max_code_limit() -> int:
         configured = getattr(settings, "max_code_chars", None)
-        if isinstance(configured, int) and configured > 0:
-            return max(configured, _DEFAULT_MAX_CODE_CHARS)
+        if type(configured) is int and configured > 0:
+            return configured
         return _DEFAULT_MAX_CODE_CHARS
 
     @staticmethod
@@ -345,6 +345,8 @@ class LLMAnalysisClient:
                 raise LLMAnalysisError("invalid_input: each message must be a dict")
             role = msg.get("role")
             content = msg.get("content")
+            if not isinstance(role, str):
+                raise LLMAnalysisError("invalid_input: message role must be a string")
             if role not in _ALLOWED_CHAT_ROLES:
                 raise LLMAnalysisError(f"invalid_input: unsupported role '{role}'")
             if not isinstance(content, str) or not content.strip():
