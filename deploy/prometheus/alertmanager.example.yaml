@@ -1,0 +1,41 @@
+# Example configuration. Replace webhook URLs before deployment.
+route:
+  receiver: default
+  group_by: ['alertname', 'provider']
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    - matchers:
+        - component="llm-provider"
+        - severity="critical"
+      receiver: on-call
+      group_wait: 10s
+      repeat_interval: 30m
+
+    - matchers:
+        - component="llm-provider"
+        - severity="warning"
+      receiver: operations
+
+receivers:
+  - name: default
+
+  - name: operations
+    webhook_configs:
+      - url: 'https://example.invalid/operations'
+        send_resolved: true
+
+  - name: on-call
+    webhook_configs:
+      - url: 'https://example.invalid/on-call'
+        send_resolved: true
+
+inhibit_rules:
+  - source_matchers:
+      - component="llm-provider"
+      - severity="critical"
+    target_matchers:
+      - component="llm-provider"
+      - severity="warning"
+    equal: ['provider']

@@ -4,7 +4,7 @@ import json
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, StrictBool, field_validator, model_validator
 
 from .config import settings
 from .schema_validators import (
@@ -481,7 +481,7 @@ class MessageResponse(BaseModel):
 class RoleUpdateRequest(BaseModel):
     """Request body for promoting or demoting a user's admin role."""
 
-    is_admin: bool = Field(
+    is_admin: StrictBool = Field(
         ...,
         description="Whether the target user should have administrator privileges.",
         example=True,

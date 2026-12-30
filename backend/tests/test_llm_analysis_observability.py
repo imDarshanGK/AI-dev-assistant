@@ -227,3 +227,53 @@ async def test_llm_analysis_observability_metrics_disabled(enabled_llm, monkeypa
     assert _duration_count("summarize_code") == before_dur
 
     assert client.get("/metrics").status_code == 404
+
+
+def _provider_latency_count(provider: str) -> float:
+    return (
+        REGISTRY.get_sample_value(
+            "qyverixai_llm_provider_request_duration_seconds_count",
+            {"provider": provider},
+        )
+        or 0.0
+    )
+
+
+@pytest.mark.asyncio
+async def test_provider_latency_records_success(enabled_llm, monkeypatch):
+    monkeypatch.setenv("METRICS_ENABLED", "true")
+    before = _provider_latency_count("openai")
+    patcher, mock_client = _patch_httpx_sequence(["ok"])
+
+    try:
+        await enabled_llm._chat_completion(
+            [
+                {"role": "system", "content": "system"},
+                {"role": "user", "content": "user"},
+            ]
+        )
+    finally:
+        patcher.stop()
+
+    assert mock_client.post.await_count == 1
+    assert _provider_latency_count("openai") == before + 1
+
+
+@pytest.mark.asyncio
+async def test_provider_latency_respects_metrics_disabled(enabled_llm, monkeypatch):
+    monkeypatch.setenv("METRICS_ENABLED", "false")
+    before = _provider_latency_count("openai")
+    patcher, mock_client = _patch_httpx_sequence(["ok"])
+
+    try:
+        await enabled_llm._chat_completion(
+            [
+                {"role": "system", "content": "system"},
+                {"role": "user", "content": "user"},
+            ]
+        )
+    finally:
+        patcher.stop()
+
+    assert mock_client.post.await_count == 1
+    assert _provider_latency_count("openai") == before

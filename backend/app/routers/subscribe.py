@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import logging
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from ..database import get_db
@@ -16,6 +18,8 @@ from ..observability import (
 )
 from ..schemas import SubscribeRequest, SubscribeResponse, UnsubscribeRequest
 from ..services.email_service import _generate_token
+
+logger = logging.getLogger("app.routers.subscribe")
 
 router = APIRouter(tags=["subscribe"])
 
@@ -93,18 +97,34 @@ def _run_unsubscribe(
     """Validate parameters, apply DB unsubscribe logic once, and return (clean_email, error)."""
     clean_email = _validate_email(email)
     clean_token = _validate_token(token)
+    operation = "lookup"
 
-    sub = _find_subscription(db, clean_email, active_only=True)
-    if not sub:
-        attempt_counter.labels(result="not_found").inc()
-        return clean_email, "not_found"
+    try:
+        sub = _find_subscription(db, clean_email, active_only=True)
+        if not sub:
+            attempt_counter.labels(result="not_found").inc()
+            return clean_email, "not_found"
 
-    if sub.unsubscribe_token != clean_token:
-        attempt_counter.labels(result="invalid_token").inc()
-        return clean_email, "invalid_token"
+        if sub.unsubscribe_token != clean_token:
+            attempt_counter.labels(result="invalid_token").inc()
+            return clean_email, "invalid_token"
 
-    sub.is_active = False
-    db.commit()
+        sub.is_active = False
+        operation = "commit"
+        db.commit()
+    except SQLAlchemyError as exc:
+        db.rollback()
+        attempt_counter.labels(result="db_error").inc()
+        logger.error(
+            "subscribe_unsubscribe_db_operation_failed operation=%s",
+            operation,
+            exc_info=True,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="A database error occurred while processing your request",
+        ) from exc
+
     attempt_counter.labels(result="success").inc()
     return clean_email, None
 
