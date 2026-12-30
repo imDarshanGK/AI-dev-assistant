@@ -97,19 +97,8 @@ _MAX_DB_ERROR_LENGTH = 200
 
 
 def _sanitize_db_error(exc: Exception) -> str:
-    """Reduce an arbitrary DB exception to a short, single-line summary.
-
-    Only the exception type and the first line of its message are kept, and
-    the result is capped to ``_MAX_DB_ERROR_LENGTH`` characters, so neither a
-    multi-line traceback nor an oversized/credential-bearing message can leak
-    into the readiness payload.
-    """
-    message = str(exc).strip().splitlines()[0] if str(exc).strip() else "no detail"
-    summary = f"{type(exc).__name__}: {message}"
-    if len(summary) > _MAX_DB_ERROR_LENGTH:
-        summary = summary[: _MAX_DB_ERROR_LENGTH - 1] + "…"
-    return summary
-
+    """Reduce an arbitrary DB exception to a short, credential-free summary."""
+    return type(exc).__name__
 
 def _check_database(timeout_seconds: float = 2.0) -> tuple[bool, str | None, float]:
     """Run a trivial SELECT 1 against the configured database.
