@@ -153,3 +153,49 @@ def test_chat_metrics_disabled_skips_prometheus(monkeypatch):
     assert res.status_code == 200
     assert _counter_value("/chat", "fallback", "fallback_only") == before
     assert client.get("/metrics").status_code == 404
+
+
+@pytest.mark.parametrize("endpoint", ["/chat", "/chat/message"])
+@pytest.mark.parametrize("llm_enabled", [False, True])
+def test_chat_fallback_failure_records_error(
+    monkeypatch, caplog, endpoint, llm_enabled
+):
+    monkeypatch.setenv("METRICS_ENABLED", "true")
+    llm = _FailingLLMClient() if llm_enabled else _DisabledLLMClient()
+    monkeypatch.setattr(chat_router, "llm_analysis_client", llm)
+
+    def failing_fallback(**_kwargs):
+        raise ValueError("SECRET_FALLBACK_ERROR")
+
+    monkeypatch.setattr(
+        chat_router, "chat_fallback_reply", failing_fallback
+    )
+
+    before = _counter_value(endpoint, "fallback", "error")
+
+    with caplog.at_level(logging.INFO, logger="app.routers.chat"):
+        res = client.post(endpoint, json={"message": "Explain recursion"})
+
+    assert res.status_code == 500
+    assert _counter_value(endpoint, "fallback", "error") == before + 1
+
+    records = [
+        record for record in caplog.records
+        if record.name == "app.routers.chat"
+    ]
+
+    assert any(
+        record.levelno == logging.ERROR
+        and f"chat_request_failed endpoint={endpoint}" in record.message
+        and "error_type=ValueError" in record.message
+        for record in records
+    )
+
+    assert not any(
+        "chat_request_completed" in record.message
+        for record in records
+    )
+
+    assert "SECRET_FALLBACK_ERROR" not in "\n".join(
+        record.message for record in records
+    )
