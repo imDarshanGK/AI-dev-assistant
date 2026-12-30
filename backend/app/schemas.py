@@ -385,7 +385,9 @@ class DependencyAuditItem(BaseModel):
     @classmethod
     def validate_coordinate_text(cls, value: str) -> str:
         if value != value.strip() or any(ord(char) < 32 for char in value):
-            raise ValueError("Package names and versions must not contain surrounding whitespace or control characters.")
+            raise ValueError(
+                "Package names and versions must not contain surrounding whitespace or control characters."
+            )
         return value
 
 
