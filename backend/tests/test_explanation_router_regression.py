@@ -80,6 +80,16 @@ def test_explanation_rejects_non_string_code():
     assert response.status_code == 422
 
 
+def test_explanation_rejects_whitespace_only_code():
+    response = client.post(
+        "/explanation/",
+        json={"code": "   \n\t  "},
+    )
+
+    assert response.status_code == 422
+    assert "detail" in response.json()
+
+
 def test_explanation_returns_500_when_detect_language_raises():
     with patch.object(
         explanation_router, "detect_language", side_effect=RuntimeError("boom")

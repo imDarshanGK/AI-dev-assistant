@@ -8,10 +8,15 @@ from __future__ import annotations
 import ast
 import logging
 import re
+import sys
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from functools import wraps
+
+import tree_sitter_javascript
+import tree_sitter_typescript
+from tree_sitter import Language, Parser
 
 from ..observability import (
     CODE_ASSISTANT_OPERATION_DURATION_SECONDS,
@@ -157,6 +162,21 @@ _LANGUAGE_ALIASES: dict[str, str] = {
 }
 
 
+def _require_code(code: object) -> str:
+    if not isinstance(code, str):
+        raise ValueError("code must be a string.")
+    return code
+
+
+def _require_language(language: object) -> str:
+    if not isinstance(language, str):
+        raise ValueError("language must be a string.")
+    cleaned = language.strip()
+    if not cleaned:
+        raise ValueError("language must not be empty.")
+    return cleaned
+
+
 def _normalize_language_hint(hint: object) -> str | None:
     if hint is None:
         return None
@@ -174,33 +194,34 @@ def _resolve_language_hint(hint: str | None) -> str | None:
     return _LANGUAGE_ALIASES.get(normalized.lower())
 
 
-def detect_language(code: str, hint: str | None = None) -> str:
-    """Detect the programming language of the given code snippet.
-
-    If a language hint is provided, it is treated as a preference—not an
-    absolute override. The actual code is analyzed first, and the hint is only
-    trusted when it agrees with or is not contradicted by the detected syntax.
-    """
-    if not isinstance(code, str):
-        raise ValueError("code must be a string.")
-    hint = _normalize_language_hint(hint)
-
-    scores: dict[str, int] = {
+def _language_scores(code: str) -> dict[str, int]:
+    return {
         lang: sum(1 for pat in patterns if re.search(pat, code, re.MULTILINE))
         for lang, patterns in LANG_SIGNATURES.items()
     }
+
+
+def detect_language(code: str, hint: str | None = None) -> str:
+    """Detect the programming language of the given code snippet.
+
+    A recognized language hint is the user's explicit selection. Code that
+    appears to use another language is reported separately during analysis.
+    """
+    code = _require_code(code)
+    hint = _normalize_language_hint(hint)
+
+    scores = _language_scores(code)
 
     best_language = max(scores, key=scores.get)
     best_score = scores[best_language]
     hinted = _resolve_language_hint(hint)
 
-    # If no language signatures matched, fall back to the hint (if valid)
-    if best_score == 0:
-        return hinted or "Unknown"
-
-    # If a hint exists, trust it only when it isn't clearly contradicted
-    if hinted and scores.get(hinted, 0) >= best_score - 1:
+    if hinted:
         return hinted
+
+    # Without a recognized selection, infer from source signatures.
+    if best_score == 0:
+        return "Unknown"
 
     return best_language
 
@@ -233,6 +254,8 @@ def calculate_cyclomatic_complexity(code: str, language: str) -> tuple[int, str]
         A tuple of (score, risk) where risk is one of "Simple", "Moderate",
         "High", or "Very High".
     """
+    code = _require_code(code)
+    _require_language(language)
     score = len(_DECISION_RE.findall(code)) + 1
     for threshold, label in _RISK_THRESHOLDS:
         if score <= threshold:
@@ -250,6 +273,7 @@ def estimate_complexity(code: str) -> str:
     Returns:
         Complexity level as a string from Beginner to Expert.
     """
+    code = _require_code(code)
     lines = [
         line
         for line in code.splitlines()
@@ -277,8 +301,20 @@ def chat_fallback_reply(
     level: str,
 ) -> str:
     """Return a simple fallback chat response when the LLM is unavailable."""
-    message_text = (message or "").strip()
+    if not isinstance(message, str):
+        raise ValueError("message must be a string.")
+    if code is not None and not isinstance(code, str):
+        raise ValueError("code must be a string or None.")
+    if not isinstance(history, list) or not all(
+        isinstance(item, str) for item in history
+    ):
+        raise ValueError("history must be a list of strings.")
+    if not isinstance(level, str) or not level.strip():
+        raise ValueError("level must be a non-empty string.")
+
+    message_text = message.strip()
     code_text = code or ""
+    level = level.strip()
     recent_history = " ".join(history[-3:]) if history else ""
 
     if not code_text:
@@ -517,14 +553,6 @@ BUG_PATTERNS: list[BugPattern] = [
         ["JavaScript", "TypeScript"],
     ),
     BugPattern(
-        "Console.log Left In",
-        r"console\.(log|warn|error|debug)\s*\(",
-        "Console statement left in production code.",
-        "Remove or replace with a proper logging library.",
-        "info",
-        ["JavaScript", "TypeScript"],
-    ),
-    BugPattern(
         "Callback Hell",
         r"function\s*\([^)]*\)\s*\{[\s\S]{0,200}function\s*\([^)]*\)\s*\{[\s\S]{0,200}function",
         "Deeply nested callbacks — hard to read and debug.",
@@ -555,6 +583,7 @@ BUG_PATTERNS: list[BugPattern] = [
         "Add `await` or attach `.catch()` to handle rejections.",
         "error",
         ["JavaScript", "TypeScript"],
+        detector="promise_not_awaited",
     ),
     BugPattern(
         "InnerHTML XSS",
@@ -929,6 +958,11 @@ def _iter_js_tokens(code: str, punctuation: str = "") -> Iterator[tuple[str, str
                 if code[i] == ch:
                     i += 1
                     break
+                if code[i] == "\n" and ch != "`":
+                    # Quoted strings cannot span lines. Stopping here keeps a
+                    # stray quote, such as the one in the regex literal /'/,
+                    # from hiding the rest of the file.
+                    break
                 i += 1
             continue
 
@@ -1015,6 +1049,136 @@ def _await_lines_outside_try(code: str) -> list[int]:
         if line_no not in flagged:
             flagged.append(line_no)
     return flagged
+
+
+def _pair_brackets(tokens: list[tuple[str, str, int]]) -> dict[int, int]:
+    """Map the token index of every matched bracket to its partner, both ways."""
+    pairs: dict[int, int] = {}
+    open_indexes: list[int] = []
+    for index, (kind, value, _) in enumerate(tokens):
+        if kind == "ident":
+            continue
+        if value in "([{":
+            open_indexes.append(index)
+        elif value in ")]}" and open_indexes:
+            open_index = open_indexes.pop()
+            pairs[open_index] = index
+            pairs[index] = open_index
+    return pairs
+
+
+def _closers_followed_by_catch(
+    tokens: list[tuple[str, str, int]], pairs: dict[int, int]
+) -> set[int]:
+    """Return each ``)`` that has ``.catch(...)`` later in its call chain."""
+    caught: set[int] = set()
+    for close_index in sorted((i for i in pairs if pairs[i] < i), reverse=True):
+        name_index = close_index + 2
+        if (
+            _token_is(tokens, close_index + 1, "punct", ".")
+            and name_index < len(tokens)
+            and tokens[name_index][0] == "ident"
+            and _token_is(tokens, name_index + 1, "punct", "(")
+            and name_index + 1 in pairs
+            and (tokens[name_index][1] == "catch" or pairs[name_index + 1] in caught)
+        ):
+            caught.add(close_index)
+    return caught
+
+
+def _call_chain_starts(
+    tokens: list[tuple[str, str, int]], pairs: dict[int, int]
+) -> dict[int, int]:
+    """Map each name to the first token of its chain (``a.b().name`` -> ``a``)."""
+    starts: dict[int, int] = {}
+    for index, (kind, _, _) in enumerate(tokens):
+        if kind != "ident":
+            continue
+        starts[index] = index
+        if index >= 2 and _token_is(tokens, index - 1, "punct", "."):
+            previous = index - 2
+            if tokens[previous][1] in (")", "]"):
+                previous = pairs.get(previous, 0) - 1
+            starts[index] = starts.get(previous, index)
+    return starts
+
+
+def _result_is_passed_on(tokens: list[tuple[str, str, int]], start: int) -> bool:
+    """Return True if the expression at ``start`` is awaited or returned."""
+    if start == 0:
+        return False
+    kind, value, position = tokens[start - 1]
+    if kind == "ident":
+        return value in ("await", "return")
+    # `() => fetch(url)` returns the promise to the caller.
+    return value == ">" and start > 1 and tokens[start - 2][1:] == ("=", position - 1)
+
+
+def _handled_brackets(tokens: list[tuple[str, str, int]]) -> set[int]:
+    """Return each ``(`` or ``[`` whose promise is awaited, returned or caught.
+
+    A bracket inside a handled one is handled too, so both requests in
+    ``await Promise.all([fetch(a), fetch(b)])`` count. A ``{`` ends that,
+    because a function body does not pass its promises on. Every step is a
+    single pass, so the cost stays linear however deeply the calls nest.
+    """
+    pairs = _pair_brackets(tokens)
+    caught = _closers_followed_by_catch(tokens, pairs)
+    chain_starts = _call_chain_starts(tokens, pairs)
+    handled: set[int] = set()
+    enclosing: list[int] = []
+
+    for index, (kind, value, _) in enumerate(tokens):
+        if index not in pairs:
+            continue
+        if pairs[index] < index:
+            enclosing.pop()
+            continue
+        if value != "{":
+            start = index
+            if index > 0 and tokens[index - 1][1] not in ("await", "return"):
+                start = chain_starts.get(index - 1, index)
+                if start > 0 and _token_is(tokens, start - 1, "ident", "new"):
+                    start -= 1
+            if (
+                pairs[index] in caught
+                or _result_is_passed_on(tokens, start)
+                or (enclosing and enclosing[-1] in handled)
+            ):
+                handled.add(index)
+        enclosing.append(index)
+    return handled
+
+
+def _unhandled_promise_lines(code: str) -> list[int]:
+    """Return lines of ``fetch()`` / ``new Promise()`` left without handling.
+
+    A promise stored in a variable is still reported: following it to a later
+    ``await`` would need data-flow analysis.
+    """
+    tokens = list(_iter_js_tokens(code, punctuation="()[].=>"))
+    handled = _handled_brackets(tokens)
+
+    def unhandled() -> Iterator[int]:
+        line_no = 1
+        scanned = 0
+        for index, (kind, value, position) in enumerate(tokens):
+            if kind != "ident":
+                continue
+            if value == "fetch":
+                open_index = index + 1
+            elif value == "new" and _token_is(tokens, index + 1, "ident", "Promise"):
+                open_index = index + 2
+            else:
+                continue
+            if not _token_is(tokens, open_index, "punct", "("):
+                continue
+            if open_index not in handled:
+                line_no += code.count("\n", scanned, position)
+                scanned = position
+                yield line_no
+
+    return _unique_lines(unhandled())
 
 
 @dataclass
@@ -1169,6 +1333,7 @@ def _malformed_for_loop_lines(code: str) -> list[int]:
 
 
 _BUG_DETECTORS = {
+    "promise_not_awaited": _unhandled_promise_lines,
     "await_without_try_catch": _await_lines_outside_try,
     "semicolon_after_loop": _semicolon_after_loop_lines,
     "malformed_for_loop": _malformed_for_loop_lines,
@@ -1235,6 +1400,43 @@ def _run_python_analyzer(analyzer, code: str) -> list[dict]:
         return []
 
 
+def _source_syntax_issue(code: str, language: str) -> dict | None:
+    """Return a syntax issue for a supported language when its parser reports one."""
+    if language == "JavaScript":
+        grammar = tree_sitter_javascript.language()
+    elif language == "TypeScript":
+        grammar = tree_sitter_typescript.language_typescript()
+    elif language == "Java":
+        import tree_sitter_java
+
+        grammar = tree_sitter_java.language()
+    elif language == "C++":
+        import tree_sitter_cpp
+
+        grammar = tree_sitter_cpp.language()
+    else:
+        return None
+
+    root = Parser(Language(grammar)).parse(code.encode("utf-8")).root_node
+    if not root.has_error:
+        return None
+
+    pending = [root]
+    while pending:
+        node = pending.pop()
+        if node.is_error or node.is_missing:
+            line = node.start_point.row + 1
+            return {
+                "type": "Syntax Error",
+                "description": f"{language} syntax error near line {line}.",
+                "suggestion": "Fix the syntax error before running further analysis.",
+                "severity": "error",
+                "line": line,
+            }
+        pending.extend(reversed(node.children))
+    return None
+
+
 @_observe_operation("run_bug_detection")
 def run_bug_detection(code: str, language: str) -> list[dict]:
     """Run rule-based bug detection for the provided source code.
@@ -1248,9 +1450,41 @@ def run_bug_detection(code: str, language: str) -> list[dict]:
     """
     from .ast_analyzer import analyze_python_ast
 
+    code = _require_code(code)
+    language = _require_language(language)
     lines = code.splitlines()
     found: list[dict] = []
     seen: set[str] = set()
+
+    language_scores = _language_scores(code)
+    inferred_language = max(language_scores, key=language_scores.get)
+    if (
+        language_scores[inferred_language] > language_scores.get(language, 0)
+        and language_scores[inferred_language] > 0
+    ):
+        _record_issue(
+            found,
+            seen,
+            {
+                "type": "Language Mismatch",
+                "description": (
+                    f"The selected language is {language}, but the code appears "
+                    f"to be {inferred_language}."
+                ),
+                "suggestion": (
+                    f"Select {inferred_language} or rewrite the code in {language}."
+                ),
+                "severity": "error",
+                "line": 1,
+            },
+            lines=lines,
+            code=code,
+        )
+
+    if language in ("JavaScript", "TypeScript", "Java", "C++"):
+        syntax_issue = _source_syntax_issue(code, language)
+        if syntax_issue is not None:
+            _record_issue(found, seen, syntax_issue, lines=lines, code=code)
 
     if language == "Python":
         for issue in _run_python_analyzer(analyze_python_ast, code):
@@ -1292,7 +1526,7 @@ def run_bug_detection(code: str, language: str) -> list[dict]:
 # ── Dependency Extractor ───────────────────────────────────────────────────────
 # Keyed by the same title-cased language names `detect_language` returns.
 _DEP_PATTERNS: dict[str, str] = {
-    "Python": r"^\s*(?:import|from)\s+([\w]+)",
+    "Python": r"^[ \t]*(?:import[ \t]+([^#;\n]+)|from[ \t]+(\w+)[\w.]*[ \t]+import\b)",
     "JavaScript": (
         r'require\s*\(\s*["\']([^"\'./][^"\']*)["\']'
         r'|(?:import|export)\s+[^"\']*\s+from\s+["\']([^"\'./][^"\']*)["\']'
@@ -1309,29 +1543,7 @@ _DEP_PATTERNS: dict[str, str] = {
 
 _STDLIB_BY_LANG: dict[str, set[str]] = {
     "Python": {
-        "os",
-        "sys",
-        "re",
-        "json",
-        "time",
-        "math",
-        "abc",
-        "io",
-        "logging",
-        "pathlib",
-        "typing",
-        "collections",
-        "itertools",
-        "functools",
-        "hashlib",
-        "threading",
-        "asyncio",
-        "dataclasses",
-        "unittest",
-        "contextlib",
-        "copy",
-        "enum",
-        "warnings",
+        *sys.stdlib_module_names,
     },
     "JavaScript": {
         "fs",
@@ -1369,6 +1581,20 @@ _STDLIB_BY_LANG: dict[str, set[str]] = {
 }
 
 
+_PYTHON_IMPORT_RE = re.compile(r"(\w+)(?:\.\w+)*(?:\s+as\s+\w+)?")
+
+
+def _python_import_names(clause: str) -> list[str]:
+    """Return the top-level packages in the text after ``import``.
+
+    ``os.path as p, requests`` -> ``["os", "requests"]``. Text that is not a
+    list of modules, such as a docstring line starting with "import", gives an
+    empty list.
+    """
+    matches = [_PYTHON_IMPORT_RE.fullmatch(part.strip()) for part in clause.split(",")]
+    return [m.group(1) for m in matches if m] if all(matches) else []
+
+
 def _npm_package_name(specifier: str) -> str:
     """Reduce a module specifier to its installable package name.
 
@@ -1395,6 +1621,10 @@ def _extract_dependencies(code: str, language: str) -> list[str]:
     for match in re.finditer(pattern, code, re.MULTILINE):
         raw = next((g for g in match.groups() if g), None)
         if not raw:
+            continue
+        if language == "Python":
+            names = _python_import_names(raw)
+            deps.update(n for n in names if n not in stdlib)
             continue
         name = (
             _npm_package_name(raw) if language in ("JavaScript", "TypeScript") else raw
@@ -1468,6 +1698,8 @@ def run_suggestions(code: str, language: str) -> dict:
     Returns:
         Suggestion results including score, grade, and recommendations.
     """
+    code = _require_code(code)
+    language = _require_language(language)
     suggestions: list[dict] = []
     lines = code.splitlines()
     non_blank = [line for line in lines if line.strip()]
@@ -1638,6 +1870,21 @@ def run_suggestions(code: str, language: str) -> dict:
     deductions = sum(_PRIORITY_DEDUCTIONS.get(s["priority"], 5) for s in suggestions)
     score = max(0, min(100, 100 - deductions))
     grade, next_step = _score_to_grade(score)
+    priority_order = ("high", "medium", "low")
+    highest_priority = next(
+        (
+            priority
+            for priority in priority_order
+            if any(suggestion["priority"] == priority for suggestion in suggestions)
+        ),
+        None,
+    )
+    if highest_priority:
+        next_step = {
+            "high": "Address the high-priority items first.",
+            "medium": "Address the medium-priority items next.",
+            "low": "Address the low-priority items when convenient.",
+        }[highest_priority]
 
     if metrics_enabled():
         SUGGESTIONS_PER_RESPONSE.observe(len(suggestions))
@@ -1663,6 +1910,8 @@ def run_explanation(code: str, language: str) -> dict:
     Returns:
         A structured explanation summary with key insights.
     """
+    code = _require_code(code)
+    language = _require_language(language)
     lines = code.splitlines()
     non_blank = [line for line in lines if line.strip()]
     complexity = estimate_complexity(code)
@@ -1755,6 +2004,8 @@ def debug_code(code: str, language: str = "Python") -> DebugResult:
     Produces `Issue` objects for syntax errors, division by zero, out-of-range
     constant indexes and simple type-mismatch additions.
     """
+    code = _require_code(code)
+    _require_language(language)
     issues: list[Issue] = []
 
     try:
@@ -1878,11 +2129,11 @@ def debug_code(code: str, language: str = "Python") -> DebugResult:
 
 
 # ── Combined ───────────────────────────────────────────────────────────────────
-def _build_debugging_report(code: str, raw_issues: list[dict]) -> dict:
+def build_debugging_report(code: str, raw_issues: list[dict]) -> dict:
     """Summarize raw issue findings into the standard debugging response block."""
-    errors = sum(1 for i in raw_issues if i["severity"] == "error")
-    warnings = sum(1 for i in raw_issues if i["severity"] == "warning")
-    infos = sum(1 for i in raw_issues if i["severity"] == "info")
+    errors = sum(1 for i in raw_issues if i.get("severity") == "error")
+    warnings = sum(1 for i in raw_issues if i.get("severity") == "warning")
+    infos = sum(1 for i in raw_issues if i.get("severity") == "info")
     summary = (
         f"Found {len(raw_issues)} issue(s): {errors} error(s), {warnings} warning(s), {infos} info."
         if raw_issues
@@ -1910,13 +2161,12 @@ def full_analysis(code: str, language_hint: str | None = None) -> dict:
     Returns:
         Combined explanation, debugging, and suggestion analysis results.
     """
-    if not isinstance(code, str):
-        raise ValueError("code must be a string.")
+    code = _require_code(code)
     language_hint = _normalize_language_hint(language_hint)
     t0 = time.perf_counter()
     language = detect_language(code, language_hint)
     explanation = run_explanation(code, language)
-    debugging = _build_debugging_report(code, run_bug_detection(code, language))
+    debugging = build_debugging_report(code, run_bug_detection(code, language))
     sugg = run_suggestions(code, language)
     elapsed_ms = (time.perf_counter() - t0) * 1000
 
