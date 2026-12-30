@@ -4,7 +4,7 @@ import json
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, StrictBool, field_validator, model_validator
 
 from .config import settings
 from .schema_validators import (
@@ -13,6 +13,8 @@ from .schema_validators import (
     validate_stored_code,
     validate_stored_result_json,
 )
+
+MAX_CODE_CHARS = 50_000
 
 
 # ── Core request ──────────────────────────────────────────────────────────────
@@ -37,10 +39,9 @@ class CodeRequest(BaseModel):
     @field_validator("code")
     @classmethod
     def validate_code(cls, v: str) -> str:
-        v = v.strip()
-        if not v:
+        if not v.strip():
             raise ValueError("code must not be empty")
-        if len(v) > 50_000:
+        if len(v) > MAX_CODE_CHARS:
             raise ValueError("code exceeds 50,000 character limit")
         return v
 
@@ -480,7 +481,7 @@ class MessageResponse(BaseModel):
 class RoleUpdateRequest(BaseModel):
     """Request body for promoting or demoting a user's admin role."""
 
-    is_admin: bool = Field(
+    is_admin: StrictBool = Field(
         ...,
         description="Whether the target user should have administrator privileges.",
         example=True,

@@ -391,6 +391,31 @@ class TestAnalyzeCodeStructured:
         mock_sleep.assert_awaited()
 
     @pytest.mark.asyncio
+    async def test_stops_retrying_when_llm_is_disabled_between_attempts(
+        self, enabled_client, monkeypatch
+    ):
+        patcher, mock_client = _patch_httpx(_make_llm_response("not json"))
+
+        async def disable_llm(_delay):
+            monkeypatch.setattr("app.services.llm_analysis.settings.llm_enabled", False)
+
+        try:
+            with (
+                patch(
+                    "app.services.llm_analysis.asyncio.sleep",
+                    new_callable=AsyncMock,
+                    side_effect=disable_llm,
+                ),
+                pytest.raises(LLMAnalysisError) as exc_info,
+            ):
+                await enabled_client.analyze_code_structured("x = 1", "Python")
+        finally:
+            patcher.stop()
+
+        assert exc_info.value.error_code == "llm_disabled"
+        assert mock_client.post.await_count == 1
+
+    @pytest.mark.asyncio
     async def test_exhausts_retries_on_persistent_invalid_json(self, enabled_client):
         # max_retries=2 -> 3 attempts
         patcher, mock_client = _patch_httpx_sequence(["bad", "still bad", "also bad"])
@@ -817,3 +842,83 @@ class TestErrorHandlingHardening:
 
         assert exc_info.value.error_code == "provider_client_error"
         assert mock_http.post.call_count == 1
+        assert exc_info.value.retryable is False
+
+
+class TestErrorHandlingResilienceAndTelemetryIsolation:
+    def test_to_safe_dict_maps_known_and_unknown_errors_without_leaking_internals(self):
+        secret_detail = "internal-secret-db-uri-postgres://admin:pass@10.0.0.5"
+        err = LLMAnalysisError(
+            f"connection_error: {secret_detail}",
+            error_code="connection_error",
+            retryable=True,
+        )
+        safe = err.to_safe_dict()
+        assert safe == {
+            "success": False,
+            "error_code": "connection_error",
+            "message": "Unable to reach the LLM provider.",
+            "retryable": True,
+            "fallback_available": True,
+        }
+        assert secret_detail not in str(safe)
+
+    @pytest.mark.asyncio
+    async def test_chat_completion_rejects_invalid_runtime_settings(self, monkeypatch):
+        client = LLMAnalysisClient()
+        monkeypatch.setattr("app.services.llm_analysis.settings.llm_enabled", True)
+        client.api_key = "test-key"
+        client.base_url = "https://api.example.com/v1"
+        client.timeout_seconds = -5
+
+        with pytest.raises(LLMAnalysisError) as exc_info:
+            await client._chat_completion([{"role": "user", "content": "hi"}])
+
+        assert exc_info.value.error_code == "invalid_configuration"
+        assert exc_info.value.retryable is False
+
+    @pytest.mark.asyncio
+    async def test_chat_completion_rejects_empty_model_configuration(self, monkeypatch):
+        client = LLMAnalysisClient()
+        monkeypatch.setattr("app.services.llm_analysis.settings.llm_enabled", True)
+        client.api_key = "test-key"
+        client.base_url = "https://api.example.com/v1"
+        client.model = "   "
+
+        with pytest.raises(LLMAnalysisError) as exc_info:
+            await client._chat_completion([{"role": "user", "content": "hi"}])
+
+        assert exc_info.value.error_code == "invalid_configuration"
+        assert exc_info.value.retryable is False
+
+    @pytest.mark.asyncio
+    async def test_analyze_structured_handles_unexpected_exception_cleanly(
+        self, enabled_client
+    ):
+        with patch.object(
+            enabled_client,
+            "_chat_completion",
+            new=AsyncMock(side_effect=RuntimeError("boom-secret-detail")),
+        ):
+            with pytest.raises(LLMAnalysisError) as exc_info:
+                await enabled_client.analyze_code_structured("x = 1", "Python")
+
+        assert exc_info.value.error_code == "unexpected_error"
+        assert exc_info.value.retryable is False
+        assert "boom-secret-detail" not in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_telemetry_failure_does_not_mask_analysis_result(
+        self, enabled_client, monkeypatch
+    ):
+        patcher, _ = _patch_httpx(_make_llm_response("Clean summary."))
+        monkeypatch.setattr(
+            "app.services.llm_analysis.metrics_enabled",
+            MagicMock(side_effect=RuntimeError("prometheus registry broken")),
+        )
+        try:
+            result = await enabled_client.summarize_code("print(1)", "Python")
+        finally:
+            patcher.stop()
+
+        assert result == "Clean summary."

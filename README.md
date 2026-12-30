@@ -842,6 +842,44 @@ The `endpoint` label is the matched **route template** (e.g. `/share/{token}`), 
 
 A drop-in Prometheus scrape config is provided at [`deploy/prometheus/scrape-config.example.yaml`](deploy/prometheus/scrape-config.example.yaml).
 
+#### AI provider latency alerting
+
+The `qyverixai_llm_provider_request_duration_seconds`
+histogram records individual AI provider HTTP attempts,
+including failed attempts and retries, labelled by provider.
+
+Prometheus evaluates average and p95 latency over a
+five-minute window using the supplied
+[alert rules](deploy/prometheus/provider-latency.rules.yaml).
+
+| Severity | Average latency | p95 latency | Duration |
+|---|---|---|---|
+| Warning | > 5 seconds | > 10 seconds | 5 minutes |
+| Critical | > 15 seconds | > 25 seconds | 5 minutes |
+
+Either latency threshold can trigger an alert. At least
+10 observed attempts within the evaluation window are
+required to reduce low-traffic noise.
+
+To enable notifications:
+
+1. Deploy Prometheus with the supplied rule file.
+2. Configure Alertmanager using
+   [the example configuration](deploy/prometheus/alertmanager.example.yaml).
+3. Replace the placeholder webhook URLs with your
+   monitoring and on-call notification endpoints.
+4. Enable the Alertmanager target in the Prometheus
+   scrape configuration.
+
+Warning alerts should be investigated by the operations
+team. Critical alerts should be escalated to the on-call
+operator. Check provider availability, timeout rates,
+retry activity, and fallback options.
+
+Critical alerts inhibit warning notifications for the
+same provider. Thresholds are example defaults and
+should be tuned for deployment-specific latency targets.
+
 #### Configuration
 
 | Variable | Default | Description |
