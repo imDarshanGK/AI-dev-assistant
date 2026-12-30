@@ -8,6 +8,7 @@ trail of who did what and when.
 import json
 import logging
 import time
+from collections.abc import Callable
 from contextlib import contextmanager
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
@@ -172,6 +173,36 @@ def list_audit_logs(
         return [_to_record(entry) for entry in entries]
 
 
+def _commit_audited_change(
+    db: Session,
+    *,
+    operation: str,
+    admin: User,
+    request: Request,
+    action: str,
+    target_id: int,
+    details: dict,
+    mutate: Callable[[], None] | None = None,
+) -> None:
+    """Apply an optional DB mutation, record an audit row, and commit safely."""
+    try:
+        if mutate is not None:
+            mutate()
+        record_audit(
+            db,
+            actor=admin,
+            action=action,
+            target_type="user",
+            target_id=target_id,
+            details=details,
+            ip_address=_client_ip(request),
+        )
+        db.commit()
+    except SQLAlchemyError as exc:
+        db.rollback()
+        raise _db_unavailable(operation, admin.id, exc) from exc
+
+
 @router.put("/users/{user_id}/role", response_model=MessageResponse)
 def update_user_role(
     payload: RoleUpdateRequest,
@@ -185,21 +216,20 @@ def update_user_role(
         user = _get_user_or_404(db, user_id, admin.id)
 
         previous = user.is_admin
-        user.is_admin = payload.is_admin
-        try:
-            record_audit(
-                db,
-                actor=admin,
-                action="user.role_update",
-                target_type="user",
-                target_id=user.id,
-                details={"from": previous, "to": payload.is_admin, "email": user.email},
-                ip_address=_client_ip(request),
-            )
-            db.commit()
-        except SQLAlchemyError as exc:
-            db.rollback()
-            raise _db_unavailable("update_user_role", admin.id, exc) from exc
+
+        def _apply_role() -> None:
+            user.is_admin = payload.is_admin
+
+        _commit_audited_change(
+            db,
+            operation="update_user_role",
+            admin=admin,
+            request=request,
+            action="user.role_update",
+            target_id=user.id,
+            details={"from": previous, "to": payload.is_admin, "email": user.email},
+            mutate=_apply_role,
+        )
         return MessageResponse(
             message=f"User {user_id} admin role set to {payload.is_admin}."
         )
@@ -221,22 +251,20 @@ def delete_user(
             )
 
         user = _get_user_or_404(db, user_id, admin.id)
-
         email = user.email
-        try:
+
+        def _remove_user() -> None:
             delete_user_shares(db, user_id)
             db.delete(user)
-            record_audit(
-                db,
-                actor=admin,
-                action="user.delete",
-                target_type="user",
-                target_id=user_id,
-                details={"email": email},
-                ip_address=_client_ip(request),
-            )
-            db.commit()
-        except SQLAlchemyError as exc:
-            db.rollback()
-            raise _db_unavailable("delete_user", admin.id, exc) from exc
+
+        _commit_audited_change(
+            db,
+            operation="delete_user",
+            admin=admin,
+            request=request,
+            action="user.delete",
+            target_id=user_id,
+            details={"email": email},
+            mutate=_remove_user,
+        )
         return MessageResponse(message=f"User {user_id} deleted.")
