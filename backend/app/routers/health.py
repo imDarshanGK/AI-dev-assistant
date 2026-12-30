@@ -98,7 +98,14 @@ _MAX_DB_ERROR_LENGTH = 200
 
 def _sanitize_db_error(exc: Exception) -> str:
     """Reduce an arbitrary DB exception to a short, credential-free summary."""
-    return type(exc).__name__
+    raw = str(exc).strip()
+    first_line = raw.splitlines()[0] if raw else "no detail"
+    sanitized = re.sub(r"://[^/\s:@]+:[^@\s]+@", "://***:***@", first_line)
+    sanitized = re.sub(r"(?i)(password|passwd|pwd|secret|token)=[^\s&;]+", r"\1=***", sanitized)
+    summary = f"{type(exc).__name__}: {sanitized}"
+    if len(summary) > _MAX_DB_ERROR_LENGTH:
+        summary = summary[: _MAX_DB_ERROR_LENGTH - 1] + "..."
+    return summary
 
 
 def _check_database(timeout_seconds: float = 2.0) -> tuple[bool, str | None, float]:
