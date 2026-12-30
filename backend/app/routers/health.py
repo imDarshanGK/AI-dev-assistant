@@ -100,6 +100,7 @@ def _sanitize_db_error(exc: Exception) -> str:
     """Reduce an arbitrary DB exception to a short, credential-free summary."""
     return type(exc).__name__
 
+
 def _check_database(timeout_seconds: float = 2.0) -> tuple[bool, str | None, float]:
     """Run a trivial SELECT 1 against the configured database.
 
