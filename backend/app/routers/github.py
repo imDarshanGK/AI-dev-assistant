@@ -86,10 +86,12 @@ def _fetch_contributors() -> list[dict[str, object]]:
             login = person.get("login")
             if isinstance(login, str) and login and login not in seen:
                 seen.add(login)
-                contributors.append({
-                    "login": login,
-                    "avatar_url": person.get("avatar_url"),
-                })
+                contributors.append(
+                    {
+                        "login": login,
+                        "avatar_url": person.get("avatar_url"),
+                    }
+                )
 
         if len(payload) < 100:
             break
