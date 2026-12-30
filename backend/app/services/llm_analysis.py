@@ -44,6 +44,29 @@ _CLOSING_TAG_RE = re.compile(
     r"</\s*(user_code|user_question|chat_history)\s*>", re.IGNORECASE
 )
 
+_USER_SAFE_ERROR_MESSAGES: dict[str, str] = {
+    "llm_disabled": "LLM analysis is currently disabled.",
+    "invalid_configuration": "LLM provider configuration is invalid.",
+    "invalid_input": "Invalid input provided for LLM analysis.",
+    "rate_limited": "LLM provider rate limit exceeded. Please try again shortly.",
+    "provider_server_error": "LLM provider encountered a temporary server error.",
+    "provider_client_error": "LLM provider rejected the analysis request.",
+    "timeout": "LLM analysis request timed out.",
+    "connection_error": "Unable to reach the LLM provider.",
+    "invalid_llm_response": "LLM provider returned an unreadable response.",
+    "empty_llm_response": "LLM provider returned an empty response.",
+    "invalid_json_payload": "LLM provider returned malformed structured output.",
+    "invalid_json_schema": "LLM provider returned incomplete structured output.",
+    "unexpected_error": "An unexpected error occurred during LLM analysis.",
+}
+
+
+def _safe_error_message(error_code: str) -> str:
+    """Return a bounded, user-safe message that never leaks internal details."""
+    return _USER_SAFE_ERROR_MESSAGES.get(
+        error_code, _USER_SAFE_ERROR_MESSAGES["unexpected_error"]
+    )
+
 
 class LLMAnalysisError(Exception):
     def __init__(
@@ -59,6 +82,16 @@ class LLMAnalysisError(Exception):
         self.retryable = retryable
         self.status_code = status_code
 
+    def to_safe_dict(self) -> dict[str, object]:
+        """Return a consistent, sanitized error payload safe for API responses."""
+        return {
+            "success": False,
+            "error_code": self.error_code,
+            "message": _safe_error_message(self.error_code),
+            "retryable": self.retryable,
+            "fallback_available": True,
+        }
+
 
 def _classify_error_status(exc: Exception) -> str:
     """Map an exception raised by LLMAnalysisClient to a bounded metric status."""
@@ -67,6 +100,8 @@ def _classify_error_status(exc: Exception) -> str:
         return "disabled"
     if code == "invalid_input":
         return "invalid_input"
+    if code == "invalid_configuration":
+        return "invalid_configuration"
     if code in {
         "invalid_json_payload",
         "invalid_json_schema",
@@ -85,19 +120,37 @@ def _record_operation_metrics(
     duration_seconds: float | None = None,
 ) -> None:
     """Record LLM analysis operation count and optional latency when enabled."""
-    if not metrics_enabled():
-        return
-    LLM_ANALYSIS_OPERATIONS_TOTAL.labels(operation=operation, status=status).inc()
-    if duration_seconds is not None:
-        LLM_ANALYSIS_OPERATION_DURATION_SECONDS.labels(operation=operation).observe(
-            duration_seconds
+    try:
+        if not metrics_enabled():
+            return
+        LLM_ANALYSIS_OPERATIONS_TOTAL.labels(operation=operation, status=status).inc()
+        if duration_seconds is not None:
+            LLM_ANALYSIS_OPERATION_DURATION_SECONDS.labels(operation=operation).observe(
+                duration_seconds
+            )
+    except (
+        Exception
+    ) as exc:  # noqa: BLE001 - telemetry failure must not mask analysis errors
+        logger.warning(
+            "llm_operation_metrics_failed operation=%s error_type=%s",
+            operation,
+            exc.__class__.__name__,
         )
 
 
 def _record_retry_metric(operation: str) -> None:
     """Increment the LLM analysis retry counter when metrics are enabled."""
-    if metrics_enabled():
-        LLM_ANALYSIS_RETRIES_TOTAL.labels(operation=operation).inc()
+    try:
+        if metrics_enabled():
+            LLM_ANALYSIS_RETRIES_TOTAL.labels(operation=operation).inc()
+    except (
+        Exception
+    ) as exc:  # noqa: BLE001 - telemetry failure must not mask analysis errors
+        logger.warning(
+            "llm_retry_metrics_failed operation=%s error_type=%s",
+            operation,
+            exc.__class__.__name__,
+        )
 
 
 class LLMAnalysisClient:
@@ -160,6 +213,55 @@ class LLMAnalysisClient:
             )
         return base_url
 
+    def _validate_runtime_settings(self) -> tuple[float, int, float]:
+        """Validate timeout, retry count, and backoff settings before requests."""
+        try:
+            timeout = float(self.timeout_seconds)
+        except (TypeError, ValueError) as exc:
+            raise LLMAnalysisError(
+                "invalid_configuration: invalid llm_timeout_seconds",
+                error_code="invalid_configuration",
+                retryable=False,
+            ) from exc
+        if timeout <= 0 or timeout != timeout:
+            raise LLMAnalysisError(
+                "invalid_configuration: llm_timeout_seconds must be positive",
+                error_code="invalid_configuration",
+                retryable=False,
+            )
+
+        try:
+            max_retries = int(self.max_retries)
+        except (TypeError, ValueError) as exc:
+            raise LLMAnalysisError(
+                "invalid_configuration: invalid llm_max_retries",
+                error_code="invalid_configuration",
+                retryable=False,
+            ) from exc
+        if max_retries < 0:
+            raise LLMAnalysisError(
+                "invalid_configuration: llm_max_retries must be non-negative",
+                error_code="invalid_configuration",
+                retryable=False,
+            )
+
+        try:
+            backoff = float(self.retry_backoff)
+        except (TypeError, ValueError) as exc:
+            raise LLMAnalysisError(
+                "invalid_configuration: invalid llm_retry_backoff",
+                error_code="invalid_configuration",
+                retryable=False,
+            ) from exc
+        if backoff < 0 or backoff != backoff:
+            raise LLMAnalysisError(
+                "invalid_configuration: llm_retry_backoff must be non-negative",
+                error_code="invalid_configuration",
+                retryable=False,
+            )
+
+        return timeout, max_retries, backoff
+
     @staticmethod
     def _parse_retry_after(response: httpx.Response) -> float | None:
         headers = getattr(response, "headers", None)
@@ -179,13 +281,13 @@ class LLMAnalysisClient:
     def _backoff_delay(self, attempt: int, retry_after: float | None = None) -> float:
         if retry_after is not None:
             return retry_after
-        return self.retry_backoff * (2**attempt)
+        return max(0.0, float(self.retry_backoff)) * (2**attempt)
 
     @staticmethod
     def _max_code_limit() -> int:
         configured = getattr(settings, "max_code_chars", None)
-        if isinstance(configured, int) and configured > 0:
-            return max(configured, _DEFAULT_MAX_CODE_CHARS)
+        if type(configured) is int and configured > 0:
+            return configured
         return _DEFAULT_MAX_CODE_CHARS
 
     @staticmethod
@@ -270,6 +372,8 @@ class LLMAnalysisClient:
                 raise LLMAnalysisError("invalid_input: each message must be a dict")
             role = msg.get("role")
             content = msg.get("content")
+            if not isinstance(role, str):
+                raise LLMAnalysisError("invalid_input: message role must be a string")
             if role not in _ALLOWED_CHAT_ROLES:
                 raise LLMAnalysisError(f"invalid_input: unsupported role '{role}'")
             if not isinstance(content, str) or not content.strip():
@@ -348,14 +452,22 @@ class LLMAnalysisClient:
             raise LLMAnalysisError("llm_disabled", error_code="llm_disabled")
 
         base_url = self._validate_base_url()
+        _, max_retries, _ = self._validate_runtime_settings()
         resolved_timeout = self._resolve_timeout_seconds(timeout_seconds)
-
         self._validate_messages(messages)
         if not isinstance(temperature, (int, float)) or not (0.0 <= temperature <= 2.0):
             raise LLMAnalysisError("invalid_input: temperature out of range")
 
+        model = (self.model or "").strip()
+        if not model:
+            raise LLMAnalysisError(
+                "invalid_configuration: llm_model must not be empty",
+                error_code="invalid_configuration",
+                retryable=False,
+            )
+
         payload = {
-            "model": self.model,
+            "model": model,
             "messages": messages,
             "temperature": temperature,
         }
@@ -367,14 +479,15 @@ class LLMAnalysisClient:
         }
 
         url = f"{base_url}/chat/completions"
-        max_attempts = (self.max_retries + 1) if retry_transient else 1
+        provider_label = _get_provider_name(base_url)
+        max_attempts = (max_retries + 1) if retry_transient else 1
         last_error: LLMAnalysisError | None = None
 
         for attempt in range(max_attempts):
             retry_after: float | None = None
             try:
                 async with httpx.AsyncClient(timeout=resolved_timeout) as client:
-                    with observe_llm_provider_latency(_get_provider_name(base_url)):
+                    with observe_llm_provider_latency(provider_label):
                         try:
                             response = await asyncio.wait_for(
                                 client.post(url, headers=headers, json=payload),
@@ -389,7 +502,8 @@ class LLMAnalysisClient:
             except LLMAnalysisError as exc:
                 last_error = exc
                 logger.warning(
-                    "llm_completion_invalid_response attempt=%s/%s code=%s",
+                    "llm_completion_invalid_response provider=%s attempt=%s/%s code=%s",
+                    provider_label,
                     attempt + 1,
                     max_attempts,
                     exc.error_code,
@@ -415,7 +529,8 @@ class LLMAnalysisClient:
                     status_code=status_code,
                 )
                 logger.warning(
-                    "llm_completion_http_error attempt=%s/%s status=%s code=%s retryable=%s",
+                    "llm_completion_http_error provider=%s attempt=%s/%s status=%s code=%s retryable=%s",
+                    provider_label,
                     attempt + 1,
                     max_attempts,
                     status_code,
@@ -431,12 +546,24 @@ class LLMAnalysisClient:
                     retryable=True,
                 )
                 logger.warning(
-                    "llm_completion_timeout attempt=%s/%s",
+                    "llm_completion_timeout provider=%s attempt=%s/%s",
+                    provider_label,
                     attempt + 1,
                     max_attempts,
                 )
                 if attempt >= max_attempts - 1:
                     raise last_error from exc
+            except (httpx.InvalidURL, httpx.UnsupportedProtocol) as exc:
+                logger.warning(
+                    "llm_completion_invalid_url provider=%s error_type=%s",
+                    provider_label,
+                    exc.__class__.__name__,
+                )
+                raise LLMAnalysisError(
+                    "invalid_configuration: invalid llm_base_url",
+                    error_code="invalid_configuration",
+                    retryable=False,
+                ) from exc
             except httpx.RequestError as exc:
                 last_error = LLMAnalysisError(
                     f"connection_error: {exc.__class__.__name__}",
@@ -444,7 +571,8 @@ class LLMAnalysisClient:
                     retryable=True,
                 )
                 logger.warning(
-                    "llm_completion_connection_error attempt=%s/%s error_type=%s",
+                    "llm_completion_connection_error provider=%s attempt=%s/%s error_type=%s",
+                    provider_label,
                     attempt + 1,
                     max_attempts,
                     exc.__class__.__name__,
@@ -453,7 +581,8 @@ class LLMAnalysisClient:
                     raise last_error from exc
             except Exception as exc:
                 logger.warning(
-                    "llm_completion_unexpected_error attempt=%s/%s error_type=%s",
+                    "llm_completion_unexpected_error provider=%s attempt=%s/%s error_type=%s",
+                    provider_label,
                     attempt + 1,
                     max_attempts,
                     exc.__class__.__name__,
@@ -580,7 +709,11 @@ class LLMAnalysisClient:
             )
             return result
         except LLMAnalysisError as exc:
-            logger.warning("llm_summary_failed code=%s", exc.error_code)
+            logger.warning(
+                "llm_summary_failed code=%s retryable=%s",
+                exc.error_code,
+                exc.retryable,
+            )
             _record_operation_metrics(
                 operation,
                 _classify_error_status(exc),
@@ -644,7 +777,7 @@ class LLMAnalysisClient:
         ]
 
         started = time.perf_counter()
-        max_attempts = self.max_retries + 1
+        max_attempts = max(0, int(self.max_retries)) + 1
         last_error: LLMAnalysisError | None = None
 
         for attempt in range(max_attempts):
@@ -673,6 +806,19 @@ class LLMAnalysisClient:
                     break
                 _record_retry_metric(operation)
                 await asyncio.sleep(self._backoff_delay(attempt))
+            except Exception as exc:
+                last_error = LLMAnalysisError(
+                    f"unexpected_error: {exc.__class__.__name__}",
+                    error_code="unexpected_error",
+                    retryable=False,
+                )
+                logger.warning(
+                    "llm_structured_analysis_unexpected_error attempt=%s/%s error_type=%s",
+                    attempt + 1,
+                    max_attempts,
+                    exc.__class__.__name__,
+                )
+                break
 
         detail = str(last_error) if last_error else "retries_exhausted"
         logger.warning(
@@ -751,7 +897,11 @@ class LLMAnalysisClient:
             )
             return reply
         except LLMAnalysisError as exc:
-            logger.warning("llm_chat_reply_failed code=%s", exc.error_code)
+            logger.warning(
+                "llm_chat_reply_failed code=%s retryable=%s",
+                exc.error_code,
+                exc.retryable,
+            )
             _record_operation_metrics(
                 operation,
                 _classify_error_status(exc),
