@@ -82,6 +82,14 @@ async def _run_history_op(
             )
 
 
+async def _run_required_history_op(operation: str, awaitable: Awaitable[_T]) -> _T:
+    """Execute a history DB operation that must yield a truthy value or raise 404."""
+    result = await _run_history_op(operation, awaitable, not_found_on_falsy=True)
+    if not result:
+        raise HTTPException(status_code=404, detail="History entry not found.")
+    return result
+
+
 SQLITE_MAX_INTEGER = 2**63 - 1
 HistoryEntryId = Annotated[int, Path(gt=0, le=SQLITE_MAX_INTEGER)]
 
@@ -116,14 +124,7 @@ class HistoryEntry(BaseModel):
     code_preview: str
 
 
-class HistoryDetailResponse(BaseModel):
-    id: int
-    code_hash: str
-    language: str
-    score: int | None
-    issue_count: int | None
-    timestamp: str
-    code_preview: str
+class HistoryDetailResponse(HistoryEntry):
     code: str | None
     result_json: str | None
 
@@ -192,14 +193,7 @@ async def get_history(
 
 @router.get("/{entry_id}", response_model=HistoryDetailResponse)
 async def get_history_entry(entry_id: HistoryEntryId):
-    entry = await _run_history_op(
-        "get_entry",
-        database.get_entry(entry_id),
-        not_found_on_falsy=True,
-    )
-    if not entry:
-        raise HTTPException(status_code=404, detail="History entry not found.")
-    return entry
+    return await _run_required_history_op("get_entry", database.get_entry(entry_id))
 
 
 @router.delete("/", response_model=dict)
@@ -210,11 +204,5 @@ async def clear_history():
 
 @router.delete("/{entry_id}", response_model=dict)
 async def delete_history(entry_id: HistoryEntryId):
-    deleted = await _run_history_op(
-        "delete_entry",
-        database.delete_entry(entry_id),
-        not_found_on_falsy=True,
-    )
-    if not deleted:
-        raise HTTPException(status_code=404, detail="History entry not found.")
+    await _run_required_history_op("delete_entry", database.delete_entry(entry_id))
     return {"id": entry_id, "status": "deleted"}

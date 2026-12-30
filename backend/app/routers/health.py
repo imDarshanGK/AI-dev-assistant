@@ -30,10 +30,45 @@ from sqlalchemy import text
 
 from ..database import engine
 from ..logging_config import get_effective_levels
+from ..observability import (
+    HEALTH_CHECK_DURATION_SECONDS,
+    HEALTH_CHECK_OPERATIONS_TOTAL,
+    metrics_enabled,
+)
 from ..schemas import LivenessResponse, ReadinessResponse
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/healthz", tags=["System"])
 logger = logging.getLogger(__name__)
+
+
+def _record_health_probe(
+    probe: str,
+    probe_status: str,
+    duration_seconds: float,
+    *,
+    error_type: str | None = None,
+) -> None:
+    """Emit health probe metrics (respecting METRICS_ENABLED) and low-noise logs."""
+    duration_ms = duration_seconds * 1000.0
+    if probe_status == "degraded":
+        logger.warning(
+            "health_probe_degraded probe=%s dependency=database error_type=%s duration_ms=%.2f",
+            probe,
+            error_type or "unknown",
+            duration_ms,
+        )
+    else:
+        logger.debug(
+            "health_probe_completed probe=%s status=%s duration_ms=%.2f",
+            probe,
+            probe_status,
+            duration_ms,
+        )
+
+    if metrics_enabled():
+        HEALTH_CHECK_OPERATIONS_TOTAL.labels(probe=probe, status=probe_status).inc()
+        HEALTH_CHECK_DURATION_SECONDS.labels(probe=probe).observe(duration_seconds)
 
 
 # ── Liveness ──────────────────────────────────────────────────────────────────
@@ -47,7 +82,10 @@ logger = logging.getLogger(__name__)
     ),
 )
 async def liveness() -> LivenessResponse:
-    return LivenessResponse(status="ok")
+    started = time.perf_counter()
+    payload = LivenessResponse(status="ok")
+    _record_health_probe("live", "ok", time.perf_counter() - started)
+    return payload
 
 
 # ── Readiness ─────────────────────────────────────────────────────────────────
@@ -124,6 +162,7 @@ def _check_database(timeout_seconds: float = 2.0) -> tuple[bool, str | None, flo
     },
 )
 async def readiness(response: Response) -> ReadinessResponse:
+    started = time.perf_counter()
     db_ok, db_error, db_elapsed_ms = _check_database()
 
     checks = {
@@ -135,11 +174,25 @@ async def readiness(response: Response) -> ReadinessResponse:
     }
 
     overall_ok = all(check["ok"] for check in checks.values())
+    probe_status = "ok" if overall_ok else "degraded"
+    error_type: str | None = None
     if not overall_ok:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        error_type = (
+            db_error.split(":", 1)[0].strip()
+            if isinstance(db_error, str) and ":" in db_error
+            else "database_check_failed"
+        )
+
+    _record_health_probe(
+        "ready",
+        probe_status,
+        time.perf_counter() - started,
+        error_type=error_type,
+    )
 
     return ReadinessResponse(
-        status="ok" if overall_ok else "degraded",
+        status=probe_status,
         checks=checks,
     )
 
@@ -159,11 +212,15 @@ async def readiness(response: Response) -> ReadinessResponse:
     include_in_schema=False,
 )
 async def log_levels() -> dict[str, str]:
-    try:
-        return get_effective_levels()
-    except Exception as exc:
-        logger.exception("health_log_levels_failed error_type=%s", type(exc).__name__)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Unable to retrieve logging levels",
-        ) from exc
+  started = time.perf_counter()
+      try:
+          levels = get_effective_levels()
+      except Exception as exc:
+          _record_health_probe("log_levels", "error", time.perf_counter() - started)
+          logger.exception("health_log_levels_failed error_type=%s", type(exc).__name__)
+          raise HTTPException(
+              status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+              detail="Unable to retrieve logging levels",
+          ) from exc
+      _record_health_probe("log_levels", "ok", time.perf_counter() - started)
+      return levels
