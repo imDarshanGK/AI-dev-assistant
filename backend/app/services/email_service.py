@@ -216,21 +216,14 @@ def compute_subscriber_stats(db: Session, email: str) -> dict | None:
             issues = [i for i in issues if isinstance(i, dict)]
 
         except (ValueError, TypeError, AttributeError):
-            skipped_rows += 1
             continue
 
-        # Language from explanation
-        lang = data.get("explanation", {}).get("language") or data.get("language")
         if lang:
             languages.add(lang)
 
-        # Score from suggestions
-        score = data.get("suggestions", {}).get("overall_score")
-        if score is not None:
-            scores.append(int(score))
+        if parsed_score is not None:
+            scores.append(parsed_score)
 
-        # Issues from debugging
-        issues = data.get("debugging", {}).get("issues", [])
         all_issues.extend(issues)
 
     avg_score = _average_score(scores)
@@ -451,6 +444,7 @@ def send_digest_result(stats: dict, unsubscribe_token: str) -> DigestSendResult:
         logger.warning("Rejected invalid digest payload or unsubscribe token")
         return DigestSendResult(ok=False, reason="invalid_stats", retryable=False)
 
+    start_time = time.perf_counter()
     try:
         unsubscribe_url = _build_unsubscribe_url(stats["email"], unsubscribe_token)
         msg = _build_digest_message(stats, unsubscribe_url)
