@@ -21,11 +21,20 @@ from fastapi.staticfiles import StaticFiles
 from .database import Base, engine
 from .logging_config import configure_logging
 from .observability import initialise_app_info, prometheus_metrics_middleware
-from .routers import admin, analyze, auth, chat, collaboration, debugging, explanation
+from .routers import (
+    admin,
+    analyze,
+    auth,
+    chat,
+    collaboration,
+    debugging,
+    explanation,
+    github,
+)
 from .routers import health as health_router
 from .routers import history
 from .routers import metrics as metrics_router
-from .routers import github, share, subscribe, suggestions, upload_file, user_data
+from .routers import share, subscribe, suggestions, upload_file, user_data
 from .schemas import HealthResponse
 from .services import database
 from .services.scheduler import start_scheduler, stop_scheduler
