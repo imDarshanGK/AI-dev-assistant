@@ -2137,7 +2137,7 @@ def build_debugging_report(
     code: str,
     raw_issues: list[dict],
     *,
-    strict_severity: bool = True,
+    strict_severity: bool = False,
 ) -> dict:
     """Summarize raw issue findings into the standard debugging response block."""
     errors = sum(

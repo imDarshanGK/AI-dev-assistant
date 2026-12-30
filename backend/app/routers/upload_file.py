@@ -12,9 +12,8 @@ from ..observability import (
 )
 from ..utils.file_validator import validate_file
 from ..utils.upload_config import (
-    ALLOWED_EXTENSIONS,
-    ALLOWED_MIME_TYPES,
-    BLOCKED_EXTENSIONS,
+    format_max_file_size_mb,
+    get_public_upload_config,
     max_file_size,
 )
 
@@ -57,12 +56,7 @@ def _record_upload_validation(
 @router.get("/")
 def index_upload():
     with observe_upload_config_operation("config_read", logger):
-        return {
-            "max_file_size_MB": f"{ max_file_size / (1024 * 1024):.2f} MB",
-            "blocked_extensions": BLOCKED_EXTENSIONS,
-            "allowed_extensions": ALLOWED_EXTENSIONS,
-            "allowed_mime_types": ALLOWED_MIME_TYPES,
-        }
+        return get_public_upload_config(max_file_size)
 
 
 @router.post("/validate")
@@ -115,7 +109,8 @@ async def upload_file(file: UploadFile):
                 raise HTTPException(
                     status_code=status.HTTP_413_CONTENT_TOO_LARGE,
                     detail=(
-                        f"File size should not exceed {max_file_size / (1024 * 1024)} MB"
+                        f"File size should not exceed "
+                        f"{format_max_file_size_mb(max_file_size, precision=None)}"
                     ),
                 )
 

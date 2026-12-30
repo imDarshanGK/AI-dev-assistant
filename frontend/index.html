@@ -803,6 +803,19 @@
       color: var(--text3)
     }
 
+    .editor-status {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+      flex-wrap: wrap;
+    }
+
+    #cursorPosition {
+      color: var(--text2);
+      white-space: nowrap;
+    }
+
     .shortcut-hint {
       align-self: center;
       padding: 5px 8px;
@@ -3094,6 +3107,125 @@ details.issue-card[open] {
   }
 }
 
+.command-palette {
+  width: min(560px, calc(100vw - 32px));
+  max-width: none;
+  max-height: min(620px, calc(100dvh - 48px));
+  padding: 0;
+  border: 1px solid var(--border2);
+  border-radius: 16px;
+  color: var(--text);
+  background: var(--bg2);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.48);
+}
+
+.command-palette::backdrop {
+  background: rgba(3, 7, 18, 0.68);
+  backdrop-filter: blur(5px);
+}
+
+.command-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.command-search-icon {
+  flex: 0 0 auto;
+  color: var(--text3);
+}
+
+#commandSearch {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  color: var(--text);
+  background: transparent;
+  font: 500 1rem var(--font-ui);
+}
+
+#commandSearch::placeholder {
+  color: var(--text3);
+}
+
+.command-search-wrap kbd,
+.command-palette-footer kbd {
+  flex: 0 0 auto;
+  padding: 3px 7px;
+  border: 1px solid var(--border2);
+  border-radius: 6px;
+  color: var(--text2);
+  background: var(--bg3);
+  font: 0.7rem var(--font-mono);
+}
+
+.command-list {
+  display: grid;
+  gap: 4px;
+  max-height: min(430px, calc(100dvh - 200px));
+  overflow-y: auto;
+  padding: 10px;
+  list-style: none;
+}
+
+.command-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 11px 12px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: var(--text);
+  background: transparent;
+  text-align: left;
+  font: 500 0.88rem var(--font-ui);
+  cursor: pointer;
+}
+
+.command-item:hover,
+.command-item:focus-visible {
+  border-color: var(--border);
+  background: var(--bg3);
+}
+
+.command-item small {
+  color: var(--text3);
+  font: 0.72rem var(--font-ui);
+  white-space: nowrap;
+}
+
+.command-empty {
+  padding: 28px 16px;
+  color: var(--text2);
+  text-align: center;
+  font-size: 0.85rem;
+}
+
+.command-palette-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 14px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+  color: var(--text3);
+  font-size: 0.7rem;
+}
+
+@media (max-width: 480px) {
+  .command-search-wrap {
+    padding: 14px;
+  }
+
+  .command-list {
+    padding: 8px;
+  }
+}
+
 @media (max-width: 640px) {
   .analysis-status-banner {
     flex-direction: column;
@@ -3160,6 +3292,14 @@ details.issue-card[open] {
             <line x1="21" y1="12" x2="23" y2="12" />
             <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
             <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+          </svg>
+        </button>
+        <button class="theme-btn" id="commandPaletteOpen" type="button"
+          title="Open command palette (Ctrl/⌘+K)" aria-label="Open command palette">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-4-4" />
           </svg>
         </button>
       </div>
@@ -3320,7 +3460,10 @@ details.issue-card[open] {
         </div>
 
         <div class="editor-footer">
-          <div id="charCount">0 chars · 0 lines</div>
+          <div class="editor-status">
+            <span id="charCount">0 chars · 0 lines</span>
+            <span id="cursorPosition" aria-live="polite">Ln 1, Col 1</span>
+          </div>
           <div class="editor-mode-controls">
             <div class="mode-row" role="group" aria-label="Mode selector">
               <button class="mode-btn active" data-mode="analyze" aria-pressed="true" aria-keyshortcuts="Control+Alt+1" data-i18n="mode_full">Full</button>
@@ -3512,7 +3655,7 @@ details.issue-card[open] {
 
     <!-- ── HISTORY & FAVORITES ────────────────────────────────────── -->
     <div class="bottom-grid">
-      <div class="panel">
+      <div class="panel" id="queryHistoryPanel">
         <div class="panel-header">
           <div class="panel-title" data-i18n="history_title">Query History</div>
           <button class="btn-clear" id="clearHistoryBtn" aria-label="Clear query history" data-i18n-aria-label="btn_clear" data-i18n="btn_clear">Clear</button>
@@ -3612,6 +3755,26 @@ cursor:pointer;
 
   </div><!-- /app -->
 
+  <dialog class="command-palette" id="commandPalette" aria-labelledby="commandPaletteTitle">
+    <h2 id="commandPaletteTitle" class="sr-only">Command palette</h2>
+    <div class="command-search-wrap">
+      <svg class="command-search-icon" width="18" height="18" viewBox="0 0 24 24"
+        fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-4-4" />
+      </svg>
+      <input id="commandSearch" type="search" autocomplete="off"
+        aria-label="Search commands" aria-controls="commandList"
+        placeholder="Search commands and actions…">
+      <kbd>Esc</kbd>
+    </div>
+    <ul class="command-list" id="commandList" aria-label="Available commands"></ul>
+    <p class="command-empty" id="commandEmpty" hidden>No matching commands.</p>
+    <div class="command-palette-footer" aria-hidden="true">
+      <span><kbd>↑</kbd> <kbd>↓</kbd> Navigate</span>
+      <span><kbd>Enter</kbd> Run command</span>
+    </div>
+  </dialog>
 
     <!-- ── FOOTER ─────────────────────────────────────────────────── -->
     <footer>
@@ -4191,6 +4354,7 @@ cursor:pointer;
       const editor = document.getElementById('codeEditor');
       const lineNumbers = document.getElementById('lineNumbers');
       const charCount = document.getElementById('charCount');
+      const cursorPosition = document.getElementById('cursorPosition');
       const analyzeBtn = document.getElementById('analyzeBtn');
       const spinner = document.getElementById('spinner');
       const apiUrlInput = document.getElementById('apiUrl');
@@ -4359,6 +4523,16 @@ cursor:pointer;
           lineNumbers.style.height = editor.offsetHeight + 'px';
           }
 
+      function updateCursorPosition() {
+        if (!cursorPosition) return;
+        const position = editor.selectionStart || 0;
+        const beforeCursor = editor.value.slice(0, position);
+        const line = beforeCursor.split('\n').length;
+        const lastNewline = beforeCursor.lastIndexOf('\n');
+        const column = position - lastNewline;
+        cursorPosition.textContent = `Ln ${line}, Col ${column}`;
+      }
+
       function syncApiStatusText() {
         if (!apiStatusText) return;
         const state = apiStatusText.dataset.status || 'disconnected';
@@ -4461,6 +4635,10 @@ cursor:pointer;
       editor.addEventListener('input', () => {
         selectedZipFile = null;
         updateEditor();
+        updateCursorPosition();
+      });
+      ['click', 'keyup', 'select'].forEach((eventName) => {
+        editor.addEventListener(eventName, updateCursorPosition);
       });
       editor.addEventListener('scroll', () => {
         lineNumbers.scrollTop = editor.scrollTop;
@@ -7752,6 +7930,7 @@ int main() {
 <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
 <script src="js/syntax-highlighting.js"></script>
 <script src="js/onboarding.js"></script>
+<script src="js/command-palette.js"></script>
 </body>
 
 </html>

@@ -24,6 +24,7 @@ pip-wheel-metadata/
 .coverage
 htmlcov/
 .tox/
+frontend/test-results/
 
 # IDEs
 .vscode/

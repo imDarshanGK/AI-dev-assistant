@@ -88,6 +88,9 @@ No account required for the core analysis. No API key needed. Works fully offlin
 | **GitHub Action PR Bot** | Drop-in workflow (`.github/workflows/pr-analysis.yml`) that analyzes changed files and comments the results directly on the pull request |
 | **Secret Scanning in CI** | Every push/PR is scanned with Gitleaks; see [SECURITY.md](SECURITY.md) for the remediation steps if one is ever caught |
 | **Dark / Light Mode** | Persisted across sessions |
+| **Live Editor Status** | Character, line, and cursor position indicators |
+| **Command Palette** | Search and run editor actions with `Ctrl/⌘+K` |
+| **Guided Onboarding** | First-run tour with a persistent skip choice |
 | **Download Results** | Export full report as `.txt` |
 | **LLM-Ready** | Plug in OpenAI, Groq, Ollama, or any OpenAI-compatible provider via env vars - with retry/backoff and graceful fallback to rule-based mode |
 | **Response Caching** | In-memory cache layer for `/analyze/` responses to cut repeat-analysis latency |
@@ -129,12 +132,10 @@ No account required for the core analysis. No API key needed. Works fully offlin
 ### 1 - Clone the Repository
 
 ```bash
-git clone [https://github.com/imDarshanGK/AI-dev-assistant.git](https://github.com/imDarshanGK/AI-dev-assistant.git)
+git clone https://github.com/imDarshanGK/AI-dev-assistant.git
 cd AI-dev-assistant
+cp .env.example .env
 ```
-
-# Copy example environment files
-cp backend/.env.example backend/.env
 
 ### 2 - Run the backend
 
@@ -155,15 +156,9 @@ pip install -r requirements.txt
 # Start the FastAPI server
 uvicorn app.main:app --reload
 ```
-### Environment Setup
+### Environment variables
 
-Copy `.env.example` to `.env`
-
-```bash
-cp .env.example .env
-```
-
-Update the environment variable values if needed before running the app.
+Edit the root `.env` file before starting the backend if you need non-default settings.
 
 Important variables:
 - `JWT_SECRET`
