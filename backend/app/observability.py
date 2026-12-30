@@ -697,3 +697,16 @@ FILE_VALIDATOR_OPERATION_DURATION_SECONDS = Histogram(
     labelnames=("operation",),
     buckets=_LATENCY_BUCKETS_SECONDS,
 )
+
+HEALTH_CHECK_OPERATIONS_TOTAL = Counter(
+    "qyverixai_health_check_operations_total",
+    "Total number of health router probe checks, labelled by probe and status.",
+    labelnames=("probe", "status"),
+)
+
+HEALTH_CHECK_DURATION_SECONDS = Histogram(
+    "qyverixai_health_check_duration_seconds",
+    "Latency of health router probe checks in seconds, labelled by probe.",
+    labelnames=("probe",),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
