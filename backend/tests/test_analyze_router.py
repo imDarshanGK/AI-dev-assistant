@@ -207,6 +207,123 @@ def test_post_analyze_zip_valid_project_and_skipped_entries():
     assert "empty file" in skipped_joined
 
 
+def test_post_analyze_zip_includes_dependency_inventory_and_sbom():
+    archive = _build_zip(
+        {
+            "src/app.js": "const app = require('express');\n",
+            "package-lock.json": json.dumps(
+                {
+                    "lockfileVersion": 3,
+                    "packages": {
+                        "": {"name": "sample"},
+                        "node_modules/express": {"version": "4.18.2"},
+                        "node_modules/@scope/tool": {"version": "1.2.3"},
+                    },
+                }
+            ),
+            "requirements.txt": "requests==2.32.3\nflask>=3.0\n",
+            "dev/requirements.txt": "requests==2.32.3\n",
+            "bad/package-lock.json": "{invalid json",
+        }
+    )
+
+    response = client.post(
+        "/analyze/zip/",
+        files={"file": ("project.zip", archive, "application/zip")},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert {(item["name"], item["version"]) for item in data["dependencies"]} == {
+        ("express", "4.18.2"),
+        ("@scope/tool", "1.2.3"),
+        ("requests", "2.32.3"),
+    }
+    assert len(data["dependencies"]) == 3
+    assert data["cyclonedx_sbom"]["bomFormat"] == "CycloneDX"
+    assert len(data["cyclonedx_sbom"]["components"]) == 3
+    assert not any(
+        item.startswith(("package-lock.json (", "requirements.txt ("))
+        for item in data["skipped_files"]
+    )
+    assert (
+        "bad/package-lock.json (invalid dependency manifest)" in data["skipped_files"]
+    )
+
+
+def test_post_dependency_audit_queries_only_exact_package_coordinates():
+    coordinates = [{"name": "requests", "version": "2.32.3", "ecosystem": "PyPI"}]
+    osv_results = [
+        {
+            **coordinates[0],
+            "advisories": [
+                {
+                    "id": "GHSA-test-1234",
+                    "summary": "Test advisory",
+                    "severity": "HIGH",
+                    "aliases": ["CVE-2025-1234"],
+                    "url": "https://osv.dev/vulnerability/GHSA-test-1234",
+                }
+            ],
+        }
+    ]
+    with patch.object(
+        analyze_router, "query_osv_dependencies", return_value=osv_results
+    ) as query:
+        response = client.post(
+            "/analyze/dependencies/audit",
+            json={"dependencies": coordinates},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["audited_count"] == 1
+    assert response.json()["findings_count"] == 1
+    assert response.json()["results"][0]["advisories"][0]["id"] == "GHSA-test-1234"
+    query.assert_called_once_with(coordinates)
+
+
+def test_post_dependency_audit_reports_osv_unavailable():
+    with patch.object(
+        analyze_router,
+        "query_osv_dependencies",
+        side_effect=analyze_router.OSVLookupError("OSV unavailable"),
+    ):
+        response = client.post(
+            "/analyze/dependencies/audit",
+            json={
+                "dependencies": [
+                    {"name": "requests", "version": "2.32.3", "ecosystem": "PyPI"}
+                ]
+            },
+        )
+
+    assert response.status_code == 503
+    assert "no audit result was produced" in response.json()["detail"]
+
+
+def test_post_dependency_audit_rejects_unsupported_or_oversized_batches():
+    unsupported = client.post(
+        "/analyze/dependencies/audit",
+        json={
+            "dependencies": [
+                {"name": "requests", "version": "2.32.3", "ecosystem": "Maven"}
+            ]
+        },
+    )
+    oversized = client.post(
+        "/analyze/dependencies/audit",
+        json={
+            "dependencies": [
+                {"name": f"package-{index}", "version": "1.0.0", "ecosystem": "npm"}
+                for index in range(501)
+            ]
+        },
+    )
+
+    assert unsupported.status_code == 422
+    assert oversized.status_code == 422
+
+
 def test_post_analyze_zip_rejects_invalid_uploads():
     """POST /analyze/zip/ rejects non-zip extensions, corrupt archives, and empty archives."""
     non_zip = client.post(

@@ -14,6 +14,10 @@ Remember to:
 - Create a dedicated branch
 - Keep your PR focused on one issue
 
+The website's Community section displays live, public GitHub issues and contributor profiles. Its optional issue explanation sends the selected public issue and the project's published contribution and architecture guides to the API's configured LLM only after you request it. A live model is required; fallback replies are not presented as AI guidance.
+
+Automated greetings are deduplicated and use GitHub search to check for earlier issues/PRs of the same type; search can be eventually consistent, so the greeting does not claim a complete contributor history. Merged PRs receive a thank-you. Inactive issues and PRs may receive a stale label, but the project does not close them automatically because of age.
+
 ## Quick Start
 
 ```bash
@@ -74,7 +78,7 @@ def test_debug_detects_your_pattern():
 Suggestion logic is in the `run_suggestions()` function in `code_assistant.py`. Add a new `if` block that appends to the `suggestions` list.
 
 ### 🎨 Frontend Improvements
-The entire frontend is `frontend/index.html` — one self-contained file. No build step, no Node.js required. Just edit and open in your browser.
+The frontend entry point is `frontend/index.html`; its behavior and styles are maintained in `frontend/script.js`, `frontend/js/`, `frontend/security-utils.js`, `frontend/style.css`, and `frontend/css/`. No frontend build step is required to serve the app. Node.js is used for the frontend lint, static, unit, and end-to-end checks.
 
 ### 📖 Documentation
 - Fix typos, improve clarity, add examples

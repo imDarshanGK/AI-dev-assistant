@@ -330,7 +330,7 @@ def test_role_update_rejects_malformed_json():
 
     r = client.put(
         "/admin/users/1/role",
-        data='{"is_admin":',
+        content='{"is_admin":',
         headers={
             **_auth(admin["access_token"]),
             "Content-Type": "application/json",

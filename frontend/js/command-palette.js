@@ -49,6 +49,30 @@
       run: () => document.getElementById('themeToggle')?.click(),
     },
     {
+      label: 'Open account dashboard',
+      detail: 'Sign in or view your saved account data',
+      keywords: 'account login signup user profile',
+      run: () => document.getElementById('accountOpen')?.click(),
+    },
+    {
+      label: 'Open live collaboration',
+      detail: 'Join or create a shared editing session',
+      keywords: 'collaboration websocket live users',
+      run: () => document.getElementById('collabToggleBtn')?.click(),
+    },
+    {
+      label: 'View community contributors',
+      detail: 'Scroll to the GitHub contributor wall',
+      keywords: 'community github contributors open source',
+      run: () => document.getElementById('community')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+    },
+    {
+      label: 'Check API diagnostics',
+      detail: 'Ping the backend and database readiness',
+      keywords: 'api ping health database diagnostics',
+      run: () => document.getElementById('pingBtn')?.click(),
+    },
+    {
       label: 'Go to analysis history',
       detail: 'Search, filter, and revisit past analyses',
       keywords: 'history past search results',
