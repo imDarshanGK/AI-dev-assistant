@@ -199,7 +199,17 @@ def _commit_audited_change(
         )
         db.commit()
     except SQLAlchemyError as exc:
-        db.rollback()
+        try:
+            db.rollback()
+        except SQLAlchemyError as rollback_exc:
+            logger.error(
+                "admin_db_rollback_failed operation=%s actor_id=%s error_type=%s",
+                operation,
+                admin.id,
+                type(rollback_exc).__name__,
+                exc_info=True,
+            )
+
         raise _db_unavailable(operation, admin.id, exc) from exc
 
 

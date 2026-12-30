@@ -179,3 +179,39 @@ def test_delete_user_db_failure_returns_503_and_rolls_back(
         )
     finally:
         db.close()
+
+def test_update_user_role_rollback_failure_still_returns_503(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+):
+    admin = _signup(client, "err_admin_rollback@example.com")
+    _make_admin(admin["user_id"])
+    target = _signup(client, "err_target_rollback@example.com")
+
+    calls = {"rollback": 0}
+
+    def broken_commit(self, *args, **kwargs):
+        raise OperationalError(
+            "COMMIT", {}, Exception("simulated database outage")
+        )
+
+    def broken_rollback(self, *args, **kwargs):
+        calls["rollback"] += 1
+        raise OperationalError(
+            "ROLLBACK", {}, Exception("simulated rollback failure")
+        )
+
+    with monkeypatch.context() as m:
+        m.setattr(OrmSession, "commit", broken_commit)
+        m.setattr(OrmSession, "rollback", broken_rollback)
+
+        response = client.put(
+            f"/admin/users/{target['user_id']}/role",
+            json={"is_admin": True},
+            headers=_auth(admin["access_token"]),
+        )
+
+    assert response.status_code == 503
+    assert calls["rollback"] == 1
+    assert response.json()["detail"] == (
+        "A database error occurred while processing your request"
+    )
