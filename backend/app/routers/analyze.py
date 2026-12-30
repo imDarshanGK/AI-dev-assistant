@@ -336,9 +336,7 @@ async def analyze_zip(request: Request, file: UploadFile = File(...)):
 )
 async def audit_dependencies(request: DependencyAuditRequest):
     """Look up exact package coordinates after an explicit client request."""
-    coordinates = [
-        dependency.model_dump() for dependency in request.dependencies
-    ]
+    coordinates = [dependency.model_dump() for dependency in request.dependencies]
     try:
         results = await asyncio.to_thread(query_osv_dependencies, coordinates)
     except OSVLookupError as exc:
