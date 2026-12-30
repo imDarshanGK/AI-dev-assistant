@@ -1,7 +1,6 @@
 from unittest.mock import patch
 
 import requests
-
 from app.routers import github
 
 
