@@ -7,9 +7,8 @@
   <title>QyverixAI — AI Developer Assistant</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="icon" type="image/svg+xml" href="../assets/icon.svg">
-  <link rel="alternate icon" type="image/x-icon" href="public/favicon.ico">
   <link
-    href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap"
     rel="stylesheet">
   <!-- Syntax Highlighting -->
 <link rel="stylesheet" id="hljs-dark"  href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css">
@@ -17,14 +16,17 @@
 <link rel="stylesheet" href="css/syntax.css">
 <link rel="stylesheet" href="css/onboarding.css"> <script>
     (function() {
-      const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
       let savedTheme = '';
       try {
         savedTheme = localStorage.getItem('qyx_theme') || '';
       } catch (err) {
         console.warn('[QyverixAI theme] Unable to read saved theme:', err?.message || err);
       }
-      document.documentElement.setAttribute('data-theme', savedTheme || (systemDark ? 'dark' : 'light'));
+    const preference = ['system', 'light', 'dark'].includes(savedTheme) ? savedTheme : 'system';
+    const effectiveTheme = preference === 'system' ? (systemDark ? 'dark' : 'light') : preference;
+    document.documentElement.setAttribute('data-theme', effectiveTheme);
+    document.documentElement.setAttribute('data-theme-preference', preference);
     })();
   </script>
   <style>
@@ -32,45 +34,57 @@
    DESIGN TOKENS
 ═══════════════════════════════════════════════════════════════ */
     :root {
-      --bg: #0a0c10;
-      --bg2: #0f1117;
-      --bg3: #161b24;
-      --border: rgba(255, 255, 255, 0.07);
-      --border2: rgba(255, 255, 255, 0.12);
-      --text: #e8eaf0;
-      --text2: #8892a4;
-      --text3: #94a3b8;
-      --accent: #5b9cf6;
-      --accent2: #7c3aed;
-      --green: #22d47b;
-      --yellow: #f5c842;
-      --red: #f25757;
-      --orange: #f5923e;
+      color-scheme: dark;
+      --bg: #0b1115;
+      --bg2: #111a20;
+      --bg3: #18242c;
+      --border: rgba(207, 226, 232, 0.1);
+      --border2: rgba(207, 226, 232, 0.17);
+      --text: #edf5f5;
+      --text2: #a5b7bc;
+      --text3: #82969c;
+      --accent: #73dec4;
+      --accent2: #91a7ff;
+      --green: #6bd5a5;
+      --yellow: #f1c777;
+      --red: #ff8585;
+      --orange: #f2a66f;
+      --focus-ring: color-mix(in srgb, var(--accent) 38%, transparent);
+      --accent-shadow: 0 4px 20px color-mix(in srgb, var(--accent) 18%, transparent);
+      --on-accent: #0b1115;
+      --selection-text: #0b1115;
       --r: 12px;
       --r2: 8px;
       --shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
       --shadow2: 0 2px 8px rgba(0, 0, 0, 0.3);
       --font-ui: 'Inter', sans-serif;
-      --font-disp: 'Syne', sans-serif;
+      --font-disp: 'Manrope', sans-serif;
       --font-mono: 'JetBrains Mono', monospace;
       --transition: 0.22s cubic-bezier(0.4, 0, 0.2, 1);
     }
 
     [data-theme="light"] {
-      --bg: #f4f6fb;
+      color-scheme: light;
+      --bg: #f3f8f7;
       --bg2: #ffffff;
-      --bg3: #eef1f7;
-      --border: rgba(0, 0, 0, 0.07);
-      --border2: rgba(0, 0, 0, 0.13);
-      --text: #111827;
-      --text2: #4b5563;
-      --text3: #5f6b7a;
-      --accent: #1d4ed8;
-      --green: #166534;
-      --yellow: #92400e;
-      --red: #991b1b;
-      --shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
-      --shadow2: 0 2px 8px rgba(0, 0, 0, 0.08);
+      --bg3: #eaf2f1;
+      --border: rgba(27, 55, 62, 0.1);
+      --border2: rgba(27, 55, 62, 0.17);
+      --text: #17292e;
+      --text2: #486168;
+      --text3: #4c6368;
+      --accent: #076b62;
+      --accent2: #4b62c4;
+      --green: #16764d;
+      --yellow: #86590c;
+      --red: #a12c3c;
+      --orange: #94511d;
+      --focus-ring: color-mix(in srgb, var(--accent) 28%, transparent);
+      --accent-shadow: 0 4px 20px color-mix(in srgb, var(--accent) 17%, transparent);
+      --on-accent: #ffffff;
+      --selection-text: #ffffff;
+      --shadow: 0 8px 32px rgba(18, 46, 52, 0.1);
+      --shadow2: 0 2px 8px rgba(18, 46, 52, 0.07);
     }
 
     /* ═══════════════════════════════════════════════════════════════
@@ -86,13 +100,15 @@
 
     html {
       scroll-behavior: smooth;
-      font-size: 16px
+      font-size: 16px;
+      overflow-x: clip;
     }
 
     body {
       font-family: var(--font-ui);
       background: var(--bg);
       color: var(--text);
+      overflow-x: clip;
       min-height: 100vh;
       overflow-x: hidden;
       line-height: 1.6;
@@ -101,13 +117,13 @@
 
     ::selection {
       background: var(--accent);
-      color: #fff
+      color: var(--selection-text)
     }
 
     *:focus-visible {
       outline: 3px solid var(--accent);
       outline-offset: 3px;
-      box-shadow: 0 0 0 4px rgba(91, 156, 246, 0.4);
+      box-shadow: 0 0 0 4px var(--focus-ring);
       border-radius: 2px;
     }
 
@@ -146,7 +162,7 @@
     .bg-orb-1 {
       width: 500px;
       height: 500px;
-      background: radial-gradient(circle, rgba(91, 156, 246, 0.12), transparent 70%);
+      background: radial-gradient(circle, color-mix(in srgb, var(--accent) 15%, transparent), transparent 70%);
       top: -150px;
       left: -150px;
       animation: orbFloat 18s ease-in-out infinite alternate;
@@ -155,7 +171,7 @@
     .bg-orb-2 {
       width: 400px;
       height: 400px;
-      background: radial-gradient(circle, rgba(124, 58, 237, 0.10), transparent 70%);
+      background: radial-gradient(circle, color-mix(in srgb, var(--accent2) 12%, transparent), transparent 70%);
       bottom: -100px;
       right: -100px;
       animation: orbFloat 22s ease-in-out infinite alternate-reverse;
@@ -193,9 +209,10 @@
     .app {
       position: relative;
       z-index: 1;
-      max-width: 1400px;
+      width: 100%;
+      max-width: none;
       margin: 0 auto;
-      padding: 0 24px 40px
+      padding: 0 16px 40px
     }
 
     /* ═══════════════════════════════════════════════════════════════
@@ -209,16 +226,12 @@
       border-bottom: 1px solid var(--border);
       position: sticky;
       top: 0;
-      background: rgba(10, 12, 16, 0.85);
+      background: color-mix(in srgb, var(--bg) 90%, transparent);
       backdrop-filter: blur(20px);
       z-index: 100;
-      margin: 0 -24px;
-      padding-left: 24px;
-      padding-right: 24px;
-    }
-
-    [data-theme="light"] nav {
-      background: rgba(244, 246, 251, 0.88)
+      margin: 0 -16px;
+      padding-left: 16px;
+      padding-right: 16px;
     }
 
     .nav-logo {
@@ -243,7 +256,7 @@
       justify-content: center;
       font-size: 14px;
       font-weight: 900;
-      color: #fff;
+      color: var(--on-accent);
       animation: hexPulse 4s ease-in-out infinite;
     }
 
@@ -251,11 +264,11 @@
 
       0%,
       100% {
-        box-shadow: 0 0 0 0 rgba(91, 156, 246, 0)
+        box-shadow: 0 0 0 0 transparent
       }
 
       50% {
-        box-shadow: 0 0 0 8px rgba(91, 156, 246, 0.12)
+        box-shadow: 0 0 0 8px var(--focus-ring)
       }
     }
 
@@ -364,8 +377,8 @@
       gap: 8px;
       padding: 6px 16px;
       border-radius: 99px;
-      background: rgba(91, 156, 246, 0.1);
-      border: 1px solid rgba(91, 156, 246, 0.25);
+      background: color-mix(in srgb, var(--accent) 10%, transparent);
+      border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
       color: var(--accent);
       font-size: 0.8rem;
       font-weight: 600;
@@ -457,13 +470,13 @@
 
     .btn-primary {
       background: linear-gradient(135deg, var(--accent), var(--accent2));
-      color: #fff;
-      box-shadow: 0 4px 20px rgba(91, 156, 246, 0.35);
+      color: var(--on-accent);
+      box-shadow: var(--accent-shadow);
     }
 
     .btn-primary:hover {
       transform: translateY(-2px);
-      box-shadow: 0 8px 30px rgba(91, 156, 246, 0.45);
+      box-shadow: 0 8px 30px color-mix(in srgb, var(--accent) 32%, transparent);
     }
 
     .btn-secondary {
@@ -706,8 +719,8 @@
       width: 52px;
       height: 52px;
       border-radius: 14px;
-      background: rgba(91, 156, 246, 0.15);
-      border: 1px solid rgba(91, 156, 246, 0.35);
+      background: color-mix(in srgb, var(--accent) 15%, transparent);
+      border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -861,7 +874,7 @@
     }
 
     .mode-btn.active {
-      background: rgba(91, 156, 246, 0.1);
+      background: color-mix(in srgb, var(--accent) 10%, transparent);
       border-color: var(--accent);
       color: var(--accent);
     }
@@ -918,7 +931,7 @@
       padding: 13px;
       border-radius: var(--r2);
       background: linear-gradient(135deg, var(--accent), var(--accent2));
-      color: #fff;
+      color: var(--on-accent);
       font-size: 0.92rem;
       font-weight: 700;
       font-family: var(--font-disp);
@@ -930,7 +943,7 @@
       justify-content: center;
       gap: 10px;
       transition: all var(--transition);
-      box-shadow: 0 4px 20px rgba(91, 156, 246, 0.3);
+      box-shadow: 0 4px 20px color-mix(in srgb, var(--accent) 30%, transparent);
       position: relative;
       overflow: hidden;
     }
@@ -950,7 +963,7 @@
 
     .btn-analyze:hover {
       transform: translateY(-2px);
-      box-shadow: 0 8px 30px rgba(91, 156, 246, 0.4)
+      box-shadow: 0 8px 30px color-mix(in srgb, var(--accent) 40%, transparent)
     }
 
     .btn-analyze:active {
@@ -1039,7 +1052,7 @@
     }
 
     .result-tab.active .tab-badge {
-      background: rgba(91, 156, 246, 0.15);
+      background: color-mix(in srgb, var(--accent) 15%, transparent);
       color: var(--accent)
     }
 
@@ -1191,17 +1204,17 @@ details.issue-card[open] {
     }
 
     .error .issue-badge {
-      background: rgba(242, 87, 87, 0.15);
+      background: color-mix(in srgb, var(--red) 15%, transparent);
       color: var(--red)
     }
 
     .warning .issue-badge {
-      background: rgba(245, 200, 66, 0.15);
+      background: color-mix(in srgb, var(--yellow) 15%, transparent);
       color: var(--yellow)
     }
 
     .info .issue-badge {
-      background: rgba(91, 156, 246, 0.15);
+      background: color-mix(in srgb, var(--accent) 15%, transparent);
       color: var(--accent)
     }
 
@@ -1228,12 +1241,12 @@ details.issue-card[open] {
     }
 
     .complexity-chip.complexity-medium {
-      background: rgba(245, 200, 66, 0.15);
+      background: color-mix(in srgb, var(--yellow) 15%, transparent);
       color: var(--yellow);
     }
 
     .complexity-chip.complexity-hard {
-      background: rgba(242, 87, 87, 0.15);
+      background: color-mix(in srgb, var(--red) 15%, transparent);
       color: var(--red);
     }
 
@@ -1619,17 +1632,17 @@ details.issue-card[open] {
     }
 
     .priority-high .suggest-cat {
-      background: rgba(242, 87, 87, 0.12);
+      background: color-mix(in srgb, var(--red) 12%, transparent);
       color: var(--red)
     }
 
     .priority-medium .suggest-cat {
-      background: rgba(245, 200, 66, 0.12);
+      background: color-mix(in srgb, var(--yellow) 12%, transparent);
       color: var(--yellow)
     }
 
     .priority-low .suggest-cat {
-      background: rgba(34, 212, 123, 0.12);
+      background: color-mix(in srgb, var(--green) 12%, transparent);
       color: var(--green)
     }
 
@@ -1752,11 +1765,11 @@ details.issue-card[open] {
     }
 
     .diff-line-removed {
-      background: rgba(242, 87, 87, 0.13);
+      background: color-mix(in srgb, var(--red) 13%, transparent);
     }
 
     .diff-line-removed .diff-line-num {
-      background: rgba(242, 87, 87, 0.18);
+      background: color-mix(in srgb, var(--red) 18%, transparent);
       color: var(--red);
     }
 
@@ -1765,11 +1778,11 @@ details.issue-card[open] {
     }
 
     .diff-line-added {
-      background: rgba(34, 212, 123, 0.10);
+      background: color-mix(in srgb, var(--green) 10%, transparent);
     }
 
     .diff-line-added .diff-line-num {
-      background: rgba(34, 212, 123, 0.15);
+      background: color-mix(in srgb, var(--green) 15%, transparent);
       color: var(--green);
     }
 
@@ -1800,8 +1813,8 @@ details.issue-card[open] {
       font-weight: 600;
       font-family: var(--font-ui);
       cursor: pointer;
-      border: 1px solid rgba(34, 212, 123, 0.3);
-      background: rgba(34, 212, 123, 0.08);
+      border: 1px solid color-mix(in srgb, var(--green) 30%, transparent);
+      background: color-mix(in srgb, var(--green) 8%, transparent);
       color: var(--green);
       transition: all var(--transition);
       white-space: nowrap;
@@ -1809,7 +1822,7 @@ details.issue-card[open] {
     }
 
     .btn-copy-fix:hover {
-      background: rgba(34, 212, 123, 0.18);
+      background: color-mix(in srgb, var(--green) 18%, transparent);
       border-color: var(--green);
       transform: translateY(-1px);
     }
@@ -2019,7 +2032,7 @@ details.issue-card[open] {
       border-radius: 99px;
       background: var(--bg3);
       color: var(--accent);
-      border: 1px solid rgba(91, 156, 246, 0.2);
+      border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
       flex-shrink: 0;
     }
 
@@ -2033,20 +2046,20 @@ details.issue-card[open] {
     }
     .history-score.score-good,
     .history-issues.issues-clean {
-      background: rgba(34, 212, 123, 0.15);
+      background: color-mix(in srgb, var(--green) 15%, transparent);
       color: var(--green);
-      border: 1px solid rgba(34, 212, 123, 0.25);
+      border: 1px solid color-mix(in srgb, var(--green) 25%, transparent);
     }
     .history-score.score-warn {
-      background: rgba(245, 200, 66, 0.15);
+      background: color-mix(in srgb, var(--yellow) 15%, transparent);
       color: var(--yellow);
-      border: 1px solid rgba(245, 200, 66, 0.25);
+      border: 1px solid color-mix(in srgb, var(--yellow) 25%, transparent);
     }
     .history-score.score-bad,
     .history-issues.issues-exist {
-      background: rgba(242, 87, 87, 0.15);
+      background: color-mix(in srgb, var(--red) 15%, transparent);
       color: var(--red);
-      border: 1px solid rgba(242, 87, 87, 0.25);
+      border: 1px solid color-mix(in srgb, var(--red) 25%, transparent);
     }
 
     .btn-clear {
@@ -2107,6 +2120,11 @@ details.issue-card[open] {
       align-items: center;
       gap: 6px;
       color: var(--text3)
+    }
+
+    #apiDiagnostics {
+      color: var(--text3);
+      font-size: 0.75rem;
     }
 
     .api-dot {
@@ -2375,8 +2393,8 @@ details.issue-card[open] {
 
 /* Unified responsive breakpoints across narrow desktop, tablet, and portrait/landscape mobile */
 @media (max-width: 1024px) {
-  .app { padding: 0 18px 36px; }
-  nav { margin: 0 -18px; padding: 16px 18px; flex-wrap: wrap; gap: 8px 12px; }
+  .app { padding: 0 12px 36px; }
+  nav { margin: 0 -12px; padding: 16px 12px; flex-wrap: wrap; gap: 8px 12px; }
   .workspace { gap: 14px; }
 }
 
@@ -2425,10 +2443,10 @@ details.issue-card[open] {
 @media (max-width: 480px) {
   .summary-stats { gap: 0.75rem; }
   .stat-item { min-width: 70px; }
-  .app { padding: 0 14px 48px; }
+  .app { padding: 0 8px 48px; }
   nav {
-    margin: 0 -14px;
-    padding: 10px 14px;
+    margin: 0 -8px;
+    padding: 10px 8px;
     gap: 8px;
   }
 
@@ -2489,7 +2507,7 @@ details.issue-card[open] {
 .collab-toolbar-btn[aria-expanded="true"] {
   color: var(--text);
   border-color: var(--accent);
-  background: rgba(91, 156, 246, 0.1);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 .collab-status-dot {
@@ -2501,7 +2519,7 @@ details.issue-card[open] {
 
 .collab-status-dot.connected {
   background: var(--green);
-  box-shadow: 0 0 0 4px rgba(34, 212, 123, 0.12);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--green) 12%, transparent);
 }
 
 .collab-user-count {
@@ -2621,7 +2639,7 @@ details.issue-card[open] {
   padding: 9px 12px;
   border-radius: var(--r2);
   border: 1px solid var(--border2);
-  background: rgba(91, 156, 246, 0.12);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
   color: var(--accent);
   cursor: pointer;
   font-weight: 700;
@@ -2650,21 +2668,21 @@ details.issue-card[open] {
 
 .collab-drawer button.collab-retry-btn {
   border-color: var(--orange);
-  background: rgba(245, 146, 62, 0.16);
+  background: color-mix(in srgb, var(--orange) 16%, transparent);
   color: var(--text);
 }
 
 .collab-drawer button.collab-retry-btn:hover:not(:disabled) {
   border-color: var(--orange);
-  background: rgba(245, 146, 62, 0.24);
+  background: color-mix(in srgb, var(--orange) 24%, transparent);
 }
 
 .collab-notice {
   margin-top: 14px;
   padding: 10px 12px;
-  border: 1px solid rgba(245, 146, 62, 0.4);
+  border: 1px solid color-mix(in srgb, var(--orange) 40%, transparent);
   border-radius: var(--r2);
-  background: rgba(245, 146, 62, 0.12);
+  background: color-mix(in srgb, var(--orange) 12%, transparent);
   color: var(--text);
   font-size: 0.78rem;
   line-height: 1.45;
@@ -2853,8 +2871,8 @@ details.issue-card[open] {
 }
 
 .share-btn-primary {
-  border: 1px solid #1d4ed8;
-  background: #1d4ed8;
+  border: 1px solid var(--accent);
+  background: var(--accent);
   color: #ffffff;
 }
 
@@ -2933,17 +2951,17 @@ details.issue-card[open] {
 
 .share-expiry-active {
   color: var(--green);
-  background: rgba(34, 212, 123, 0.12);
+  background: color-mix(in srgb, var(--green) 12%, transparent);
 }
 
 .share-expiry-expiring {
   color: var(--yellow);
-  background: rgba(245, 200, 66, 0.14);
+  background: color-mix(in srgb, var(--yellow) 14%, transparent);
 }
 
 .share-expiry-expired {
   color: var(--red);
-  background: rgba(242, 87, 87, 0.12);
+  background: color-mix(in srgb, var(--red) 12%, transparent);
 }
 
 .share-overview-text {
@@ -3048,8 +3066,8 @@ details.issue-card[open] {
 }
 
 .analysis-status-banner[data-status="running"] {
-  background: rgba(91, 156, 246, 0.12);
-  border-bottom-color: rgba(91, 156, 246, 0.32);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--accent) 32%, transparent);
 }
 
 .analysis-status-banner[data-status="running"] .analysis-status-dot {
@@ -3059,12 +3077,12 @@ details.issue-card[open] {
 
 .analysis-status-banner[data-status="running"] .analysis-status-badge {
   color: var(--accent);
-  border-color: rgba(91, 156, 246, 0.42);
+  border-color: color-mix(in srgb, var(--accent) 42%, transparent);
 }
 
 .analysis-status-banner[data-status="success"] {
-  background: rgba(34, 212, 123, 0.10);
-  border-bottom-color: rgba(34, 212, 123, 0.30);
+  background: color-mix(in srgb, var(--green) 10%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--green) 30%, transparent);
 }
 
 .analysis-status-banner[data-status="success"] .analysis-status-dot {
@@ -3073,12 +3091,12 @@ details.issue-card[open] {
 
 .analysis-status-banner[data-status="success"] .analysis-status-badge {
   color: var(--green);
-  border-color: rgba(34, 212, 123, 0.38);
+  border-color: color-mix(in srgb, var(--green) 38%, transparent);
 }
 
 .analysis-status-banner[data-status="error"] {
-  background: rgba(242, 87, 87, 0.10);
-  border-bottom-color: rgba(242, 87, 87, 0.36);
+  background: color-mix(in srgb, var(--red) 10%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--red) 36%, transparent);
 }
 
 .analysis-status-banner[data-status="error"] .analysis-status-dot {
@@ -3087,7 +3105,7 @@ details.issue-card[open] {
 
 .analysis-status-banner[data-status="error"] .analysis-status-badge {
   color: var(--red);
-  border-color: rgba(242, 87, 87, 0.42);
+  border-color: color-mix(in srgb, var(--red) 42%, transparent);
 }
 
 @keyframes analysisStatusPulse {
@@ -3220,10 +3238,190 @@ details.issue-card[open] {
   .command-search-wrap {
     padding: 14px;
   }
-
   .command-list {
     padding: 8px;
   }
+}
+
+.account-dialog {
+  width: min(460px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  border: 1px solid var(--border2);
+  border-radius: 16px;
+  color: var(--text);
+  background: var(--bg2);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.48);
+}
+
+.account-dialog [hidden] {
+  display: none !important;
+}
+
+.account-dialog::backdrop {
+  background: rgba(3, 7, 18, 0.68);
+  backdrop-filter: blur(5px);
+}
+
+.account-dialog-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.account-dialog-header h2 {
+  margin: 3px 0 0;
+  font: 800 1.25rem var(--font-disp);
+}
+
+.account-kicker {
+  color: var(--accent);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.account-close {
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: var(--text2);
+  background: var(--bg);
+  cursor: pointer;
+}
+
+.account-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 14px 20px 0;
+}
+
+.account-tabs button {
+  min-height: 38px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text2);
+  background: var(--bg);
+  cursor: pointer;
+}
+
+.account-tabs button[aria-selected="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg));
+}
+
+.account-form {
+  display: grid;
+  gap: 9px;
+  padding: 16px 20px 20px;
+}
+
+.account-form label {
+  color: var(--text2);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.account-form input {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--border2);
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--bg);
+}
+
+.account-form .btn {
+  margin-top: 5px;
+}
+
+.account-dashboard {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+}
+
+.account-profile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.account-profile > div {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.account-profile strong,
+.account-profile span {
+  overflow-wrap: anywhere;
+}
+
+.account-profile > div span {
+  color: var(--text3);
+  font-size: 0.75rem;
+}
+
+.account-avatar {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--on-accent);
+  background: var(--accent);
+  font-weight: 800;
+}
+
+.account-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.account-stats div {
+  display: grid;
+  gap: 4px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.account-stats strong {
+  font: 800 1.25rem var(--font-disp);
+}
+
+.account-stats span {
+  color: var(--text2);
+  font-size: 0.75rem;
+}
+
+.account-logout {
+  color: var(--red) !important;
+  border-color: color-mix(in srgb, var(--red) 35%, var(--border)) !important;
+}
+
+.account-status {
+  min-height: 34px;
+  padding: 0 20px 16px;
+  color: var(--text2);
+  font-size: 0.78rem;
+}
+
+.account-status[data-state="error"] {
+  color: var(--red);
 }
 
 @media (max-width: 640px) {
@@ -3240,8 +3438,274 @@ details.issue-card[open] {
   }
 }
 
+.community-section {
+  margin: 56px 0 24px;
+  scroll-margin-top: 100px;
+}
+
+.community-intro {
+  max-width: 720px;
+  margin: 0 auto 28px;
+  text-align: center;
+}
+
+.community-kicker {
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.community-intro h2 {
+  margin: 8px 0;
+  font: 800 clamp(1.8rem, 4vw, 2.6rem)/1.15 var(--font-disp);
+  letter-spacing: -0.035em;
+}
+
+.community-intro p,
+.community-card p,
+.community-note {
+  color: var(--text2);
+}
+
+.community-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.community-marquee-toolbar {
+  display: flex;
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+}
+
+.community-card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--bg2);
+  box-shadow: var(--shadow2);
+}
+
+.community-motion-toggle {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border2);
+  border-radius: 999px;
+  background: var(--bg2);
+  color: var(--text2);
+  font: 600 0.78rem var(--font-ui);
+  cursor: pointer;
+  transition: background var(--transition), border-color var(--transition), color var(--transition);
+}
+
+.community-motion-toggle:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.community-motion-toggle:disabled {
+  cursor: default;
+  opacity: 0.8;
+}
+
+.community-status {
+  min-height: 44px;
+  padding: 12px 20px 4px;
+  color: var(--text2);
+  font-size: 0.82rem;
+}
+
+.community-status[data-state="error"] {
+  color: var(--red);
+}
+
+.community-marquee {
+  width: 100%;
+  overflow: hidden;
+  padding: 12px 0 18px;
+}
+
+.community-marquee-content {
+  display: flex;
+  width: max-content;
+  gap: 16px;
+  animation: communityMarquee 64s linear infinite;
+  will-change: transform;
+}
+
+.community-marquee-content[data-ready="false"] {
+  animation: none;
+}
+
+.community-marquee-group {
+  display: flex;
+  flex: 0 0 max-content;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.community-marquee-clone,
+.community-marquee-repeat {
+  pointer-events: none;
+}
+
+.community-marquee:hover .community-marquee-content,
+.community-marquee:focus-within .community-marquee-content {
+  animation-play-state: paused;
+}
+
+html[data-community-motion="paused"] .community-marquee {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+html[data-community-motion="paused"] .community-marquee-content {
+  animation: none;
+  transform: none;
+}
+
+html[data-community-motion="paused"] .community-marquee-clone,
+html[data-community-motion="paused"] .community-marquee-repeat {
+  display: none;
+}
+
+@keyframes communityMarquee {
+  to {
+    transform: translateX(calc(-50% - 8px));
+  }
+}
+
+.community-contributors {
+  display: flex;
+  width: max-content;
+  gap: 10px;
+  padding: 0 16px;
+}
+
+.community-contributor {
+  display: flex;
+  flex: 0 0 145px;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  padding: 14px 8px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  color: var(--text);
+  text-align: center;
+  text-decoration: none;
+  transition: border-color var(--transition), transform var(--transition), background var(--transition);
+}
+
+.community-contributor:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+  background: var(--bg3);
+}
+
+.community-contributors-track {
+  animation-direction: reverse;
+}
+
+.community-avatar,
+.community-avatar-fallback {
+  display: grid;
+  width: 52px;
+  height: 52px;
+  flex: 0 0 52px;
+  place-items: center;
+  border-radius: 50%;
+}
+
+.community-avatar {
+  object-fit: cover;
+  border: 2px solid var(--border2);
+}
+
+.community-avatar-fallback {
+  background: var(--bg3);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.community-contributor-name {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+@media (max-width: 820px) {
+  .community-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .community-marquee-toolbar {
+    justify-content: flex-start;
+  }
+
+  .community-contributor {
+    flex-basis: 132px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .community-marquee {
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+
+  .community-marquee-content {
+    animation: none;
+    transform: none;
+    will-change: auto;
+  }
+
+  .community-marquee-clone,
+  .community-marquee-repeat {
+    display: none;
+  }
+}
+
+body,
+nav,
+.panel,
+.feat-pill,
+.community-card,
+input,
+select,
+textarea,
+dialog,
+.btn-secondary,
+.theme-btn {
+  transition:
+    background-color var(--transition),
+    color var(--transition),
+    border-color var(--transition),
+    box-shadow var(--transition),
+    transform var(--transition);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
 </style>
-<link rel="icon" href="data:,">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 </head>
 <body>
@@ -3279,8 +3743,24 @@ details.issue-card[open] {
           </svg>
           <span data-i18n="nav_api_docs">API Docs</span>
         </a>
-        <button class="theme-btn" id="themeToggle" title="Toggle theme" data-i18n-title="btn_toggle_theme" data-i18n-aria-label="btn_toggle_theme" aria-label="Toggle dark mode"
-          aria-pressed="false">
+        <a href="#community" class="nav-link" aria-label="Community and contributors">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+            <circle cx="9" cy="7" r="4" />
+            <path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+          </svg>
+          <span>Community</span>
+        </a>
+        <button class="theme-btn" id="accountOpen" type="button" title="Account and dashboard"
+          aria-label="Open account and dashboard">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" aria-hidden="true">
+            <path d="M20 21a8 8 0 0 0-16 0" />
+            <circle cx="12" cy="7" r="4" />
+          </svg>
+        </button>
+        <button class="theme-btn" id="themeToggle" type="button" title="Theme preference"
+          aria-label="Theme preference" aria-pressed="mixed">
           <svg id="themeIcon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             stroke-width="2" aria-hidden="true">
             <circle cx="12" cy="12" r="5" />
@@ -3494,6 +3974,7 @@ details.issue-card[open] {
           <button class="icon-btn" id="export-pdf-btn" title="Export as PDF"  aria-label="Export analysis results as PDF">📄</button>
           <button class="icon-btn" id="export-md-btn" title="Export as Markdown" aria-label="Export analysis results as Markdown">📝</button>
           <button class="icon-btn" id="export-txt-btn" type="button" title="Copy plain text summary" aria-label="Copy plain text summary">📋</button>
+          <button class="icon-btn" id="export-sbom-btn" type="button" title="Export dependency inventory as CycloneDX SBOM" aria-label="Export dependency inventory as CycloneDX SBOM" style="display:none">📦</button>
         </div>
 
       </div>
@@ -3753,6 +4234,48 @@ cursor:pointer;
       </div>
     </div>
 
+    <section class="api-config-row" aria-label="API connection settings">
+      <div class="api-config-inner">
+        <label class="sr-only" for="apiUrl" data-i18n="api_url_label">API base URL</label>
+        <input id="apiUrl" type="url" autocomplete="url" inputmode="url"
+          placeholder="https://qyverixai.onrender.com" data-i18n-placeholder="api_url_placeholder"
+          aria-describedby="apiDiagnostics">
+        <div class="api-status" role="status" aria-live="polite">
+          <span class="api-dot" id="apiDot" aria-hidden="true"></span>
+          <span id="apiStatusText" data-status="disconnected" data-i18n="api_status_disconnected">Disconnected</span>
+        </div>
+        <button class="btn btn-secondary" id="pingBtn" type="button" data-i18n="btn_ping">Ping</button>
+      </div>
+      <div id="apiDiagnostics" role="status" aria-live="polite" data-i18n="api_diagnostics_idle">
+        Run Ping to check API and database readiness.
+      </div>
+    </section>
+
+    <section class="community-section" id="community" aria-labelledby="communityTitle">
+      <div class="community-intro">
+        <span class="community-kicker">Open source, together</span>
+        <h2 id="communityTitle">Find a place to contribute</h2>
+        <p>Meet the people contributing to the project.</p>
+      </div>
+
+      <div class="community-grid">
+        <div class="community-marquee-toolbar">
+          <button class="community-motion-toggle" id="communityMotionToggle" type="button" aria-pressed="false" aria-describedby="communityMotionDescription">Pause motion</button>
+          <span class="sr-only" id="communityMotionDescription">Pause or resume the moving contributor list. Motion is disabled when your system requests reduced motion.</span>
+        </div>
+
+        <section class="community-card" aria-label="Community contributor profiles">
+          <div class="community-status" id="communityContributorsStatus" role="status" aria-live="polite">Loading public GitHub contributor profiles…</div>
+          <div class="community-marquee" role="region" aria-label="Community contributor profile feed">
+            <div class="community-marquee-content community-contributors-track" id="communityContributorsTrack" data-ready="false">
+              <div class="community-contributors community-marquee-group" id="communityContributorsList" aria-busy="false"></div>
+              <div class="community-contributors community-marquee-group community-marquee-clone" id="communityContributorsClone" aria-hidden="true" inert></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+
   </div><!-- /app -->
 
   <dialog class="command-palette" id="commandPalette" aria-labelledby="commandPaletteTitle">
@@ -3776,6 +4299,54 @@ cursor:pointer;
     </div>
   </dialog>
 
+  <dialog class="account-dialog" id="accountDialog" aria-labelledby="accountDialogTitle">
+    <div class="account-dialog-header">
+      <div>
+        <span class="account-kicker">User dashboard</span>
+        <h2 id="accountDialogTitle">Account</h2>
+      </div>
+      <button class="account-close" id="accountClose" type="button" aria-label="Close account dialog">✕</button>
+    </div>
+
+    <div id="accountSignedOut">
+      <div class="account-tabs" role="tablist" aria-label="Account mode">
+        <button type="button" id="accountLoginTab" role="tab" aria-selected="true">Sign in</button>
+        <button type="button" id="accountSignupTab" role="tab" aria-selected="false">Create account</button>
+      </div>
+      <form class="account-form" id="accountLoginForm">
+        <label for="accountLoginEmail">Email</label>
+        <input id="accountLoginEmail" type="email" autocomplete="email" required>
+        <label for="accountLoginPassword">Password</label>
+        <input id="accountLoginPassword" type="password" autocomplete="current-password" minlength="8" required>
+        <button class="btn btn-primary" type="submit">Sign in</button>
+      </form>
+      <form class="account-form" id="accountSignupForm" hidden>
+        <label for="accountSignupEmail">Email</label>
+        <input id="accountSignupEmail" type="email" autocomplete="email" required>
+        <label for="accountSignupPassword">Password</label>
+        <input id="accountSignupPassword" type="password" autocomplete="new-password" minlength="8" required>
+        <button class="btn btn-primary" type="submit">Create account</button>
+      </form>
+    </div>
+
+    <div class="account-dashboard" id="accountSignedIn" hidden>
+      <div class="account-profile">
+        <span class="account-avatar" aria-hidden="true">U</span>
+        <div>
+          <strong id="accountEmail">Signed in</strong>
+          <span id="accountUserId">User dashboard</span>
+        </div>
+      </div>
+      <div class="account-stats">
+        <div><strong id="accountHistoryCount">—</strong><span>Saved analyses</span></div>
+        <div><strong id="accountFavoriteCount">—</strong><span>Favorites</span></div>
+      </div>
+      <button class="btn btn-secondary" id="accountRefresh" type="button">Refresh dashboard</button>
+      <button class="btn account-logout" id="accountLogout" type="button">Sign out</button>
+    </div>
+    <div class="account-status" id="accountStatus" role="status" aria-live="polite"></div>
+  </dialog>
+
     <!-- ── FOOTER ─────────────────────────────────────────────────── -->
     <footer>
       <div class="app" style="display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start;justify-content:space-between;">
@@ -3794,7 +4365,7 @@ cursor:pointer;
           <form id="digestForm" style="display:flex;flex-wrap:wrap;gap:6px;">
             <input type="email" id="digestEmail" placeholder="your@email.com" required
                    style="flex:1 1 180px;min-width:0;padding:7px 10px;font-size:0.8rem;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--fg);">
-            <button type="submit" id="digestBtn" style="padding:7px 14px;font-size:0.8rem;font-weight:600;background:#1d4ed8;color:#fff;border:none;border-radius:6px;cursor:pointer;">Subscribe</button>
+            <button type="submit" id="digestBtn" style="padding:7px 14px;font-size:0.8rem;font-weight:600;background:var(--accent);color:var(--on-accent);border:none;border-radius:6px;cursor:pointer;">Subscribe</button>
           </form>
           <p style="margin:6px 0 0;font-size:0.7rem;color:var(--muted);">Get a Sunday email with your weekly analysis stats.</p>
         </div>
@@ -3849,11 +4420,20 @@ cursor:pointer;
           ctrl_enter_hint: "Ctrl+Enter to analyze",
           mode_full: "Full",
           mode_debug: "Debug",
+          api_url_label: "API base URL",
           api_url_placeholder: "https://qyverixai.onrender.com",
           api_status_disconnected: "Disconnected",
           api_status_connected: "Connected",
           api_status_unreachable: "Unreachable",
           api_status_error: "Error {status}",
+          api_diagnostics_idle: "Run Ping to check API and database readiness.",
+          api_diagnostics_checking: "Checking API and database readiness…",
+          api_diagnostics_quiet_success: "API responded in {latency} ms. Click Ping for readiness details.",
+          api_diagnostics_ready: "API {api} ms · database ready ({database} ms)",
+          api_diagnostics_degraded: "API {api} ms · database not ready: {reason}",
+          api_diagnostics_unavailable: "API responded, but readiness could not be checked.",
+          api_diagnostics_http_error: "API responded with HTTP {status}.",
+          api_diagnostics_unreachable: "API could not be reached.",
           btn_ping: "Ping",
           btn_analyze_code: "Analyze Code",
           btn_analyzing: "Analyzing...",
@@ -3907,6 +4487,7 @@ cursor:pointer;
           toast_code_copied: "Code copied!",
           toast_api_reachable: "API is reachable",
           toast_api_unreachable: "Cannot reach API. Check the URL.",
+          toast_api_degraded: "API is reachable, but backend readiness check failed.",
           toast_please_paste: "Please paste some code first.",
           toast_saved_favorites: "Saved to favorites",
           toast_report_downloaded: "Report downloaded",
@@ -3931,7 +4512,10 @@ cursor:pointer;
           btn_upload: "Upload file",
           btn_save_favorites: "Save to favorites",
           btn_download_results: "Download results",
-          btn_toggle_theme: "Toggle theme",
+          theme_mode_system: "System",
+          theme_mode_light: "Light",
+          theme_mode_dark: "Dark",
+          btn_theme_cycle: "Theme: {current}. Next: {next}.",
           analyze_btn_title: "Analyze Code (Ctrl+Enter)",
           meta_lines: "{count} lines",
           meta_functions: "{count} functions",
@@ -3979,11 +4563,20 @@ cursor:pointer;
           ctrl_enter_hint: "பகுப்பாய்வு செய்ய Ctrl+Enter அழுத்தவும்",
           mode_full: "முழுமையான",
           mode_debug: "பிழைத்திருத்தம்",
+          api_url_label: "API முகவரி",
           api_url_placeholder: "https://qyverixai.onrender.com",
           api_status_disconnected: "இணைப்பு துண்டிக்கப்பட்டது",
           api_status_connected: "இணைக்கப்பட்டது",
           api_status_unreachable: "அடைய முடியாதது",
           api_status_error: "பிழை {status}",
+          api_diagnostics_idle: "API மற்றும் தரவுத்தளத் தயார்நிலையைச் சரிபார்க்க Ping அழுத்தவும்.",
+          api_diagnostics_checking: "API மற்றும் தரவுத்தளத் தயார்நிலை சரிபார்க்கப்படுகிறது…",
+          api_diagnostics_quiet_success: "API {latency} ms-இல் பதிலளித்தது. தயார்நிலை விவரங்களுக்கு Ping அழுத்தவும்.",
+          api_diagnostics_ready: "API {api} ms · தரவுத்தளம் தயாராக உள்ளது ({database} ms)",
+          api_diagnostics_degraded: "API {api} ms · தரவுத்தளம் தயாராக இல்லை: {reason}",
+          api_diagnostics_unavailable: "API பதிலளித்தது; ஆனால் தயார்நிலையைச் சரிபார்க்க முடியவில்லை.",
+          api_diagnostics_http_error: "API HTTP {status} பிழையுடன் பதிலளித்தது.",
+          api_diagnostics_unreachable: "API-ஐ அணுக முடியவில்லை.",
           btn_ping: "பிங்",
           btn_analyze_code: "குறியீட்டை பகுப்பாய்",
           desktop_hint: "(Ctrl+Enter)",
@@ -4020,6 +4613,7 @@ cursor:pointer;
           toast_code_copied: "குறியீடு நகலெடுக்கப்பட்டது!",
           toast_api_reachable: "ஏபிஐ அணுகக்கூடியது",
           toast_api_unreachable: "ஏபிஐ-ஐ அணுக முடியவில்லை. முகவரியைச் சரிபார்க்கவும்.",
+          toast_api_degraded: "ஏபிஐ அணுகக்கூடியது, ஆனால் backend தயார்நிலை சரிபார்ப்பு தோல்வியடைந்தது.",
           toast_please_paste: "தயவுசெய்து முதலில் குறியீட்டை ஒட்டவும்.",
           toast_saved_favorites: "பிடித்தவற்றில் சேமிக்கப்பட்டது",
           toast_report_downloaded: "அறிக்கை பதிவிறக்கம் செய்யப்பட்டது",
@@ -4044,7 +4638,10 @@ cursor:pointer;
           btn_upload: "கோப்பைப் பதிவேற்று",
           btn_save_favorites: "பிடித்தவற்றில் சேமி",
           btn_download_results: "முடிவுகளைப் பதிவிறக்கு",
-          btn_toggle_theme: "தீம் மாற்று",
+          theme_mode_system: "அமைப்பு",
+          theme_mode_light: "ஒளி",
+          theme_mode_dark: "இருள்",
+          btn_theme_cycle: "தீம்: {current}. அடுத்து: {next}.",
           analyze_btn_title: "குறியீட்டை பகுப்பாய் (Ctrl+Enter)",
           meta_lines: "{count} வரிகள்",
           meta_functions: "{count} செயல்பாடுகள்",
@@ -4092,11 +4689,20 @@ cursor:pointer;
           ctrl_enter_hint: "विश्लेषण करने के लिए Ctrl+Enter दबाएं",
           mode_full: "पूर्ण",
           mode_debug: "डीबग",
+          api_url_label: "API URL",
           api_url_placeholder: "https://qyverixai.onrender.com",
           api_status_disconnected: "डिस्कनेक्टेड",
           api_status_connected: "कनेक्टेड",
           api_status_unreachable: "पहुंच से बाहर",
           api_status_error: "त्रुटि {status}",
+          api_diagnostics_idle: "API और डेटाबेस की तत्परता जांचने के लिए Ping दबाएं।",
+          api_diagnostics_checking: "API और डेटाबेस की तत्परता जांची जा रही है…",
+          api_diagnostics_quiet_success: "API ने {latency} ms में जवाब दिया। तत्परता विवरण के लिए Ping दबाएं।",
+          api_diagnostics_ready: "API {api} ms · डेटाबेस तैयार ({database} ms)",
+          api_diagnostics_degraded: "API {api} ms · डेटाबेस तैयार नहीं: {reason}",
+          api_diagnostics_unavailable: "API ने जवाब दिया, लेकिन तत्परता जांच नहीं हो सकी।",
+          api_diagnostics_http_error: "API ने HTTP {status} के साथ जवाब दिया।",
+          api_diagnostics_unreachable: "API तक पहुंच नहीं हो सकी।",
           btn_ping: "पिंग",
           btn_analyze_code: "कोड का विश्लेषण करें",
           desktop_hint: "(Ctrl+Enter)",
@@ -4133,6 +4739,7 @@ cursor:pointer;
           toast_code_copied: "कोड कॉपी किया गया!",
           toast_api_reachable: "एपीआई पहुंच योग्य है",
           toast_api_unreachable: "एपीआई तक नहीं पहुंचा जा सकता। यूआरएल की जांच करें।",
+          toast_api_degraded: "API पहुंच योग्य है, लेकिन backend तत्परता जांच विफल रही।",
           toast_please_paste: "कृपया पहले कुछ कोड पेस्ट करें।",
           toast_saved_favorites: "पसंदीदा में सहेजा गया",
           toast_report_downloaded: "रिपोर्ट डाउनलोड हो गई",
@@ -4157,7 +4764,10 @@ cursor:pointer;
           btn_upload: "फ़ाइल अपलोड करें",
           btn_save_favorites: "पसंदीदा में सहेजें",
           btn_download_results: "परिणाम डाउनलोड करें",
-          btn_toggle_theme: "थीम बदलें",
+          theme_mode_system: "सिस्टम",
+          theme_mode_light: "लाइट",
+          theme_mode_dark: "डार्क",
+          btn_theme_cycle: "थीम: {current}। अगला: {next}।",
           analyze_btn_title: "कोड का विश्लेषण करें (Ctrl+Enter)",
           meta_lines: "{count} पंक्तियाँ",
           meta_functions: "{count} फ़ंक्शन",
@@ -4205,11 +4815,20 @@ cursor:pointer;
           ctrl_enter_hint: "Ctrl+Enter pour analyser",
           mode_full: "Complet",
           mode_debug: "Débogage",
+          api_url_label: "URL de l’API",
           api_url_placeholder: "https://qyverixai.onrender.com",
           api_status_disconnected: "Déconnecté",
           api_status_connected: "Connecté",
           api_status_unreachable: "Inaccessible",
           api_status_error: "Erreur {status}",
+          api_diagnostics_idle: "Cliquez sur Ping pour vérifier l’API et la base de données.",
+          api_diagnostics_checking: "Vérification de l’API et de la base de données…",
+          api_diagnostics_quiet_success: "L’API a répondu en {latency} ms. Cliquez sur Ping pour les détails.",
+          api_diagnostics_ready: "API {api} ms · base de données prête ({database} ms)",
+          api_diagnostics_degraded: "API {api} ms · base de données indisponible : {reason}",
+          api_diagnostics_unavailable: "L’API a répondu, mais l’état de préparation n’a pas pu être vérifié.",
+          api_diagnostics_http_error: "L’API a répondu avec le statut HTTP {status}.",
+          api_diagnostics_unreachable: "L’API est inaccessible.",
           btn_ping: "Ping",
           btn_analyze_code: "Analyser le code",
           desktop_hint: "(Ctrl+Enter)",
@@ -4246,6 +4865,7 @@ cursor:pointer;
           toast_code_copied: "Code copié !",
           toast_api_reachable: "L'API est accessible",
           toast_api_unreachable: "Impossible de joindre l'API. Vérifiez l'URL.",
+          toast_api_degraded: "L’API est accessible, mais la vérification de disponibilité a échoué.",
           toast_please_paste: "Veuillez d'abord coller du code.",
           toast_saved_favorites: "Enregistré dans les favoris",
           toast_report_downloaded: "Rapport téléchargé",
@@ -4270,7 +4890,10 @@ cursor:pointer;
           btn_upload: "Télécharger le fichier",
           btn_save_favorites: "Enregistrer dans les favoris",
           btn_download_results: "Télécharger les résultats",
-          btn_toggle_theme: "Changer le thème",
+          theme_mode_system: "Système",
+          theme_mode_light: "Clair",
+          theme_mode_dark: "Sombre",
+          btn_theme_cycle: "Thème : {current}. Suivant : {next}.",
           analyze_btn_title: "Analyser le code (Ctrl+Enter)",
           meta_lines: "{count} lignes",
           meta_functions: "{count} fonctions",
@@ -4347,6 +4970,7 @@ cursor:pointer;
       let selectedMode = VALID_MODES.includes(savedMode) ? savedMode : 'analyze';
       let selectedZipFile = null;
       let appLang = readStorageValue('qyx_lang', 'en');
+      let apiDiagnosticsState = { key: 'api_diagnostics_idle', values: {} };
 
       /* ═══════════════════════════════════════════════════════════════
          DOM REFS
@@ -4360,6 +4984,7 @@ cursor:pointer;
       const apiUrlInput = document.getElementById('apiUrl');
       const apiDot = document.getElementById('apiDot');
       const apiStatusText = document.getElementById('apiStatusText');
+      const apiDiagnostics = document.getElementById('apiDiagnostics');
       const historyList = document.getElementById('historyList');
       const favList = document.getElementById('favList');
       const resultActions = document.getElementById('resultActions');
@@ -4405,7 +5030,8 @@ cursor:pointer;
         downloadBtn: 'Download analysis results',
         'export-pdf-btn': 'Export analysis as PDF',
         'export-md-btn': 'Export analysis as Markdown',
-        'export-txt-btn': 'Copy plain text summary'
+        'export-txt-btn': 'Copy plain text summary',
+        'export-sbom-btn': 'Export dependency inventory as CycloneDX SBOM'
       };
 
       Object.entries(resultActionLabels).forEach(([id, label]) => {
@@ -4416,8 +5042,19 @@ cursor:pointer;
       /* ═══════════════════════════════════════════════════════════════
          THEME
       ═══════════════════════════════════════════════════════════════ */
-      // dark mode → moon, light mode → sun
-      function setThemeIcon(theme) {
+      const systemColorScheme = window.matchMedia('(prefers-color-scheme: dark)');
+
+      function getNextThemePreference(preference) {
+        const systemDark = systemColorScheme.matches;
+        if (preference === 'system') return systemDark ? 'light' : 'dark';
+        if (preference === (systemDark ? 'light' : 'dark')) {
+          return systemDark ? 'dark' : 'light';
+        }
+        return 'system';
+      }
+
+      // The icon follows the effective theme; its label describes the preference cycle.
+      function setThemeIcon(theme, preference) {
         const icon = document.getElementById('themeIcon');
         if (!icon) return;
         if (theme === 'dark') {
@@ -4426,26 +5063,42 @@ cursor:pointer;
           icon.innerHTML = '<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>';
         }
         const btn = document.getElementById('themeToggle');
-        btn.setAttribute('aria-label', theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
-        btn.setAttribute('aria-pressed', theme === 'light' ? 'true' : 'false');
+        const nextPreference = getNextThemePreference(preference);
+        const label = getTranslation('btn_theme_cycle')
+          .replace('{current}', getTranslation(`theme_mode_${preference}`))
+          .replace('{next}', getTranslation(`theme_mode_${nextPreference}`));
+        btn.setAttribute('aria-label', label);
+        btn.setAttribute('title', label);
+        btn.setAttribute(
+          'aria-pressed',
+          preference === 'system' ? 'mixed' : theme === 'dark' ? 'true' : 'false',
+        );
       }
 
-      const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-
-      function loadTheme() {
-        const theme = readStorageValue('qyx_theme') || (systemDark ? 'dark' : 'light');
-        document.documentElement.setAttribute('data-theme', theme);
-        setThemeIcon(theme);
+      function applyThemePreference(preference, persistPreference = false) {
+        const validPreference = ['system', 'light', 'dark'].includes(preference)
+          ? preference
+          : 'system';
+        const effectiveTheme = validPreference === 'system'
+          ? (systemColorScheme.matches ? 'dark' : 'light')
+          : validPreference;
+        document.documentElement.setAttribute('data-theme', effectiveTheme);
+        document.documentElement.setAttribute('data-theme-preference', validPreference);
+        if (persistPreference) writeStorageValue('qyx_theme', validPreference);
+        setThemeIcon(effectiveTheme, validPreference);
       }
 
-      loadTheme();
+      applyThemePreference(readStorageValue('qyx_theme', 'system'));
 
       document.getElementById('themeToggle').addEventListener('click', () => {
-        const cur = document.documentElement.getAttribute('data-theme');
-        const next = cur === 'dark' ? 'light' : 'dark';
-        document.documentElement.setAttribute('data-theme', next);
-        writeStorageValue('qyx_theme', next);
-        setThemeIcon(next);
+        const preference = document.documentElement.getAttribute('data-theme-preference') || 'system';
+        applyThemePreference(getNextThemePreference(preference), true);
+      });
+
+      systemColorScheme.addEventListener('change', () => {
+        if (document.documentElement.getAttribute('data-theme-preference') === 'system') {
+          applyThemePreference('system');
+        }
       });
 
       /* ═══════════════════════════════════════════════════════════════
@@ -4492,6 +5145,9 @@ cursor:pointer;
         });
 
         syncApiStatusText();
+        updateApiDiagnostics(apiDiagnosticsState.key, apiDiagnosticsState.values);
+        const themePreference = document.documentElement.getAttribute('data-theme-preference') || 'system';
+        setThemeIcon(document.documentElement.getAttribute('data-theme') || 'light', themePreference);
         setAnalysisStatus(analysisStatusInput.state, analysisStatusInput);
         updateEditor();
         fetchHistory();
@@ -4965,19 +5621,87 @@ cursor:pointer;
       /* ═══════════════════════════════════════════════════════════════
          API PING
       ═══════════════════════════════════════════════════════════════ */
+      const pingBtn = document.getElementById('pingBtn');
+
+      function formatApiDiagnostic(key, values) {
+        return Object.entries(values).reduce(
+          (message, [name, value]) => message.replace(`{${name}}`, String(value)),
+          getTranslation(key),
+        );
+      }
+
+      function updateApiDiagnostics(key, values = {}) {
+        apiDiagnosticsState = { key, values };
+        if (apiDiagnostics) {
+          apiDiagnostics.textContent = formatApiDiagnostic(key, values);
+        }
+      }
+
+      async function showApiReadiness(base, apiLatencyMs) {
+        const startedAt = performance.now();
+        try {
+          const { response, baseUsed, fallbackUsed } = await fetchWithApiFallback(
+            base,
+            '/healthz/ready',
+            { timeoutMs: 5000 },
+          );
+          if (fallbackUsed) persistApiBase(baseUsed);
+
+          const readiness = await response.json();
+          const database = readiness?.checks?.database;
+          if (response.ok && readiness?.status === 'ok' && database?.ok === true) {
+            const databaseLatencyMs = Number.isFinite(database.elapsed_ms)
+              ? Math.round(database.elapsed_ms)
+              : Math.round(performance.now() - startedAt);
+            updateApiDiagnostics('api_diagnostics_ready', {
+              api: apiLatencyMs,
+              database: databaseLatencyMs,
+            });
+            toast(getTranslation('toast_api_reachable'), 'success');
+            return;
+          }
+
+          const reason = typeof database?.error === 'string'
+            ? database.error.slice(0, 200)
+            : response.ok
+              ? 'readiness details unavailable'
+              : `HTTP ${response.status}`;
+          updateApiDiagnostics('api_diagnostics_degraded', {
+            api: apiLatencyMs,
+            reason,
+          });
+          toast(getTranslation('toast_api_degraded'), 'error');
+        } catch (error) {
+          console.warn('[QyverixAI ping] API readiness check failed:', error?.message || error);
+          updateApiDiagnostics('api_diagnostics_unavailable');
+          toast(getTranslation('toast_api_degraded'), 'error');
+        }
+      }
+
       async function pingApi({ notify = false } = {}) {
         if (!apiUrlInput || !apiStatusText) return;
         const base = getApiBase();
+        if (notify && pingBtn) {
+          pingBtn.disabled = true;
+          pingBtn.setAttribute('aria-busy', 'true');
+        }
+        if (notify) updateApiDiagnostics('api_diagnostics_checking');
         try {
+          const startedAt = performance.now();
           const { response: r, baseUsed, fallbackUsed } = await fetchWithApiFallback(base, '/health', { timeoutMs: 5000 });
+          const apiLatencyMs = Math.round(performance.now() - startedAt);
           if (fallbackUsed) persistApiBase(baseUsed);
           if (r.ok) {
             apiDot?.classList.add('connected');
             apiStatusText.dataset.status = 'connected';
             delete apiStatusText.dataset.statusCode;
             syncApiStatusText();
-            if (notify) {
-              toast(getTranslation('toast_api_reachable'), 'success');
+            if (!notify) {
+              updateApiDiagnostics('api_diagnostics_quiet_success', {
+                latency: apiLatencyMs,
+              });
+            } else if (notify) {
+              await showApiReadiness(baseUsed, apiLatencyMs);
             }
           } else {
             const errInfo = await parseResponseError(r, 'Health check failed');
@@ -4986,6 +5710,7 @@ cursor:pointer;
             apiStatusText.dataset.status = 'error';
             apiStatusText.dataset.statusCode = String(r.status);
             syncApiStatusText();
+            updateApiDiagnostics('api_diagnostics_http_error', { status: r.status });
             if (notify) {
               toast(errInfo.message, 'error');
             }
@@ -4997,6 +5722,7 @@ cursor:pointer;
           apiStatusText.dataset.status = 'unreachable';
           delete apiStatusText.dataset.statusCode;
           syncApiStatusText();
+          updateApiDiagnostics('api_diagnostics_unreachable');
           if (notify) {
             if (classified.kind === 'timeout') {
               toast(classified.message, 'error');
@@ -5004,9 +5730,13 @@ cursor:pointer;
               toast(getTranslation('toast_api_unreachable'), 'error');
             }
           }
+        } finally {
+          if (notify && pingBtn) {
+            pingBtn.disabled = false;
+            pingBtn.removeAttribute('aria-busy');
+          }
         }
       }
-      const pingBtn = document.getElementById('pingBtn');
       if (pingBtn) pingBtn.addEventListener('click', () => pingApi({ notify: true }));
 
       // Auto-ping on load
@@ -5170,6 +5900,7 @@ cursor:pointer;
          RENDER RESULTS
       ═══════════════════════════════════════════════════════════════ */
       function renderResults(result, code) {
+        document.getElementById('export-sbom-btn').style.display = 'none';
         ['explainResult', 'debugResult', 'suggestResult'].forEach(id => {
           document.getElementById(id).removeAttribute('aria-busy');
         });
@@ -5247,6 +5978,10 @@ cursor:pointer;
   `;
 }
       function renderZipResults(project) {
+        const sbomButton = document.getElementById('export-sbom-btn');
+        sbomButton.style.display = project.cyclonedx_sbom?.components?.length
+          ? 'inline-flex'
+          : 'none';
         ['explainResult', 'debugResult', 'suggestResult'].forEach(id => {
           document.getElementById(id).removeAttribute('aria-busy');
         });
@@ -5302,6 +6037,24 @@ cursor:pointer;
         const skipped = project.skipped_files.length
           ? `<div class="zip-skipped">Skipped: ${project.skipped_files.map(escHtml).join(', ')}</div>`
           : '';
+        const dependencies = Array.isArray(project.dependencies) ? project.dependencies : [];
+        const dependencyOverview = dependencies.length
+          ? `<details class="zip-file-card">
+              <summary>
+                <span class="zip-file-name">Dependency inventory</span>
+                <span class="zip-file-meta">${dependencies.length} pinned package${dependencies.length === 1 ? '' : 's'}</span>
+              </summary>
+              <div class="zip-file-body">
+                <div class="zip-mini-grid">${dependencies.slice(0, 40).map(dependency => `
+                  <span>${escHtml(dependency.name)}@${escHtml(dependency.version)} · ${escHtml(dependency.ecosystem)}</span>
+                `).join('')}</div>
+                ${dependencies.length > 40 ? `<p>${dependencies.length - 40} more package(s) included in the SBOM export.</p>` : ''}
+                <p class="zip-skipped">Optional check: clicking below sends package names, exact versions, and ecosystems to OSV.dev. Source code is not sent.</p>
+                <button class="btn btn-secondary" id="dependencyAuditBtn" type="button">Check known vulnerabilities</button>
+                <div id="dependencyAuditResults" aria-live="polite"></div>
+              </div>
+            </details>`
+          : '';
 
         document.getElementById('explainResult').innerHTML = `
     <div class="zip-overview">
@@ -5329,6 +6082,7 @@ cursor:pointer;
         <div class="stat-chip info-chip"><div class="stat-chip-num">${infoCount}</div><div class="stat-chip-label">Info</div></div>
       </div>
       ${skipped}
+      ${dependencyOverview}
       <div class="zip-file-list">${fileList}</div>
     </div>`;
 
@@ -6683,6 +7437,105 @@ document.getElementById('clearFavsBtn').addEventListener('click', () => {
         }
       });
 
+      document.getElementById('export-sbom-btn').addEventListener('click', () => {
+        const sbom = currentResult?.cyclonedx_sbom;
+        if (!sbom) return;
+
+        const blob = new Blob([JSON.stringify(sbom, null, 2)], {
+          type: 'application/vnd.cyclonedx+json',
+        });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'qyverixai-sbom.cdx.json';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 0);
+      });
+
+      document.addEventListener('click', async (event) => {
+        const target = event.target instanceof Element ? event.target : null;
+        const button = target?.closest('#dependencyAuditBtn');
+        if (!button || !Array.isArray(currentResult?.dependencies)) return;
+
+        const dependencies = currentResult.dependencies.map(({ name, version, ecosystem }) => ({
+          name,
+          version,
+          ecosystem,
+        }));
+        const resultsElement = document.getElementById('dependencyAuditResults');
+        if (dependencies.length > 500) {
+          resultsElement.textContent = 'This on-demand check supports up to 500 packages. Export the SBOM to check a larger inventory with another tool.';
+          return;
+        }
+
+        button.disabled = true;
+        button.textContent = 'Checking OSV.dev...';
+        resultsElement.textContent = 'Checking exact package versions with OSV.dev...';
+        try {
+          const { response } = await fetchWithApiFallback(
+            getApiBase(),
+            '/analyze/dependencies/audit',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ dependencies }),
+              timeoutMs: 20000,
+            },
+          );
+          if (!response.ok) {
+            const apiError = await parseResponseError(response, 'The OSV.dev check failed.');
+            throw new Error(apiError.message || 'The OSV.dev check failed.');
+          }
+
+          const audit = await response.json();
+          if (
+            !Number.isInteger(audit?.audited_count) ||
+            audit.audited_count !== dependencies.length ||
+            !Number.isInteger(audit.findings_count) ||
+            !Array.isArray(audit.results) ||
+            !audit.results.every(result =>
+              result &&
+              typeof result.name === 'string' &&
+              typeof result.version === 'string' &&
+              typeof result.ecosystem === 'string' &&
+              Array.isArray(result.advisories) &&
+              result.advisories.every(advisory =>
+                advisory && typeof advisory.id === 'string' && typeof advisory.summary === 'string',
+              ),
+            )
+          ) {
+            throw new Error('OSV.dev returned an invalid audit result.');
+          }
+          const findings = audit.results.flatMap(result =>
+            result.advisories.map(advisory => `
+              <div class="zip-issue warning">
+                <strong>${escHtml(advisory.id)}</strong>
+                <span>${escHtml(result.name)}@${escHtml(result.version)} · ${escHtml(result.ecosystem)}${advisory.severity ? ` · ${escHtml(advisory.severity)}` : ''}</span>
+                <p>${escHtml(advisory.summary || 'No summary provided.')}</p>
+                <a href="https://osv.dev/vulnerability/${encodeURIComponent(String(advisory.id))}" target="_blank" rel="noopener noreferrer">View advisory on OSV.dev</a>
+              </div>
+            `),
+          );
+          if (findings.length !== audit.findings_count) {
+            throw new Error('OSV.dev returned inconsistent advisory counts.');
+          }
+          if (!findings.length) {
+            resultsElement.textContent = `OSV.dev returned no matching advisories for ${audit.audited_count} exact package version(s).`;
+          } else {
+            resultsElement.innerHTML = `
+              <p>${findings.length} advisory/advisories returned for ${audit.audited_count} exact package version(s).</p>
+              ${findings.join('')}
+            `;
+          }
+        } catch (error) {
+          console.error('[QyverixAI] OSV dependency check failed:', error);
+          resultsElement.textContent = `OSV.dev check failed: ${error.message || 'The service did not return a valid result.'}`;
+        } finally {
+          button.disabled = false;
+          button.textContent = 'Check known vulnerabilities';
+        }
+      });
+
       // 1. Export as Markdown
       document.getElementById('export-md-btn').addEventListener('click', () => {
         if (!currentResult) return alert("No report generated yet!");
@@ -6798,7 +7651,10 @@ document.getElementById('clearFavsBtn').addEventListener('click', () => {
         const el = document.createElement('div');
         el.className = 'toast ' + type;
         const icons = { success: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20,6 9,17 4,12"/></svg>', error: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>', info: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>' };
-        el.innerHTML = '<span class="toast-icon">' + (icons[type] || icons.info) + '</span><span>' + msg + '</span>';
+        el.innerHTML = '<span class="toast-icon">' + (icons[type] || icons.info) + '</span>';
+        const message = document.createElement('span');
+        message.textContent = String(msg ?? '');
+        el.appendChild(message);
         container.appendChild(el);
         setTimeout(() => {
           el.classList.add('fadeout');
@@ -7116,7 +7972,6 @@ int main() {
       setLanguage(selectedLang);
       setMode(selectedMode);
 
-      loadTheme();
       fetchHistory();
       renderFavorites();
       renderAnalytics();
@@ -7557,7 +8412,7 @@ int main() {
 
       const position = Math.min(user.cursor.selectionEnd, editor.value.length);
       const coordinates = getTextareaCaretCoordinates(editor, position);
-      const color = user.color || '#5b9cf6';
+      const color = user.color || getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
 
       const cursor = document.createElement('div');
       cursor.className = 'remote-cursor';
@@ -7925,6 +8780,396 @@ int main() {
   setInterval(() => {
     send({ type: 'ping' });
   }, 25000);
+})();
+</script>
+<script>
+(() => {
+  const dialog = document.getElementById('accountDialog');
+  const openButton = document.getElementById('accountOpen');
+  const closeButton = document.getElementById('accountClose');
+  const loginTab = document.getElementById('accountLoginTab');
+  const signupTab = document.getElementById('accountSignupTab');
+  const loginForm = document.getElementById('accountLoginForm');
+  const signupForm = document.getElementById('accountSignupForm');
+  const signedOut = document.getElementById('accountSignedOut');
+  const signedIn = document.getElementById('accountSignedIn');
+  const status = document.getElementById('accountStatus');
+  const emailLabel = document.getElementById('accountEmail');
+  const userIdLabel = document.getElementById('accountUserId');
+  const historyCount = document.getElementById('accountHistoryCount');
+  const favoriteCount = document.getElementById('accountFavoriteCount');
+  const logoutButton = document.getElementById('accountLogout');
+  const refreshButton = document.getElementById('accountRefresh');
+  if (!dialog || !openButton) return;
+
+  function getApiBase() {
+    const saved = localStorage.getItem('qyx_apiUrl');
+    if (saved) return saved.replace(/\/$/, '');
+    return window.location.pathname.startsWith('/app') ? window.location.origin : 'http://localhost:8000';
+  }
+
+  function getToken() {
+    return localStorage.getItem('qyx_auth_token') || '';
+  }
+
+  function setStatus(message, state = 'info') {
+    status.textContent = message;
+    status.dataset.state = state;
+  }
+
+  function setMode(mode) {
+    const loggingIn = mode === 'login';
+    loginTab.setAttribute('aria-selected', String(loggingIn));
+    signupTab.setAttribute('aria-selected', String(!loggingIn));
+    loginForm.hidden = !loggingIn;
+    signupForm.hidden = loggingIn;
+  }
+
+  loginTab.addEventListener('click', () => setMode('login'));
+  signupTab.addEventListener('click', () => setMode('signup'));
+  openButton.addEventListener('click', () => {
+    dialog.showModal();
+    void refreshAccount();
+  });
+  closeButton.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+
+  async function readJson(response) {
+    let payload = null;
+    try {
+      payload = await response.json();
+    } catch {
+      payload = null;
+    }
+    if (!response.ok) {
+      const detail = typeof payload?.detail === 'string' ? payload.detail : `Request failed (${response.status}).`;
+      throw new Error(detail);
+    }
+    return payload;
+  }
+
+  async function authenticate(endpoint, email, password) {
+    setStatus('Connecting…');
+    const response = await fetch(`${getApiBase()}${endpoint}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+      signal: AbortSignal.timeout(12000),
+    });
+    const payload = await readJson(response);
+    localStorage.setItem('qyx_auth_token', payload.access_token);
+    localStorage.setItem('qyx_auth_email', payload.email);
+    setStatus('Signed in successfully.');
+    await refreshAccount();
+  }
+
+  loginForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const submit = loginForm.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    try {
+      await authenticate(
+        '/auth/login',
+        document.getElementById('accountLoginEmail').value,
+        document.getElementById('accountLoginPassword').value,
+      );
+    } catch (error) {
+      setStatus(error.message || 'Sign-in failed.', 'error');
+    } finally {
+      submit.disabled = false;
+    }
+  });
+
+  signupForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const submit = signupForm.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    try {
+      await authenticate(
+        '/auth/signup',
+        document.getElementById('accountSignupEmail').value,
+        document.getElementById('accountSignupPassword').value,
+      );
+    } catch (error) {
+      setStatus(error.message || 'Account creation failed.', 'error');
+    } finally {
+      submit.disabled = false;
+    }
+  });
+
+  async function refreshAccount() {
+    const token = getToken();
+    if (!token) {
+      signedOut.hidden = false;
+      signedIn.hidden = true;
+      openButton.setAttribute('aria-label', 'Open account and dashboard');
+      return;
+    }
+
+    try {
+      const headers = { Authorization: `Bearer ${token}` };
+      const [meResponse, historyResponse, favoritesResponse] = await Promise.all([
+        fetch(`${getApiBase()}/auth/me`, { headers, signal: AbortSignal.timeout(12000) }),
+        fetch(`${getApiBase()}/user/history?limit=100`, { headers, signal: AbortSignal.timeout(12000) }),
+        fetch(`${getApiBase()}/user/favorites?limit=100`, { headers, signal: AbortSignal.timeout(12000) }),
+      ]);
+      if (meResponse.status === 401) throw new Error('Your session has expired.');
+      const me = await readJson(meResponse);
+      const history = await readJson(historyResponse);
+      const favorites = await readJson(favoritesResponse);
+      signedOut.hidden = true;
+      signedIn.hidden = false;
+      emailLabel.textContent = me.email;
+      userIdLabel.textContent = `User ID ${me.user_id}`;
+      historyCount.textContent = String(history.length);
+      favoriteCount.textContent = String(favorites.length);
+      openButton.setAttribute('aria-label', `Open dashboard for ${me.email}`);
+      setStatus('Account data loaded.');
+    } catch (error) {
+      if (String(error.message).toLowerCase().includes('expired')) {
+        localStorage.removeItem('qyx_auth_token');
+        localStorage.removeItem('qyx_auth_email');
+      }
+      signedOut.hidden = false;
+      signedIn.hidden = true;
+      setStatus(error.message || 'Unable to load account data.', 'error');
+    }
+  }
+
+  logoutButton.addEventListener('click', async () => {
+    const token = getToken();
+    logoutButton.disabled = true;
+    try {
+      if (token) {
+        await fetch(`${getApiBase()}/auth/logout`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(12000),
+        }).then(readJson).catch(() => null);
+      }
+      localStorage.removeItem('qyx_auth_token');
+      localStorage.removeItem('qyx_auth_email');
+      signedOut.hidden = false;
+      signedIn.hidden = true;
+      openButton.setAttribute('aria-label', 'Open account and dashboard');
+      setStatus('Signed out.');
+    } finally {
+      logoutButton.disabled = false;
+    }
+  });
+
+  refreshButton.addEventListener('click', refreshAccount);
+  setMode('login');
+  void refreshAccount();
+})();
+</script>
+<script>
+(() => {
+  const repository = 'imDarshanGK/AI-dev-assistant';
+  const repositoryApi = `https://api.github.com/repos/${repository}`;
+  const cacheTtlMs = 5 * 60 * 1000;
+  const contributorsList = document.getElementById('communityContributorsList');
+  const contributorsClone = document.getElementById('communityContributorsClone');
+  const contributorsMarquee = contributorsClone.closest('.community-marquee');
+  const contributorsTrack = document.getElementById('communityContributorsTrack');
+  const motionToggle = document.getElementById('communityMotionToggle');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const contributorsStatus = document.getElementById('communityContributorsStatus');
+  let communityLoadStarted = false;
+  let communityMotionPaused = reducedMotion.matches;
+  let marqueeResizeTimer;
+
+  function updateCommunityMotion() {
+    document.documentElement.dataset.communityMotion = communityMotionPaused ? 'paused' : 'playing';
+    motionToggle.setAttribute('aria-pressed', String(communityMotionPaused));
+    motionToggle.disabled = reducedMotion.matches;
+  }
+
+  function syncCommunityMarquee(source, clone, marquee, track) {
+    source.querySelectorAll(':scope > .community-marquee-repeat').forEach((item) => item.remove());
+    const originalItems = Array.from(source.children);
+    let attempts = 0;
+    while (source.scrollWidth < marquee.clientWidth && originalItems.length && attempts < 24) {
+      originalItems.forEach((item) => {
+        const repeated = item.cloneNode(true);
+        repeated.classList.add('community-marquee-repeat');
+        repeated.setAttribute('aria-hidden', 'true');
+        repeated.inert = true;
+        source.append(repeated);
+      });
+      attempts += 1;
+    }
+
+    clone.replaceChildren(...Array.from(source.children, (item) => item.cloneNode(true)));
+    clone.setAttribute('aria-hidden', 'true');
+    clone.inert = true;
+    track.dataset.ready = String(originalItems.length > 0);
+  }
+
+  function syncCommunityMarquees() {
+    syncCommunityMarquee(contributorsList, contributorsClone, contributorsMarquee, contributorsTrack);
+  }
+
+  function setCommunityStatus(element, message, state = 'info') {
+    element.textContent = message;
+    element.dataset.state = state;
+  }
+
+  function readCommunityCache(key) {
+    try {
+      const cached = JSON.parse(sessionStorage.getItem(key) || 'null');
+      if (cached && Date.now() - cached.savedAt < cacheTtlMs) return cached.value;
+    } catch (error) {
+      console.warn('[QyverixAI community] Unable to read cached public GitHub data:', error);
+    }
+    return null;
+  }
+
+  function writeCommunityCache(key, value) {
+    try {
+      sessionStorage.setItem(key, JSON.stringify({ savedAt: Date.now(), value }));
+    } catch (error) {
+      console.warn('[QyverixAI community] Unable to cache public GitHub data:', error);
+    }
+  }
+
+  async function fetchCommunityJson(url) {
+    const response = await fetch(url, {
+      headers: { Accept: 'application/vnd.github+json' },
+      signal: AbortSignal.timeout(12000),
+    });
+    if (!response.ok) {
+      const error = new Error(`GitHub returned HTTP ${response.status}`);
+      error.status = response.status;
+      throw error;
+    }
+    return response.json();
+  }
+
+  async function fetchAllCommunityContributors() {
+    const apiBase = window.location.pathname.startsWith('/app')
+      ? window.location.origin
+      : 'http://localhost:8000';
+    const pageContributors = await fetchCommunityJson(`${apiBase}/github/contributors`);
+    if (!Array.isArray(pageContributors)) {
+      throw new Error('GitHub returned an unexpected contributors response.');
+    }
+    return pageContributors;
+  }
+
+  function makeExternalLink(href, text, className = '') {
+    const link = document.createElement('a');
+    link.href = href;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = text;
+    if (className) link.className = className;
+    return link;
+  }
+
+  updateCommunityMotion();
+  motionToggle.addEventListener('click', () => {
+    if (reducedMotion.matches) return;
+    communityMotionPaused = !communityMotionPaused;
+    updateCommunityMotion();
+  });
+  reducedMotion.addEventListener('change', (event) => {
+    if (event.matches) communityMotionPaused = true;
+    updateCommunityMotion();
+  });
+
+  window.addEventListener('resize', () => {
+    window.clearTimeout(marqueeResizeTimer);
+    marqueeResizeTimer = window.setTimeout(syncCommunityMarquees, 120);
+  }, { passive: true });
+
+  function validGitHubLogin(value) {
+    return typeof value === 'string' && /^[A-Za-z0-9-]{1,39}$/.test(value);
+  }
+
+  function renderCommunityContributors(contributors) {
+    contributorsList.replaceChildren();
+    const validContributors = contributors
+      .filter((person) => validGitHubLogin(person?.login))
+      .sort((left, right) => left.login.localeCompare(right.login));
+
+    if (validContributors.length === 0) {
+      syncCommunityMarquee(contributorsList, contributorsClone, contributorsMarquee, contributorsTrack);
+      setCommunityStatus(contributorsStatus, 'No public contributor profiles were returned.');
+      return;
+    }
+
+    validContributors.forEach((person) => {
+      const profile = document.createElement('a');
+      profile.className = 'community-contributor';
+      profile.href = `https://github.com/${encodeURIComponent(person.login)}`;
+      profile.target = '_blank';
+      profile.rel = 'noopener noreferrer';
+      profile.setAttribute('aria-label', `View ${person.login} on GitHub`);
+
+      const fallback = document.createElement('span');
+      fallback.className = 'community-avatar-fallback';
+      fallback.setAttribute('aria-hidden', 'true');
+      fallback.textContent = person.login.slice(0, 1).toUpperCase();
+
+      let avatar = null;
+      try {
+        const avatarUrl = new URL(person.avatar_url);
+        if (avatarUrl.protocol === 'https:' && avatarUrl.hostname === 'avatars.githubusercontent.com') {
+          avatar = document.createElement('img');
+          avatar.className = 'community-avatar';
+          avatar.src = avatarUrl.href;
+          avatar.alt = '';
+          avatar.loading = 'lazy';
+          avatar.addEventListener('error', () => {
+            avatar.replaceWith(fallback);
+          }, { once: true });
+        }
+      } catch {
+        // A text fallback is used when GitHub does not provide a valid avatar URL.
+      }
+
+      profile.append(avatar || fallback);
+      const name = document.createElement('span');
+      name.className = 'community-contributor-name';
+      name.textContent = person.login;
+      profile.append(name);
+      contributorsList.append(profile);
+    });
+
+    syncCommunityMarquee(contributorsList, contributorsClone, contributorsMarquee, contributorsTrack);
+    setCommunityStatus(contributorsStatus, `${validContributors.length} public contributor profile${validContributors.length === 1 ? '' : 's'} loaded from GitHub.`);
+  }
+
+  async function loadCommunityContributors() {
+    contributorsList.setAttribute('aria-busy', 'true');
+    const cached = readCommunityCache('qyx_community_contributors');
+    if (Array.isArray(cached)) {
+      renderCommunityContributors(cached);
+      contributorsList.setAttribute('aria-busy', 'false');
+      return;
+    }
+
+    setCommunityStatus(contributorsStatus, 'Loading public contributor profiles from GitHub…');
+    try {
+      const contributors = await fetchAllCommunityContributors();
+      writeCommunityCache('qyx_community_contributors', contributors);
+      renderCommunityContributors(contributors);
+    } catch (error) {
+      console.error('[QyverixAI community] Could not load GitHub contributors:', error);
+      setCommunityStatus(contributorsStatus, 'Could not load contributor profiles. Try again later or visit the repository.', 'error');
+      contributorsList.append(makeExternalLink(`https://github.com/${repository}/graphs/contributors`, 'View contributors on GitHub'));
+      syncCommunityMarquee(contributorsList, contributorsClone, contributorsMarquee, contributorsTrack);
+    } finally {
+      contributorsList.setAttribute('aria-busy', 'false');
+    }
+  }
+
+  const communitySection = document.getElementById('community');
+  communityLoadStarted = true;
+  void loadCommunityContributors();
 })();
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
