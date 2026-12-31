@@ -56,8 +56,8 @@
       const img = new Image();
       img.id = "contribImage";
       img.alt = "Project contributors";
-      img.style.maxWidth = "100%";
-      img.onload = () => { status.textContent = "Contributors to this project"; status.after(img); };
+      img.style.cssText = "display:block;max-width:100%;margin:16px auto";
+      img.onload = () => { status.textContent = "Contributors to this project"; status.style.color = "var(--text)"; status.after(img); };
       img.src = "https://contrib.rocks/image?repo=imDarshanGK/AI-dev-assistant";
     };
     new MutationObserver(fallback).observe(status, { childList: true, subtree: true, characterData: true });

@@ -5242,6 +5242,7 @@ cursor:pointer;
           location.hostname === 'localhost' ||
           location.hostname === '127.0.0.1';
         if (isLocalPage && normalizedBase === REMOTE_API_BASE) return LOCAL_API_BASE;
+        if (/^\/app(\/|$)/.test(location.pathname) && normalizedBase === REMOTE_API_BASE) return location.origin;
         return normalizedBase || getDefaultApiBase(location);
       }
 
