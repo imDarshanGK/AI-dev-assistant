@@ -1,7 +1,7 @@
 import logging
 import time
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 
 from ..config import settings
 from ..observability import (
@@ -11,11 +11,44 @@ from ..observability import (
 )
 from ..schemas import ChatMessageRequest, ChatMessageResponse, ChatRequest, ChatResponse
 from ..services.code_assistant import chat_fallback_reply
-from ..services.llm_analysis import llm_analysis_client
+from ..services.llm_analysis import LLMAnalysisError, llm_analysis_client
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/chat", tags=["Chat"])
+
+# Maps LLMAnalysisError.error_code to HTTP status codes.
+# Codes not listed here fall through to 500.
+_LLM_ERROR_STATUS: dict[str, int] = {
+    "timeout": 504,
+    "connection_error": 503,
+    "rate_limited": 503,
+    "invalid_input": 422,
+    "invalid_configuration": 500,
+    "invalid_llm_response": 502,
+    "invalid_response": 502,
+    "empty_llm_response": 502,
+}
+
+# Static detail strings that never leak internal state.
+_LLM_ERROR_DETAIL: dict[str, str] = {
+    "timeout": "The AI provider did not respond in time.",
+    "connection_error": "Could not reach the AI provider.",
+    "rate_limited": "AI provider rate limit reached; please retry shortly.",
+    "invalid_input": "The request contained invalid input.",
+    "invalid_configuration": "Server configuration error.",
+    "invalid_llm_response": "The AI provider returned an unexpected response.",
+    "invalid_response": "The AI provider returned an unexpected response.",
+    "empty_llm_response": "The AI provider returned an empty response.",
+}
+
+
+def _http_error_for(exc: LLMAnalysisError) -> HTTPException:
+    """Return a safe HTTPException for a known LLMAnalysisError."""
+    code = getattr(exc, "error_code", "") or ""
+    status = _LLM_ERROR_STATUS.get(code, 500)
+    detail = _LLM_ERROR_DETAIL.get(code, "An unexpected error occurred.")
+    return HTTPException(status_code=status, detail=detail)
 
 
 async def _generate_chat_reply(
@@ -42,21 +75,33 @@ async def _generate_chat_reply(
                 mode = "live-llm"
                 outcome = "success"
                 return reply, mode
-            except Exception as exc:
+            except LLMAnalysisError as exc:
                 outcome = "llm_error_fallback"
                 logger.warning(
-                    "chat_llm_fallback_triggered endpoint=%s error_type=%s",
+                    "chat_llm_fallback_triggered endpoint=%s error_code=%s",
                     endpoint,
-                    type(exc).__name__,
+                    getattr(exc, "error_code", "unknown"),
                 )
 
-        fallback_reply = chat_fallback_reply(
-            message=payload.message,
-            code=payload.code,
-            history=payload.history,
-            level=fallback_level,
-        )
+        try:
+            fallback_reply = chat_fallback_reply(
+                message=payload.message,
+                code=payload.code,
+                history=payload.history,
+                level=fallback_level,
+            )
+        except LLMAnalysisError as exc:
+            outcome = "error"
+            logger.error(
+                "chat_fallback_failed endpoint=%s error_code=%s",
+                endpoint,
+                getattr(exc, "error_code", "unknown"),
+            )
+            raise _http_error_for(exc) from exc
+
         return fallback_reply, mode
+    except HTTPException:
+        raise
     except Exception as exc:
         outcome = "error"
         duration_ms = (time.perf_counter() - start) * 1000
@@ -67,7 +112,7 @@ async def _generate_chat_reply(
             type(exc).__name__,
             duration_ms,
         )
-        raise
+        raise HTTPException(status_code=500, detail="An unexpected error occurred.") from exc
     finally:
         elapsed = time.perf_counter() - start
         if outcome != "error":
