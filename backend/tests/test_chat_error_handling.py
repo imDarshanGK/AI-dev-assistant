@@ -15,11 +15,32 @@ from __future__ import annotations
 
 import os
 import sys
+import types
 
 import pytest
+from fastapi import HTTPException as _HTTPException
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+
+# libmagic is a C library used by the file-upload router.
+# Stub it out so this test module can be collected on machines without it.
+if "magic" not in sys.modules:
+    _fake_magic = types.ModuleType("magic")
+
+    class _FakeMagic:
+        def __init__(self, *a, **kw):
+            pass
+
+        def from_buffer(self, *a, **kw):
+            return "application/octet-stream"
+
+    class _FakeMagicException(Exception):
+        pass
+
+    _fake_magic.Magic = _FakeMagic  # type: ignore[attr-defined]
+    _fake_magic.MagicException = _FakeMagicException  # type: ignore[attr-defined]
+    sys.modules["magic"] = _fake_magic
 
 from app import main as app_main  # noqa: E402
 from app.routers import chat as chat_router  # noqa: E402
@@ -61,9 +82,16 @@ def _fallback_unknown_raiser(**_kwargs):
 # LLM failure -> fallback succeeds (should return 200)
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.parametrize(
     "error_code",
-    ["timeout", "connection_error", "rate_limited", "invalid_input", "invalid_llm_response"],
+    [
+        "timeout",
+        "connection_error",
+        "rate_limited",
+        "invalid_input",
+        "invalid_llm_response",
+    ],
 )
 def test_llm_error_falls_back_to_200(monkeypatch, error_code):
     monkeypatch.setattr(chat_router, "llm_analysis_client", _llm_client(error_code))
@@ -75,6 +103,7 @@ def test_llm_error_falls_back_to_200(monkeypatch, error_code):
 # LLM failure -> fallback also fails -> correct HTTP status
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.parametrize(
     "error_code,expected_status",
     [
@@ -85,9 +114,13 @@ def test_llm_error_falls_back_to_200(monkeypatch, error_code):
         ("invalid_llm_response", 502),
     ],
 )
-def test_fallback_llm_error_returns_correct_status(monkeypatch, error_code, expected_status):
+def test_fallback_llm_error_returns_correct_status(
+    monkeypatch, error_code, expected_status
+):
     monkeypatch.setattr(chat_router, "llm_analysis_client", _llm_client(error_code))
-    monkeypatch.setattr(chat_router, "chat_fallback_reply", _fallback_raiser(error_code))
+    monkeypatch.setattr(
+        chat_router, "chat_fallback_reply", _fallback_raiser(error_code)
+    )
     resp = client.post("/chat", json=_CHAT_PAYLOAD)
     assert resp.status_code == expected_status
 
@@ -118,7 +151,9 @@ _INTERNAL_TOKENS = ["abc123", "traceback", "Traceback", "File ", "line ", "Excep
 )
 def test_error_detail_does_not_leak_internals(monkeypatch, error_code, expected_status):
     monkeypatch.setattr(chat_router, "llm_analysis_client", _llm_client(error_code))
-    monkeypatch.setattr(chat_router, "chat_fallback_reply", _fallback_raiser(error_code))
+    monkeypatch.setattr(
+        chat_router, "chat_fallback_reply", _fallback_raiser(error_code)
+    )
     resp = client.post("/chat", json=_CHAT_PAYLOAD)
     assert resp.status_code == expected_status
     body = resp.text
@@ -140,6 +175,7 @@ def test_unknown_error_detail_does_not_leak_internals(monkeypatch):
 # /chat/message endpoint
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.parametrize(
     "error_code,expected_status",
     [
@@ -147,9 +183,13 @@ def test_unknown_error_detail_does_not_leak_internals(monkeypatch):
         ("rate_limited", 503),
     ],
 )
-def test_chat_message_fallback_error_returns_correct_status(monkeypatch, error_code, expected_status):
+def test_chat_message_fallback_error_returns_correct_status(
+    monkeypatch, error_code, expected_status
+):
     monkeypatch.setattr(chat_router, "llm_analysis_client", _llm_client(error_code))
-    monkeypatch.setattr(chat_router, "chat_fallback_reply", _fallback_raiser(error_code))
+    monkeypatch.setattr(
+        chat_router, "chat_fallback_reply", _fallback_raiser(error_code)
+    )
     resp = client.post("/chat/message", json=_MSG_PAYLOAD)
     assert resp.status_code == expected_status
 
@@ -159,11 +199,10 @@ def test_chat_message_llm_error_falls_back_to_200(monkeypatch):
     resp = client.post("/chat/message", json=_MSG_PAYLOAD)
     assert resp.status_code == 200
 
+
 # ---------------------------------------------------------------------------
 # HTTPException passthrough -- intentional errors (e.g. 404) must not become 500
 # ---------------------------------------------------------------------------
-
-from fastapi import HTTPException as _HTTPException  # noqa: E402
 
 
 def _fallback_http_raiser(status_code: int, detail: str):
@@ -176,7 +215,9 @@ def _fallback_http_raiser(status_code: int, detail: str):
 def test_intended_http_error_passes_through_unchanged(monkeypatch):
     """An HTTPException raised inside _generate_chat_reply must keep its status."""
     monkeypatch.setattr(chat_router, "llm_analysis_client", _llm_client("timeout"))
-    monkeypatch.setattr(chat_router, "chat_fallback_reply", _fallback_http_raiser(404, "not found"))
+    monkeypatch.setattr(
+        chat_router, "chat_fallback_reply", _fallback_http_raiser(404, "not found")
+    )
     resp = client.post("/chat", json=_CHAT_PAYLOAD)
     assert resp.status_code == 404
 
@@ -184,6 +225,59 @@ def test_intended_http_error_passes_through_unchanged(monkeypatch):
 def test_intended_422_passes_through_unchanged(monkeypatch):
     """A 422 HTTPException (not from LLMAnalysisError) must stay 422."""
     monkeypatch.setattr(chat_router, "llm_analysis_client", _llm_client("timeout"))
-    monkeypatch.setattr(chat_router, "chat_fallback_reply", _fallback_http_raiser(422, "bad request"))
+    monkeypatch.setattr(
+        chat_router, "chat_fallback_reply", _fallback_http_raiser(422, "bad request")
+    )
     resp = client.post("/chat", json=_CHAT_PAYLOAD)
     assert resp.status_code == 422
+
+
+# ---------------------------------------------------------------------------
+# Secret / sensitive data must never appear in the error response body
+# ---------------------------------------------------------------------------
+
+_FAKE_SECRET = "sk-prod-aBcDeFgHiJkL1234567890"
+
+
+def _llm_client_leaking_secret(secret: str):
+    """LLM stub whose error message contains a fake secret."""
+
+    class _Stub:
+        enabled = True
+        model = "stub"
+
+        async def chat_reply(self, **_kwargs):
+            raise LLMAnalysisError(
+                f"connection_error: {secret}",
+                error_code="connection_error",
+            )
+
+    return _Stub()
+
+
+def test_secret_in_llm_error_does_not_appear_in_response(monkeypatch):
+    """Even if the LLM error message contains a secret, the response body must not."""
+    monkeypatch.setattr(
+        chat_router, "llm_analysis_client", _llm_client_leaking_secret(_FAKE_SECRET)
+    )
+    monkeypatch.setattr(
+        chat_router,
+        "chat_fallback_reply",
+        _fallback_raiser("connection_error"),
+    )
+    resp = client.post("/chat", json=_CHAT_PAYLOAD)
+    assert resp.status_code == 503
+    assert _FAKE_SECRET not in resp.text
+
+
+def test_secret_in_unknown_error_does_not_appear_in_response(monkeypatch):
+    """A RuntimeError whose message contains a secret must not reach the response."""
+
+    def _raiser(**_kwargs):
+        raise RuntimeError(f"db timeout key={_FAKE_SECRET}")
+
+    monkeypatch.setattr(chat_router, "llm_analysis_client", _llm_client("timeout"))
+    monkeypatch.setattr(chat_router, "chat_fallback_reply", _raiser)
+    resp = client.post("/chat", json=_CHAT_PAYLOAD)
+    assert resp.status_code == 500
+    assert _FAKE_SECRET not in resp.text

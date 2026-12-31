@@ -4,6 +4,9 @@ All notable changes to QyverixAI are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- Chat router now returns consistent HTTP status codes on AI failures: timeout → 504, rate limit or connection error → 503, invalid input → 422, bad AI response → 502, unexpected error → 500. Error replies no longer leak internal details (#1201).
+
 ### Added
 - Added a responsive, accessible analysis status banner (`#analysisStatusBanner`,
   plus active button label and `aria-busy` state) in `frontend/index.html`
