@@ -53,7 +53,7 @@ jobs:
 
   end-to-end:
     name: frontend end-to-end tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
 
     steps:
