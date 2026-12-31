@@ -6,13 +6,19 @@
 
 **Understand code. Find the bug. Keep your secrets.**
 
-[![CI](https://github.com/imDarshanGK/AI-dev-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/imDarshanGK/AI-dev-assistant/actions)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
+[![CI](https://github.com/imDarshanGK/AI-dev-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/imDarshanGK/AI-dev-assistant/actions/workflows/ci.yml)
+[![Frontend checks](https://github.com/imDarshanGK/AI-dev-assistant/actions/workflows/frontend-checks.yml/badge.svg)](https://github.com/imDarshanGK/AI-dev-assistant/actions/workflows/frontend-checks.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/imDarshanGK/AI-dev-assistant/blob/main/LICENSE)
+[![GitHub stars](https://img.shields.io/github/stars/imDarshanGK/AI-dev-assistant?style=flat)](https://github.com/imDarshanGK/AI-dev-assistant/stargazers)
+[![GitHub forks](https://img.shields.io/github/forks/imDarshanGK/AI-dev-assistant?style=flat)](https://github.com/imDarshanGK/AI-dev-assistant/network/members)
+[![Open issues](https://img.shields.io/github/issues/imDarshanGK/AI-dev-assistant)](https://github.com/imDarshanGK/AI-dev-assistant/issues)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](https://github.com/imDarshanGK/AI-dev-assistant/blob/main/CONTRIBUTING.md)
+[![Discord](https://img.shields.io/badge/Discord-join%20community-5865F2?logo=discord&logoColor=white)](https://discord.gg/jKft6jyAP)
 
 [Live demo](https://qyverixai.onrender.com) ·
 [API docs](https://qyverixai.onrender.com/docs) ·
-[Contributing](CONTRIBUTING.md)
+[Contributing](https://github.com/imDarshanGK/AI-dev-assistant/blob/main/CONTRIBUTING.md) ·
+[Discord](https://discord.gg/jKft6jyAP)
 
 </div>
 
