@@ -105,12 +105,51 @@ Important options include:
 | `AI_PROVIDER` | Analysis provider selection |
 | `LLM_ENABLED` | Enable optional LLM-backed analysis |
 | `LLM_API_KEY` | Provider API key; keep this secret |
-| `DATABASE_URL` | SQLAlchemy database URL |
+| `DATABASE_URL` | SQLAlchemy database URL (accounts, per-user history/favorites, and share storage) |
+| `HISTORY_DB_PATH` | Optional SQLite file path for anonymous `/history/` endpoints (defaults to `history.db`) |
 | `JWT_SECRET` | Secret used to sign authentication tokens |
 | `RATE_LIMIT_PER_MINUTE` | API request rate limit |
 
 Never commit `.env`, API keys, passwords, or tokens. See
 [`.env.example`](.env.example) for the complete configuration.
+
+### SQLite history database
+
+The anonymous `/history/` endpoints use the SQLite service in
+`backend/app/services/database.py`, configured separately from the SQLAlchemy
+database set by `DATABASE_URL`. Set `HISTORY_DB_PATH` before starting the
+backend; it defaults to `history.db`, relative to the backend process's working
+directory. Use a writable path whose parent directory already exists.
+
+On application startup, `init_db()` creates the history table, its FTS5
+virtual table, and the timestamp index if they are missing. The service also
+checks for a missing database file or history table before its database
+operations and initializes them when needed.
+
+For an existing `history` table, initialization adds the `code` and
+`result_json` columns when absent. Re-running initialization is safe, and the
+existing rows are preserved. This is a targeted migration, not a general
+schema-upgrade mechanism: other missing or changed columns are not repaired
+automatically.
+
+### History database troubleshooting
+
+- If startup reports `db_operation_failed` for `init_db` or
+  `init_db_migration`, check the logged SQLite error and the configured
+  `HISTORY_DB_PATH`. Confirm its parent directory already exists, the file is
+  accessible and writable, and the Python SQLite build supports FTS5; startup
+  initialization creates an FTS5 virtual table and re-raises failures.
+- If an existing database fails because a column is missing, inspect
+  `PRAGMA table_info(history)`. Automatic initialization only adds `code` and
+  `result_json`; back up the file before applying any other schema changes.
+- `GET /history/search` requires `q` with 1–200 characters. `limit` defaults
+  to 20 and must be between 1 and 100. The response contains history summary
+  fields; use `GET /history/{entry_id}` to retrieve the stored code and result.
+- Search uses SQLite `LIKE` substring patterns across the preview, full code,
+  language, and timestamp columns. It does not interpret FTS5 query syntax,
+  even though initialization creates an FTS5 table. `%` and `_` in a query
+  keep their SQLite wildcard meanings; whitespace-only input returns no
+  matches.
 
 ## Project structure
 
