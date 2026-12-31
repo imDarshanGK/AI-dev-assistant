@@ -15,6 +15,7 @@ from typing import TypedDict
 from urllib.parse import urlparse
 
 import httpx
+from fastapi import HTTPException
 
 from ..observability import (
     LLM_PROVIDER_RETRIES_TOTAL,
@@ -240,6 +241,13 @@ def _extract_completion_text(data: object) -> str | None:
 
 async def call_llm_detailed(system: str, user: str) -> LLMProviderResponse:
     """Execute an LLM request and return a sanitized, consistent response shape."""
+    for name, value in (("system", system), ("user", user)):
+        if not isinstance(value, str) or not value.strip():
+            raise HTTPException(
+                status_code=422,
+                detail=f"{name} must be a non-empty string",
+            )
+
     provider_name = _get_provider_name(LLM_BASE_URL)
     if not is_enabled():
         return _map_failure_response(provider_name, "disabled")

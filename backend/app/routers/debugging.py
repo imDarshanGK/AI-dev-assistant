@@ -23,7 +23,7 @@ router = APIRouter()
     response_model=DebuggingResponse,
     summary="Detect bugs and code issues",
     description=(
-        "Runs **40+ static-analysis pattern checks** across Python, JavaScript, TypeScript, Java, and C++.\n\n"
+        "Runs rule-based static-analysis checks across supported languages.\n\n"
         "Each detected issue includes:\n"
         "- The **bug pattern name** (e.g. `ZeroDivisionError`, `bare except`, `innerHTML XSS`)\n"
         "- The **exact line number** where it occurs\n"
@@ -56,13 +56,50 @@ async def debug(req: CodeRequest):
         try:
             lang = detect_language(code, language_hint)
             issues = run_bug_detection(code, lang)
-        except Exception:
+        except HTTPException:
+            raise
+        except TimeoutError as exc:
+            duration_ms = (time.perf_counter() - start) * 1000.0
+            logger.error(
+                "debugging_timed_out language_hint=%s error_type=%s duration_ms=%.2f",
+                language_hint or "none",
+                type(exc).__name__,
+                duration_ms,
+            )
+            raise HTTPException(
+                status_code=504,
+                detail="Debugging analysis timed out.",
+            ) from exc
+        except ValueError as exc:
+            duration_ms = (time.perf_counter() - start) * 1000.0
+            logger.warning(
+                "debugging_invalid_input language_hint=%s error_type=%s duration_ms=%.2f",
+                language_hint or "none",
+                type(exc).__name__,
+                duration_ms,
+            )
+            detail = str(exc).strip() or "Invalid input for debugging analysis."
+            raise HTTPException(status_code=422, detail=detail) from exc
+        except Exception as exc:
             duration_ms = (time.perf_counter() - start) * 1000.0
             logger.exception(
-                "debugging_failed code_length=%d language_hint=%s duration_ms=%.2f",
+                "debugging_failed code_length=%d language_hint=%s error_type=%s duration_ms=%.2f",
                 len(code),
                 language_hint or "none",
+                type(exc).__name__,
                 duration_ms,
+            )
+            raise HTTPException(
+                status_code=500,
+                detail="Failed to run code debugging.",
+            ) from exc
+
+        if not isinstance(issues, list) or not all(
+            isinstance(item, dict) for item in issues
+        ):
+            logger.error(
+                "debugging_invalid_response_shape result_type=%s",
+                type(issues).__name__,
             )
             raise HTTPException(
                 status_code=500,
