@@ -109,11 +109,40 @@ body::before {
 
 .app > nav {
   min-height: 76px;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
   margin: 0 calc(0px - var(--shell-gutter));
   padding: 0 var(--shell-gutter);
   border-bottom-color: var(--border);
   background: color-mix(in srgb, var(--bg) 84%, transparent);
   box-shadow: 0 1px 0 color-mix(in srgb, var(--text) 2%, transparent);
+}
+
+.app > nav > .fix-lab-link {
+  grid-column: 2;
+  grid-row: 1;
+  margin-left: 18px;
+  padding: 8px 11px;
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  color: var(--accent);
+  font-size: 0.82rem;
+  font-weight: 800;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.app > nav > .nav-logo {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.app > nav > .nav-links {
+  grid-column: 3;
+  grid-row: 1;
+  justify-content: flex-end;
 }
 
 .nav-logo {
@@ -402,7 +431,7 @@ body::before {
   border-radius: 6px;
   background: rgba(156, 235, 208, 0.08);
   color: #9cebd0;
-  font-size: 0.59rem;
+  font-size: 0.7rem;
   font-weight: 700;
   letter-spacing: 0.09em;
 }
@@ -417,7 +446,7 @@ body::before {
   margin-bottom: 14px;
   color: #7f8ca2;
   font-family: var(--font-mono);
-  font-size: 0.62rem;
+  font-size: 0.7rem;
   letter-spacing: 0.06em;
 }
 
@@ -459,7 +488,7 @@ body::before {
   padding: 0 22px 15px;
   color: #8390a4;
   font-family: var(--font-mono);
-  font-size: 0.57rem;
+  font-size: 0.7rem;
   letter-spacing: 0.08em;
 }
 
@@ -574,7 +603,7 @@ body::before {
   gap: 12px;
   padding: 14px 18px;
   color: #8591a5;
-  font-size: 0.65rem;
+  font-size: 0.7rem;
 }
 
 .hero-demo-footer button {
@@ -639,7 +668,7 @@ body::before {
 .capability-label {
   max-width: 150px;
   color: var(--text3);
-  font-size: 0.62rem;
+  font-size: 0.7rem;
   font-weight: 700;
   letter-spacing: 0.12em;
   line-height: 1.5;
@@ -674,7 +703,7 @@ body::before {
   display: inline-block;
   margin-bottom: 10px;
   color: var(--accent);
-  font-size: 0.67rem;
+  font-size: 0.7rem;
   font-weight: 800;
   letter-spacing: 0.14em;
 }
@@ -767,7 +796,7 @@ body::before {
 
 .editor-heading-caption {
   color: var(--text2);
-  font-size: 0.68rem;
+  font-size: 0.7rem;
 }
 
 .panel-actions {
@@ -881,7 +910,7 @@ body::before {
 .shortcut-hint {
   border-color: var(--border);
   background: color-mix(in srgb, var(--bg3) 55%, transparent);
-  font-size: 0.62rem;
+  font-size: 0.7rem;
 }
 
 .analyze-row {
@@ -922,7 +951,7 @@ body::before {
   justify-content: flex-end;
   gap: 7px 12px;
   margin: 0;
-  font-size: 0.65rem;
+  font-size: 0.7rem;
 }
 
 .shortcut-hints .shortcut-hint {
@@ -1176,7 +1205,7 @@ body::before {
   border-radius: 8px;
   background: var(--bg2);
   color: var(--text2);
-  font-size: 0.68rem;
+  font-size: 0.7rem;
   transition: color var(--transition), border-color var(--transition), background var(--transition);
 }
 
@@ -1491,10 +1520,27 @@ footer input {
 
   .app > nav {
     min-height: 0;
-    flex-wrap: wrap;
-    gap: 8px 0;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 12px;
     padding-top: 9px;
     padding-bottom: 9px;
+  }
+
+  .app > nav > .nav-logo {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .app > nav > .fix-lab-link {
+    grid-column: 2;
+    grid-row: 1;
+    margin-left: 0;
+  }
+
+  .app > nav > .nav-links {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-content: flex-end;
   }
 
   .nav-logo {
