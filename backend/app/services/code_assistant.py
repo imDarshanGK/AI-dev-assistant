@@ -1395,8 +1395,19 @@ def _run_python_analyzer(analyzer, code: str) -> list[dict]:
         return analyzer(code)
     except (SyntaxError, RecursionError, MemoryError, ValueError):
         return []
-    except Exception:
-        logger.exception("python_ast_analysis_failed analyzer=%s", analyzer.__name__)
+    except TimeoutError as exc:
+        logger.warning(
+            "python_ast_analysis_timeout analyzer=%s error_type=%s",
+            analyzer.__name__,
+            type(exc).__name__,
+        )
+        return []
+    except Exception as exc:
+        logger.error(
+            "python_ast_analysis_failed analyzer=%s error_type=%s",
+            analyzer.__name__,
+            type(exc).__name__,
+        )
         return []
 
 

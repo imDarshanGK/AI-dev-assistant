@@ -1,13 +1,18 @@
 """Regression tests for AST analyzer contracts and edge cases."""
 
 import ast
+import logging
+import tokenize
 
+import pytest
+from app.services import ast_analyzer, code_assistant
 from app.services.ast_analyzer import (
     _get_snippet,
     _parse_source,
     analyze,
     analyze_python_ast,
 )
+from app.services.code_assistant import _run_python_analyzer, run_bug_detection
 
 
 def _pairs(issues: list[dict]) -> list[tuple[str, int]]:
@@ -186,3 +191,227 @@ def test_snippet_is_stripped_and_capped_at_120_chars():
     assert result == "x" * 120
     assert _get_snippet(long_line, 0) == ""
     assert _get_snippet(long_line, 2) == ""
+
+
+def test_metrics_failure_is_isolated_and_does_not_leak_details(monkeypatch, caplog):
+    def broken_metrics_enabled():
+        raise RuntimeError("SECRET_METRICS_ENDPOINT_TOKEN")
+
+    monkeypatch.setattr(ast_analyzer, "metrics_enabled", broken_metrics_enabled)
+
+    with caplog.at_level(logging.WARNING, logger="app.services.ast_analyzer"):
+        issues = analyze_python_ast("eval('1')\n")
+
+    assert _pairs(issues) == [("Eval Usage", 1)]
+    assert any(
+        "ast_analysis_metrics_failed entrypoint=analyze_python_ast "
+        "error_type=RuntimeError" in rec.message
+        for rec in caplog.records
+    )
+    assert "SECRET_METRICS_ENDPOINT_TOKEN" not in caplog.text
+
+
+def test_metrics_failure_does_not_mask_syntax_error(monkeypatch, caplog):
+    def broken_metrics_enabled():
+        raise RuntimeError("metrics unavailable")
+
+    monkeypatch.setattr(ast_analyzer, "metrics_enabled", broken_metrics_enabled)
+
+    with caplog.at_level(logging.WARNING, logger="app.services.ast_analyzer"):
+        with pytest.raises(SyntaxError):
+            analyze("def broken(:\n    pass\n")
+
+    assert any(
+        "ast_analysis_metrics_failed entrypoint=analyze error_type=RuntimeError"
+        in rec.message
+        for rec in caplog.records
+    )
+
+
+def test_timeout_error_logs_safe_warning_and_reraises(monkeypatch, caplog):
+    def slow_parse(*args, **kwargs):
+        raise TimeoutError("SECRET_TIMEOUT_DETAIL")
+
+    monkeypatch.setattr(ast, "parse", slow_parse)
+
+    with caplog.at_level(logging.WARNING, logger="app.services.ast_analyzer"):
+        with pytest.raises(TimeoutError):
+            analyze_python_ast("SECRET_SOURCE_VALUE = 1\n")
+
+    assert any(
+        "ast_analysis_timeout entrypoint=analyze_python_ast "
+        "error_type=TimeoutError" in rec.message
+        and "source_chars=" in rec.message
+        for rec in caplog.records
+    )
+    assert "SECRET_TIMEOUT_DETAIL" not in caplog.text
+    assert "SECRET_SOURCE_VALUE" not in caplog.text
+
+
+def test_unexpected_error_logs_safe_error_with_source_chars(monkeypatch, caplog):
+    def explode(*args, **kwargs):
+        raise RuntimeError("SECRET_INTERNAL_ERROR")
+
+    monkeypatch.setattr(ast, "parse", explode)
+
+    with caplog.at_level(logging.ERROR, logger="app.services.ast_analyzer"):
+        with pytest.raises(RuntimeError):
+            analyze("SECRET_SOURCE_VALUE = 1\n")
+
+    assert any(
+        "ast_analysis_failed entrypoint=analyze error_type=RuntimeError" in rec.message
+        and "source_chars=" in rec.message
+        for rec in caplog.records
+    )
+    assert "SECRET_INTERNAL_ERROR" not in caplog.text
+    assert "SECRET_SOURCE_VALUE" not in caplog.text
+
+
+def test_syntax_error_description_is_sanitized_and_line_clamped(monkeypatch):
+    def weird_syntax_error(*args, **kwargs):
+        exc = SyntaxError("line1\nSECRET_INTERNAL_TOKEN=" + ("x" * 200))
+        exc.lineno = -3
+        exc.text = "SECRET_SOURCE_LINE = 'abc'"
+        raise exc
+
+    monkeypatch.setattr(ast, "parse", weird_syntax_error)
+    issues = analyze_python_ast("x = 1\n")
+    assert len(issues) == 1
+    assert issues[0]["type"] == "Syntax Error"
+    assert issues[0]["line"] == 1
+    assert issues[0]["description"] == "Python syntax error."
+    assert "SECRET_INTERNAL_TOKEN" not in issues[0]["description"]
+    assert "SECRET_SOURCE_LINE" not in issues[0]["description"]
+
+    def empty_syntax_error(*args, **kwargs):
+        exc = SyntaxError("")
+        exc.lineno = None
+        raise exc
+
+    monkeypatch.setattr(ast, "parse", empty_syntax_error)
+    issues = analyze_python_ast("x = 1\n")
+    assert issues[0]["description"] == "Python syntax error."
+    assert issues[0]["line"] == 1
+
+    def allowlisted_syntax_error(*args, **kwargs):
+        exc = SyntaxError("expected ':'")
+        exc.lineno = 4
+        raise exc
+
+    monkeypatch.setattr(ast, "parse", allowlisted_syntax_error)
+    issues = analyze_python_ast("def f()\n    pass\n")
+    assert issues[0]["description"] == "Python syntax error: expected ':'."
+    assert issues[0]["line"] == 4
+
+    def indentation_error(*args, **kwargs):
+        exc = IndentationError("custom SECRET_INDENT_DETAIL")
+        exc.lineno = 2
+        raise exc
+
+    monkeypatch.setattr(ast, "parse", indentation_error)
+    issues = analyze_python_ast("x = 1\n  y = 2\n")
+    assert issues[0]["description"] == "Python syntax error: invalid indentation."
+    assert "SECRET_INDENT_DETAIL" not in issues[0]["description"]
+
+    def tab_error(*args, **kwargs):
+        exc = TabError("custom SECRET_TAB_DETAIL")
+        exc.lineno = 2
+        raise exc
+
+    monkeypatch.setattr(ast, "parse", tab_error)
+    issues = analyze_python_ast("x = 1\n\ty = 2\n")
+    assert (
+        issues[0]["description"]
+        == "Python syntax error: inconsistent use of tabs and spaces in indentation."
+    )
+    assert "SECRET_TAB_DETAIL" not in issues[0]["description"]
+
+
+def test_real_cpython_syntax_error_does_not_leak_identifier_names():
+    # CPython 3.12 embeds the offending token in SyntaxError.msg:
+    # "f-string: invalid conversion character 'SECRET_API_KEY': ..."
+    issues = analyze_python_ast("x = f'{a!SECRET_API_KEY}'\n")
+    assert len(issues) == 1
+    assert issues[0]["type"] == "Syntax Error"
+    assert issues[0]["description"] == "Python syntax error."
+    assert "SECRET_API_KEY" not in issues[0]["description"]
+
+
+def test_caller_exception_logging_omits_message_and_traceback(monkeypatch, caplog):
+    def broken(code):
+        raise RuntimeError("SECRET_CALLER_INTERNAL_DETAIL")
+
+    monkeypatch.setattr(code_assistant, "ast_analyze", broken)
+    with caplog.at_level(logging.ERROR, logger="ai_assistant.api"):
+        issues = run_bug_detection("value = eval(data)\n", "Python")
+
+    assert "Eval Usage" in [issue["type"] for issue in issues]
+    matching = [
+        rec
+        for rec in caplog.records
+        if "python_ast_analysis_failed" in rec.message
+        and "error_type=RuntimeError" in rec.message
+    ]
+    assert matching
+    assert all(rec.exc_info is None for rec in matching)
+    assert "SECRET_CALLER_INTERNAL_DETAIL" not in caplog.text
+
+
+def test_caller_timeout_logging_is_safe_and_falls_back(caplog):
+    def slow_analyzer(code):
+        raise TimeoutError("SECRET_CALLER_TIMEOUT_DETAIL")
+
+    with caplog.at_level(logging.WARNING, logger="ai_assistant.api"):
+        result = _run_python_analyzer(slow_analyzer, "SECRET_SOURCE = 1\n")
+
+    assert result == []
+    matching = [
+        rec
+        for rec in caplog.records
+        if "python_ast_analysis_timeout" in rec.message
+        and "error_type=TimeoutError" in rec.message
+    ]
+    assert matching
+    assert all(rec.exc_info is None for rec in matching)
+    assert "SECRET_CALLER_TIMEOUT_DETAIL" not in caplog.text
+    assert "SECRET_SOURCE" not in caplog.text
+
+
+def test_tokenizer_recursion_error_degrades_safely(monkeypatch, caplog):
+    def fail_parse(*args, **kwargs):
+        raise ValueError("forced fallback")
+
+    def fail_tokenize(*args, **kwargs):
+        raise RecursionError("SECRET_TOKENIZER_STATE")
+
+    monkeypatch.setattr(ast, "parse", fail_parse)
+    monkeypatch.setattr(tokenize, "generate_tokens", fail_tokenize)
+
+    with caplog.at_level(logging.WARNING, logger="app.services.ast_analyzer"):
+        assert analyze_python_ast("SECRET_SOURCE = 1\n") == []
+
+    assert any(
+        "ast_tokenize_failed error_type=RecursionError" in rec.message
+        and "source_chars=" in rec.message
+        for rec in caplog.records
+    )
+    assert "SECRET_TOKENIZER_STATE" not in caplog.text
+    assert "SECRET_SOURCE" not in caplog.text
+
+
+def test_non_string_input_does_not_mask_original_error(monkeypatch, caplog):
+    def fail_parse(source, *args, **kwargs):
+        raise TypeError("expected string")
+
+    monkeypatch.setattr(ast, "parse", fail_parse)
+
+    with caplog.at_level(logging.ERROR, logger="app.services.ast_analyzer"):
+        with pytest.raises(TypeError, match="expected string"):
+            analyze_python_ast(None)  # type: ignore[arg-type]
+
+    assert any(
+        "ast_analysis_failed entrypoint=analyze_python_ast error_type=TypeError"
+        in rec.message
+        and "source_chars=0" in rec.message
+        for rec in caplog.records
+    )

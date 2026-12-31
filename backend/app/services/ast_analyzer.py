@@ -224,7 +224,19 @@ def _split_top_level_statements(source: str) -> list[tuple[str, int]]:
     lines = source.splitlines(keepends=True)
     try:
         tokens = list(tokenize.generate_tokens(io.StringIO(source).readline))
-    except (tokenize.TokenError, SyntaxError, IndentationError):
+    except (
+        tokenize.TokenError,
+        SyntaxError,
+        IndentationError,
+        RecursionError,
+        MemoryError,
+        ValueError,
+    ) as exc:
+        logger.warning(
+            "ast_tokenize_failed error_type=%s source_chars=%d",
+            type(exc).__name__,
+            len(source),
+        )
         return []
     continuations = {"elif", "else", "except", "finally"}
     chunks: list[tuple[str, int]] = []
@@ -288,8 +300,13 @@ def _parse_source_with_mode(source: str) -> tuple[list[ast.AST], bool]:
     for chunk, start_line in _split_top_level_statements(source):
         try:
             tree = ast.parse(chunk)
-        except (SyntaxError, RecursionError, MemoryError, ValueError):
+        except (SyntaxError, RecursionError, MemoryError, ValueError) as chunk_exc:
             skipped += 1
+            logger.debug(
+                "ast_parse_chunk_skipped line=%d error_type=%s",
+                start_line,
+                type(chunk_exc).__name__,
+            )
             continue
         ast.increment_lineno(tree, start_line - 1)
         trees.append(tree)
@@ -314,6 +331,84 @@ def _parse_source(source: str) -> list[ast.AST]:
     return trees
 
 
+_SAFE_SYNTAX_ERROR_MESSAGES: dict[str, str] = {
+    "invalid syntax": "invalid syntax.",
+    "invalid syntax. perhaps you forgot a comma?": (
+        "invalid syntax. perhaps you forgot a comma?"
+    ),
+    "unexpected eof while parsing": "unexpected EOF while parsing.",
+    "eof in multi-line statement": "EOF in multi-line statement.",
+    "unterminated string literal": "unterminated string literal.",
+    "unterminated triple-quoted string literal": (
+        "unterminated triple-quoted string literal."
+    ),
+    "eol while scanning string literal": "EOL while scanning string literal.",
+    "unmatched ')'": "unmatched ')'.",
+    "unmatched ']'": "unmatched ']'.",
+    "unmatched '}'": "unmatched '}'.",
+    "expected ':'": "expected ':'.",
+    "expected an indented block": "expected an indented block.",
+    "unexpected indent": "unexpected indent.",
+    "unindent does not match any outer indentation level": (
+        "unindent does not match any outer indentation level."
+    ),
+    "invalid decimal literal": "invalid decimal literal.",
+    "invalid hexadecimal literal": "invalid hexadecimal literal.",
+    "invalid octal literal": "invalid octal literal.",
+    "invalid binary literal": "invalid binary literal.",
+    "invalid character in identifier": "invalid character in identifier.",
+    "positional argument follows keyword argument": (
+        "positional argument follows keyword argument."
+    ),
+    "non-default argument follows default argument": (
+        "non-default argument follows default argument."
+    ),
+    "parameter without a default follows parameter with a default": (
+        "parameter without a default follows parameter with a default."
+    ),
+    "cannot assign to literal": "cannot assign to literal.",
+    "cannot assign to expression": "cannot assign to expression.",
+    "cannot assign to operator": "cannot assign to operator.",
+    "cannot assign to function call": "cannot assign to function call.",
+    "'return' outside function": "'return' outside function.",
+    "return outside function": "return outside function.",
+    "'break' outside loop": "'break' outside loop.",
+    "break outside loop": "break outside loop.",
+    "'continue' outside loop": "'continue' outside loop.",
+    "'yield' outside function": "'yield' outside function.",
+}
+
+
+def _safe_syntax_error_message(exc: SyntaxError) -> str:
+    """Return a safe static SyntaxError description without leaking source details."""
+    if isinstance(exc, TabError):
+        return (
+            "Python syntax error: inconsistent use of tabs and spaces in indentation."
+        )
+    raw_msg = exc.msg if isinstance(exc.msg, str) else ""
+    normalized = " ".join(raw_msg.splitlines()).strip().lower()
+    safe_detail = _SAFE_SYNTAX_ERROR_MESSAGES.get(normalized)
+    if safe_detail is not None:
+        return f"Python syntax error: {safe_detail}"
+    if isinstance(exc, IndentationError):
+        return "Python syntax error: invalid indentation."
+    return "Python syntax error."
+
+
+def _record_ast_metrics(entrypoint: str, outcome: str, elapsed: float) -> None:
+    """Record AST analyzer Prometheus metrics without disrupting callers."""
+    try:
+        if metrics_enabled():
+            AST_ANALYSES_TOTAL.labels(entrypoint=entrypoint, outcome=outcome).inc()
+            AST_ANALYSIS_DURATION_SECONDS.labels(entrypoint=entrypoint).observe(elapsed)
+    except Exception as metric_exc:
+        logger.warning(
+            "ast_analysis_metrics_failed entrypoint=%s error_type=%s",
+            entrypoint,
+            type(metric_exc).__name__,
+        )
+
+
 def _run_ast_entrypoint(
     entrypoint: str,
     code: str,
@@ -324,25 +419,27 @@ def _run_ast_entrypoint(
     start = time.perf_counter()
     outcome = "success"
     issue_count = 0
+    source_chars = len(code) if isinstance(code, str) else 0
     try:
         try:
             trees, degraded = _parse_source_with_mode(code)
         except SyntaxError as exc:
             outcome = "syntax_error"
+            line = max(1, exc.lineno or 1)
             logger.debug(
                 "ast_analysis_syntax_error entrypoint=%s line=%s",
                 entrypoint,
-                exc.lineno or 1,
+                line,
             )
             if not handle_syntax_error:
                 raise
             issues = [
                 _issue(
                     "Syntax Error",
-                    f"Python syntax error: {exc.msg}",
+                    _safe_syntax_error_message(exc),
                     "Fix the syntax error before running further analysis.",
                     "error",
-                    exc.lineno or 1,
+                    line,
                 )
             ]
             issue_count = len(issues)
@@ -354,19 +451,33 @@ def _run_ast_entrypoint(
         issue_count = len(issues)
         return issues
     except SyntaxError:
+        outcome = "syntax_error"
+        raise
+    except TimeoutError as exc:
+        outcome = "timeout"
+        logger.warning(
+            "ast_analysis_timeout entrypoint=%s error_type=%s "
+            "duration_ms=%.2f source_chars=%d",
+            entrypoint,
+            type(exc).__name__,
+            (time.perf_counter() - start) * 1000,
+            source_chars,
+        )
         raise
     except Exception as exc:
         outcome = "error"
         logger.error(
-            "ast_analysis_failed entrypoint=%s error_type=%s duration_ms=%.2f",
+            "ast_analysis_failed entrypoint=%s error_type=%s "
+            "duration_ms=%.2f source_chars=%d",
             entrypoint,
             type(exc).__name__,
             (time.perf_counter() - start) * 1000,
+            source_chars,
         )
         raise
     finally:
         elapsed = time.perf_counter() - start
-        if outcome != "error":
+        if outcome not in ("error", "timeout"):
             logger.debug(
                 "ast_analysis_completed entrypoint=%s outcome=%s issues=%d "
                 "duration_ms=%.2f source_chars=%d",
@@ -374,11 +485,9 @@ def _run_ast_entrypoint(
                 outcome,
                 issue_count,
                 elapsed * 1000,
-                len(code),
+                source_chars,
             )
-        if metrics_enabled():
-            AST_ANALYSES_TOTAL.labels(entrypoint=entrypoint, outcome=outcome).inc()
-            AST_ANALYSIS_DURATION_SECONDS.labels(entrypoint=entrypoint).observe(elapsed)
+        _record_ast_metrics(entrypoint, outcome, elapsed)
 
 
 def analyze_python_ast(code: str) -> list[dict]:
