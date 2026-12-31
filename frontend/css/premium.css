@@ -121,6 +121,7 @@ body::before {
 
 .app > nav > .fix-lab-link {
   grid-column: 2;
+  grid-row: 1;
   margin-left: 18px;
   padding: 8px 11px;
   border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
@@ -135,10 +136,12 @@ body::before {
 
 .app > nav > .nav-logo {
   grid-column: 1;
+  grid-row: 1;
 }
 
 .app > nav > .nav-links {
   grid-column: 3;
+  grid-row: 1;
   justify-content: flex-end;
 }
 
@@ -1525,15 +1528,18 @@ footer input {
 
   .app > nav > .nav-logo {
     grid-column: 1;
+    grid-row: 1;
   }
 
   .app > nav > .fix-lab-link {
     grid-column: 2;
+    grid-row: 1;
     margin-left: 0;
   }
 
   .app > nav > .nav-links {
     grid-column: 1 / -1;
+    grid-row: 2;
     justify-content: flex-end;
   }
 
