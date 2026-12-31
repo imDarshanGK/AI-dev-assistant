@@ -5,6 +5,7 @@ Covers:
 - LLM disabled → mode=rule-based
 - LLM success → mode=hybrid, rule debugging retained, optimized_version set
 - LLMAnalysisError / unexpected errors → mode=degraded (HTTP 200, no 500)
+- Invalid LLM payload → mode=degraded
 - Cache namespaces separate hybrid vs rule-based results
 
 No real API calls — LLM is mocked.
@@ -151,6 +152,23 @@ async def test_hybrid_analysis_unexpected_exception_degrades(enable_llm):
 
     assert result["mode"] == "degraded"
     assert result["provider"] == "rule-based"
+
+
+@pytest.mark.asyncio
+async def test_hybrid_analysis_invalid_llm_payload_degrades(enable_llm):
+    rule = full_analysis(SAMPLE_CODE, "python")
+
+    with patch.object(
+        enable_llm,
+        "analyze_code_structured",
+        new=AsyncMock(return_value=None),
+    ):
+        result = await hybrid_analysis(SAMPLE_CODE, "python")
+
+    assert result["mode"] == "degraded"
+    assert result["provider"] == "rule-based"
+    assert result["optimized_version"] is None
+    assert result["debugging"]["issues"] == rule["debugging"]["issues"]
 
 
 def test_analyze_endpoint_llm_disabled_is_rule_based(disable_llm):

@@ -222,6 +222,81 @@ describe('stored history normalization', () => {
   });
 });
 
+describe('stable failure handling', () => {
+  const quiet = () => {};
+
+  it('maps known failures to stable codes and one response shape', () => {
+    const cases = [
+      [{ name: 'TimeoutError' }, 'TIMEOUT'],
+      [{ name: 'AbortError' }, 'TIMEOUT'],
+      [{ status: 504 }, 'TIMEOUT'],
+      [new TypeError('Failed to fetch'), 'NETWORK'],
+      [{ status: 429 }, 'RATE_LIMITED'],
+      [{ status: 402 }, 'RATE_LIMITED'],
+      [{ status: 503 }, 'PROVIDER_UNAVAILABLE'],
+      [{ status: 401 }, 'UNAUTHORIZED'],
+      [{ status: 404 }, 'NOT_FOUND'],
+      [{ status: 422 }, 'INVALID_REQUEST'],
+      [{ name: 'QuotaExceededError' }, 'STORAGE_FULL'],
+      [{ name: 'SecurityError' }, 'STORAGE_UNAVAILABLE'],
+      [new SyntaxError('bad json'), 'INVALID_DATA'],
+      [new Error('boom'), 'UNKNOWN'],
+      [null, 'UNKNOWN'],
+    ];
+    for (const [err, code] of cases) {
+      const out = SEC.toStableFailure(err, { logger: quiet });
+      assert.equal(out.code, code);
+      assert.equal(out.ok, false);
+      assert.equal(
+        JSON.stringify(Object.keys(out).sort()),
+        JSON.stringify(['code', 'message', 'ok', 'retryable']),
+      );
+    }
+  });
+
+  it('never exposes internal error text in the user message', () => {
+    const out = SEC.toStableFailure(new Error('SQLITE_ERROR at /srv/app/db.py line 9'), { logger: quiet });
+    assert.ok(!/sqlite|srv|line 9/i.test(out.message));
+  });
+
+  it('logs actionable details and tolerates a throwing logger', () => {
+    let logged;
+    SEC.toStableFailure(
+      { name: 'TimeoutError', status: 504, message: 'x'.repeat(500) },
+      { operation: 'analyze', logger: (entry) => { logged = entry; } },
+    );
+    assert.equal(logged.operation, 'analyze');
+    assert.equal(logged.code, 'TIMEOUT');
+    assert.equal(logged.status, 504);
+    assert.ok(logged.detail.length <= 200);
+    const out = SEC.toStableFailure(new Error('x'), { logger: () => { throw new Error('log'); } });
+    assert.equal(out.code, 'UNKNOWN');
+  });
+
+  it('trySaveStoredHistory returns ok or a stable failure instead of throwing', () => {
+    assert.equal(JSON.stringify(SEC.trySaveStoredHistory('k', [], { setItem() {} })), '{"ok":true}');
+    const full = {
+      setItem() {
+        const err = new Error('quota');
+        err.name = 'QuotaExceededError';
+        throw err;
+      },
+    };
+    const out = SEC.trySaveStoredHistory('k', [], full, { logger: quiet });
+    assert.equal(out.ok, false);
+    assert.equal(out.code, 'STORAGE_FULL');
+  });
+
+  it('loadStoredHistory returns an empty list and logs for corrupt or non-array data', () => {
+    const logs = [];
+    const logger = (entry) => logs.push(entry);
+    assert.equal(SEC.loadStoredHistory('k', { getItem: () => '{not json' }, { logger }).length, 0);
+    assert.equal(SEC.loadStoredHistory('k', { getItem: () => '{"a":1}' }, { logger }).length, 0);
+    assert.equal(logs.length, 2);
+    assert.ok(logs.every((entry) => entry.code === 'INVALID_DATA'));
+  });
+});
+
 describe('renderMarkdown', () => {
   for (const payload of XSS_PAYLOADS) {
     it(`does not emit executable HTML for: ${payload.slice(0, 35)}`, () => {
