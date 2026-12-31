@@ -13,7 +13,7 @@ pytest-asyncio>=1.5.0
 apscheduler>=3.10.0
 python-magic-bin>=0.4.14; platform_system == "Windows"
 python-magic>=0.4.27; platform_system != "Windows"
-prometheus-client>=0.20.0
+prometheus-client>=0.27.0
 tree-sitter>=0.25.0
 tree-sitter-cpp>=0.23.0
 tree-sitter-java>=0.23.0
