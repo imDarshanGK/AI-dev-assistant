@@ -2,20 +2,21 @@
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 :root {
-  --bg: #09090b;
-  --bg-2: #111113;
-  --bg-3: #18181b;
-  --bg-4: #27272a;
-  --border: #27272a;
-  --border-2: #3f3f46;
-  --text: #fafafa;
-  --text-2: #a1a1aa;
-  --text-3: #71717a;
-  --accent-blue: #3b82f6;
-  --accent-red: #ef4444;
-  --accent-green: #22c55e;
-  --accent-purple: #a855f7;
-  --accent-yellow: #eab308;
+  color-scheme: dark;
+  --bg: #0b1115;
+  --bg-2: #111a20;
+  --bg-3: #18242c;
+  --bg-4: #22323b;
+  --border: #26363c;
+  --border-2: #3b5057;
+  --text: #edf5f5;
+  --text-2: #a5b7bc;
+  --text-3: #82969c;
+  --accent-blue: #73dec4;
+  --accent-red: #ff8585;
+  --accent-green: #6bd5a5;
+  --accent-purple: #91a7ff;
+  --accent-yellow: #f1c777;
   --radius: 8px;
   --radius-lg: 12px;
   --font-mono: 'Geist Mono', 'Fira Code', monospace;
@@ -24,15 +25,21 @@
 }
 
 [data-theme="light"] {
-  --bg: #fafafa;
-  --bg-2: #f4f4f5;
-  --bg-3: #e4e4e7;
-  --bg-4: #d4d4d8;
-  --border: #e4e4e7;
-  --border-2: #d4d4d8;
-  --text: #09090b;
-  --text-2: #52525b;
-  --text-3: #a1a1aa;
+  color-scheme: light;
+  --bg: #f3f8f7;
+  --bg-2: #ffffff;
+  --bg-3: #eaf2f1;
+  --bg-4: #dce9e7;
+  --border: #d5e0df;
+  --border-2: #bacdc9;
+  --text: #17292e;
+  --text-2: #486168;
+  --text-3: #4c6368;
+  --accent-blue: #076b62;
+  --accent-red: #a12c3c;
+  --accent-green: #16764d;
+  --accent-purple: #4b62c4;
+  --accent-yellow: #86590c;
 }
 
 html { scroll-behavior: smooth; }
@@ -228,9 +235,9 @@ body {
   background: var(--bg-3);
 }
 .dot { width: 10px; height: 10px; border-radius: 50%; }
-.red { background: #ef4444; }
-.yellow { background: #eab308; }
-.green { background: #22c55e; }
+.red { background: var(--accent-red); }
+.yellow { background: var(--accent-yellow); }
+.green { background: var(--accent-green); }
 .code-file { margin-left: 8px; font-size: 12px; color: var(--text-3); }
 .code-body {
   padding: 20px;
@@ -252,8 +259,8 @@ body {
   font-size: 12px;
   border-top: 1px solid var(--border);
 }
-.analysis-chip.error { background: rgba(239,68,68,0.08); color: #f87171; }
-.analysis-chip.fix { background: rgba(34,197,94,0.08); color: #86efac; }
+.analysis-chip.error { background: color-mix(in srgb, var(--accent-red) 8%, transparent); color: var(--accent-red); }
+.analysis-chip.fix { background: color-mix(in srgb, var(--accent-green) 8%, transparent); color: var(--accent-green); }
 
 /* ── Sections ── */
 .section-label {
@@ -519,18 +526,18 @@ body {
   font-size: 11px;
   margin: 2px;
 }
-.tag-error { background: rgba(239,68,68,0.12); color: #f87171; border: 1px solid rgba(239,68,68,0.2); }
-.tag-ok { background: rgba(34,197,94,0.12); color: #86efac; border: 1px solid rgba(34,197,94,0.2); }
-.tag-info { background: rgba(59,130,246,0.12); color: #93c5fd; border: 1px solid rgba(59,130,246,0.2); }
+.tag-error { background: color-mix(in srgb, var(--accent-red) 12%, transparent); color: var(--accent-red); border: 1px solid color-mix(in srgb, var(--accent-red) 20%, transparent); }
+.tag-ok { background: color-mix(in srgb, var(--accent-green) 12%, transparent); color: var(--accent-green); border: 1px solid color-mix(in srgb, var(--accent-green) 20%, transparent); }
+.tag-info { background: color-mix(in srgb, var(--accent-blue) 12%, transparent); color: var(--accent-blue); border: 1px solid color-mix(in srgb, var(--accent-blue) 20%, transparent); }
 
 /* ── Issue Complexity Badge ── */
 .complexity-badge {
   font-weight: 600;
   cursor: help;
 }
-.complexity-easy { background: rgba(34,197,94,0.12); color: #86efac; border: 1px solid rgba(34,197,94,0.25); }
-.complexity-medium { background: rgba(234,179,8,0.14); color: #fde047; border: 1px solid rgba(234,179,8,0.3); }
-.complexity-hard { background: rgba(239,68,68,0.14); color: #f87171; border: 1px solid rgba(239,68,68,0.3); }
+.complexity-easy { background: color-mix(in srgb, var(--accent-green) 12%, transparent); color: var(--accent-green); border: 1px solid color-mix(in srgb, var(--accent-green) 25%, transparent); }
+.complexity-medium { background: color-mix(in srgb, var(--accent-yellow) 14%, transparent); color: var(--accent-yellow); border: 1px solid color-mix(in srgb, var(--accent-yellow) 30%, transparent); }
+.complexity-hard { background: color-mix(in srgb, var(--accent-red) 14%, transparent); color: var(--accent-red); border: 1px solid color-mix(in srgb, var(--accent-red) 30%, transparent); }
 
 /* ── History ── */
 .history-section, .fav-section { padding: 4rem 4rem; }

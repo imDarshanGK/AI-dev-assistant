@@ -16,6 +16,13 @@ module.exports = defineConfig({
     : [['list']],
   use: {
     baseURL: BASE_URL,
+    storageState: {
+      cookies: [],
+      origins: [{
+        origin: BASE_URL,
+        localStorage: [{ name: 'qyx_onboarding_completed', value: 'true' }],
+      }],
+    },
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
