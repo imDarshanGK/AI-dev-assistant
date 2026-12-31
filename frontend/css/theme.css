@@ -23,3 +23,12 @@ html:root:not([data-theme="light"]) { --bg2:#171b2e; --bg3:#1d2238; --bg4:#252b4
 .trace-box summary { cursor:pointer; font-weight:600; }
 .trace-box textarea { display:block; width:100%; margin:12px 0; padding:10px; background:var(--bg); color:var(--text); border:1px solid var(--border); border-radius:6px; font:14px monospace; }
 .trace-box button { padding:8px 14px; border:0; border-radius:6px; background:var(--accent-blue); color:var(--bg); font-weight:700; cursor:pointer; }
+
+.hero h1 em { background:none !important; color:var(--accent) !important; -webkit-text-fill-color:currentColor !important; }
+.hero h1 { font-size:clamp(2.2rem, 4vw, 3.4rem) !important; }
+.trace-box { width:calc(100% - 2 * var(--shell-gutter, 20px)); }
+.trace-box pre { overflow-x:auto; font:14px/1.6 monospace; }
+.trace-box .add { color:var(--accent-green); }
+.trace-box .del { color:var(--accent-red); }
+.community-marquee[hidden], .community-marquee-toolbar[hidden] { display:none !important; }
+.trace-box { width:auto; max-width:none; margin:0 0 16px; }

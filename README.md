@@ -19,6 +19,7 @@
 - **Explain, debug and improve** code. Rule-based analysis works by default.
 - **Secret Shield** warns about keys and passwords in the editor, in your browser, and can redact them before analysis. It is pattern-based, so it can miss secrets, and it does not check uploaded files.
 - **Trace Translator** turns a stack trace into plain advice and selects the failing line.
+- **Before and after** shows which lines changed since you saved a copy.
 - **Project review** for ZIP uploads, including dependency checks and SBOM export.
 - **AI chat, live collaboration, history and sharing.**
 - **VS Code extension** in [`vscode-extension/`](vscode-extension/).
@@ -56,7 +57,7 @@ Start with a [good first issue](https://github.com/imDarshanGK/AI-dev-assistant/
 
 ## More
 
-[Architecture](docs/ARCHITECTURE.md) · [Changelog](docs/CHANGELOG.md) · [Security](SECURITY.md) · [Code of conduct](CODE_OF_CONDUCT.md)
+[Roadmap](ROADMAP.md) · [Support](SUPPORT.md) · [Architecture](docs/ARCHITECTURE.md) · [Changelog](docs/CHANGELOG.md) · [Security](SECURITY.md) · [Code of conduct](CODE_OF_CONDUCT.md)
 
 [![Contributors](https://contrib.rocks/image?repo=imDarshanGK/AI-dev-assistant)](https://github.com/imDarshanGK/AI-dev-assistant/graphs/contributors)
 
