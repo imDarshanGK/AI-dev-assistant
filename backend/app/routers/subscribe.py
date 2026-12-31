@@ -79,29 +79,7 @@ def _validate_token(token: str | None) -> str:
     return _require_non_empty_text(token, "token", _MAX_TOKEN_LEN)
 
 
-def _process_unsubscribe(
-    db: Session,
-    email: str,
-    token: str,
-    attempt_counter,
-    metric_operation: str,
-) -> str | None:
-    """Helper function to handle the shared database logic for unsubscribing."""
-    start = time.perf_counter()
-    result = "error"
-    operation = "lookup"
 
-    try:
-        clean_email = _validate_email(email)
-        clean_token = _validate_token(token)
-        sub = (
-            db.query(DigestSubscription)
-            .filter(
-                DigestSubscription.email == clean_email,
-                DigestSubscription.is_active.is_(True),
-            )
-            .first()
-        )
 
 def _find_subscription(
     db: Session,
@@ -195,8 +173,8 @@ def _run_unsubscribe(
         },
     )
     return clean_email, None
-  
-  
+
+
 def _process_unsubscribe(
     db: Session, email: str, token: str, attempt_counter
 ) -> str | None:
@@ -304,7 +282,7 @@ def subscribe(body: SubscribeRequest, db: Session = Depends(get_db)):
 @router.post("/unsubscribe")
 def unsubscribe(body: UnsubscribeRequest, db: Session = Depends(get_db)):
     """Unsubscribe an email address from the weekly digest."""
-   clean_email, error = _run_unsubscribe(
+    clean_email, error = _run_unsubscribe(
         db,
         body.email,
         body.token,
@@ -332,10 +310,9 @@ def unsubscribe_via_get(
     db: Session = Depends(get_db),
 ):
     """GET-based unsubscribe for one-click links in email."""
-   _, error = _run_unsubscribe(
-    db, email, token, UNSUBSCRIBE_GET_ATTEMPTS_TOTAL, "unsubscribe_get"
-)
-
+_, error = _run_unsubscribe(
+        db, email, token, UNSUBSCRIBE_GET_ATTEMPTS_TOTAL, "unsubscribe_get"
+    )
     if error == "not_found":
         return {"message": "Subscription not found or already inactive."}
     if error == "invalid_token":
