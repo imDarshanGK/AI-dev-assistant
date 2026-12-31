@@ -1,5 +1,6 @@
 import json
 import logging
+from http import HTTPStatus
 from typing import cast
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
@@ -45,18 +46,18 @@ def _client_ip(request: Request) -> str | None:
 def _require_non_empty_text(value: str | None, field: str, max_len: int) -> str:
     if not isinstance(value, str):
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=HTTPStatus.UNPROCESSABLE_ENTITY,
             detail=f"{field} must be a string",
         )
     trimmed = value.strip()
     if not trimmed:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=HTTPStatus.UNPROCESSABLE_ENTITY,
             detail=f"{field} must not be empty",
         )
     if len(trimmed) > max_len:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=HTTPStatus.UNPROCESSABLE_ENTITY,
             detail=f"{field} exceeds maximum length of {max_len} characters",
         )
     return trimmed
@@ -65,18 +66,18 @@ def _require_non_empty_text(value: str | None, field: str, max_len: int) -> str:
 def _validate_result_json(result_json: str | None) -> str:
     if not isinstance(result_json, str):
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=HTTPStatus.UNPROCESSABLE_ENTITY,
             detail="result_json must be a JSON string",
         )
     trimmed = result_json.strip()
     if not trimmed:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=HTTPStatus.UNPROCESSABLE_ENTITY,
             detail="result_json must not be empty",
         )
     if len(trimmed.encode("utf-8")) > _MAX_RESULT_JSON_BYTES:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=HTTPStatus.UNPROCESSABLE_ENTITY,
             detail=f"result_json exceeds maximum size of {_MAX_RESULT_JSON_BYTES} bytes",
         )
     try:
@@ -85,7 +86,7 @@ def _validate_result_json(result_json: str | None) -> str:
         )
     except (json.JSONDecodeError, ValueError, TypeError) as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=HTTPStatus.UNPROCESSABLE_ENTITY,
             detail="result_json must be valid JSON",
         ) from exc
     return trimmed

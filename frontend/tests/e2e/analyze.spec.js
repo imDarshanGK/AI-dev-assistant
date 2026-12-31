@@ -5,10 +5,11 @@ test('uploads a sample file and renders analysis results', async ({ page }) => {
   await page.goto('/app/');
 
   const editor = page.locator('#codeEditor').first();
-  const fileInput = page.locator('#fileInput').first();
   const analyzeButton = page.locator('#analyzeBtn').first();
 
-  await fileInput.setInputFiles(sampleFixturePath());
+  const fileChooserPromise = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Upload source or project ZIP' }).click();
+  await (await fileChooserPromise).setFiles(sampleFixturePath());
   await expect(editor).toHaveValue(/def add\(a, b\):/);
 
   await analyzeButton.click();
