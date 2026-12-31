@@ -14,15 +14,18 @@ Covers gaps not exercised by ``test_health_metrics.py`` or
 
 from __future__ import annotations
 
+import logging
 import os
 import sys
 from unittest.mock import MagicMock, patch
 
+import pytest
 from fastapi.testclient import TestClient
 
 # Ensure the app package resolves the same way as the rest of the test suite.
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
+from app import observability  # noqa: E402
 from app.logging_config import COMPONENT_LOGGER_MAP  # noqa: E402
 from app.main import app  # noqa: E402
 from app.routers import health  # noqa: E402
@@ -149,3 +152,61 @@ def test_log_levels_excluded_from_openapi_schema():
     assert "/healthz/live" in paths
     assert "/healthz/ready" in paths
     assert "/healthz/log-levels" not in paths
+
+
+# ── Probe observation failure semantics ───────────────────────────────────────
+def test_log_levels_unexpected_error_does_not_record_ok_probe(monkeypatch, caplog):
+    """Unhandled exceptions must propagate without recording a successful probe."""
+    monkeypatch.setenv("METRICS_ENABLED", "true")
+    ok_before = observability.HEALTH_CHECK_OPERATIONS_TOTAL.labels(
+        probe="log_levels", status="ok"
+    )._value.get()
+
+    with (
+        caplog.at_level(logging.DEBUG, logger="app.routers.health"),
+        patch.object(health, "get_effective_levels", side_effect=RuntimeError("boom")),
+        pytest.raises(RuntimeError, match="boom"),
+    ):
+        client.get("/healthz/log-levels")
+
+    ok_after = observability.HEALTH_CHECK_OPERATIONS_TOTAL.labels(
+        probe="log_levels", status="ok"
+    )._value.get()
+    assert ok_after == ok_before
+    assert not any(
+        "health_probe_completed probe=log_levels" in rec.message
+        for rec in caplog.records
+    )
+
+
+def test_readiness_degraded_without_colon_uses_fallback_error_type(monkeypatch, caplog):
+    """Degraded checks without a 'Type: detail' prefix fall back cleanly."""
+    monkeypatch.setenv("METRICS_ENABLED", "true")
+    deg_before = observability.HEALTH_CHECK_OPERATIONS_TOTAL.labels(
+        probe="ready", status="degraded"
+    )._value.get()
+
+    with (
+        caplog.at_level(logging.WARNING, logger="app.routers.health"),
+        patch.object(
+            health,
+            "_check_database",
+            return_value=(False, "connection dropped", 3.456),
+        ),
+    ):
+        response = client.get("/healthz/ready")
+
+    assert response.status_code == 503
+    db_check = response.json()["checks"]["database"]
+    assert db_check["ok"] is False
+    assert db_check["elapsed_ms"] == 3.46
+    assert db_check["error"] == "connection dropped"
+    deg_after = observability.HEALTH_CHECK_OPERATIONS_TOTAL.labels(
+        probe="ready", status="degraded"
+    )._value.get()
+    assert deg_after == deg_before + 1
+    assert any(
+        "health_probe_degraded probe=ready dependency=database "
+        "error_type=database_check_failed" in rec.message
+        for rec in caplog.records
+    )
