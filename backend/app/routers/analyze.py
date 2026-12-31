@@ -630,3 +630,13 @@ async def _execute_zip_analysis(request: Request, file: UploadFile) -> dict:
         "cyclonedx_sbom": build_cyclonedx_sbom(dependency_inventory),
         "analysis_time_ms": round(elapsed_ms, 2),
     }
+
+
+@router.get(
+    "/plugins",
+    summary="List all loaded and active analysis plugins",
+)
+async def list_plugins():
+    """Return a list of metadata for all registered analysis plugins."""
+    from ..services.plugin_manager import plugin_manager
+    return [p.to_dict() for p in plugin_manager.get_plugins()]
