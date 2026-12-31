@@ -68,6 +68,14 @@ test('surfaces idle, in-progress, completed, and failed analysis states clearly'
   expect(darkA11y.violations).toEqual([]);
 
   await page.locator('#themeToggle').click();
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
+        .map((animation) => animation.finished.catch(() => {}))
+    )
+  );
   const lightA11y = await new AxeBuilder({ page })
     .include('#analysisStatusBanner')
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])

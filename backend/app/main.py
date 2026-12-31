@@ -21,7 +21,16 @@ from fastapi.staticfiles import StaticFiles
 from .database import Base, engine
 from .logging_config import configure_logging
 from .observability import initialise_app_info, prometheus_metrics_middleware
-from .routers import admin, analyze, auth, chat, collaboration, debugging, explanation
+from .routers import (
+    admin,
+    analyze,
+    auth,
+    chat,
+    collaboration,
+    debugging,
+    explanation,
+    github,
+)
 from .routers import health as health_router
 from .routers import history
 from .routers import metrics as metrics_router
@@ -81,10 +90,12 @@ app = FastAPI(
 Paste any code snippet and instantly receive three analyses:
 
 - 🔍 **Explain** — language detection, plain-English summary, complexity estimate, function and class inventory
-- 🐛 **Debug** — 40+ static-analysis pattern checks across 5 languages with exact line numbers, code snippets, and fix suggestions
+- 🐛 **Debug** — rule-based static-analysis checks across supported languages, with line numbers, code snippets, and fix suggestions
 - ✨ **Improve** — documentation gaps, error handling, type safety — plus a **0–100 quality score** and letter grade **A–F**
 
-**No account required. No API key needed. Works fully offline.**
+**No account or LLM API key is required for rule-based analysis.** Best-effort
+dependency CVE enrichment can query NVD using detected import names; it does not
+send source code and requires outbound internet access.
 
 ---
 
@@ -127,7 +138,7 @@ Obtain a token via `POST /auth/login` and pass it as `Authorization: Bearer <tok
         },
         {
             "name": "Full Analysis",
-            "description": "Runs Explanation + Debugging + Suggestions in a single request with combined timing metrics.",
+            "description": "Runs Explanation + Debugging + Suggestions in a single request with combined timing metrics. Includes a separate, explicit opt-in OSV.dev dependency audit.",
         },
         {
             "name": "Auth",
@@ -184,6 +195,7 @@ async def add_process_time_header(request: Request, call_next):
         "/debugging/",
         "/suggestions/",
         "/analyze/",
+        "/analyze/dependencies/audit",
     ):
         remaining = check_rate_limit(ip)
         if remaining < 0:
@@ -227,6 +239,7 @@ app.include_router(auth.router)
 app.include_router(chat.router)
 app.include_router(share.router)
 app.include_router(user_data.router)
+app.include_router(github.router)
 app.include_router(admin.router)
 app.include_router(upload_file.router, prefix="/upload", tags=["Upload File"])
 app.include_router(
@@ -254,6 +267,7 @@ _API_ENDPOINTS: list[str] = [
     "/chat/",
     "/user/",
     "/analyze/zip/",
+    "/analyze/dependencies/audit",
     "/history/",
     "/collaboration/ws/{session_id}",
 ]
@@ -312,6 +326,9 @@ async def ping():
 _frontend = os.path.join(os.path.dirname(__file__), "..", "..", "frontend")
 if os.path.isdir(_frontend):
     app.mount("/app", StaticFiles(directory=_frontend, html=True), name="frontend")
+_assets = os.path.abspath(os.path.join(_frontend, os.pardir, "assets"))
+if os.path.isdir(_assets):
+    app.mount("/assets", StaticFiles(directory=_assets), name="assets")
 
 
 # ── Global error handler ──────────────────────────────────────────────────────
