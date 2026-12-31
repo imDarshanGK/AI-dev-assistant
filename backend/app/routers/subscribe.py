@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import re
 import time
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -12,8 +13,8 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import DigestSubscription
 from ..observability import (
-    SUBSCRIBE_OPERATION_DURATION_SECONDS,
     SUBSCRIBE_ATTEMPTS_TOTAL,
+    SUBSCRIBE_OPERATION_DURATION_SECONDS,
     UNSUBSCRIBE_GET_ATTEMPTS_TOTAL,
     UNSUBSCRIBE_POST_ATTEMPTS_TOTAL,
 )
@@ -79,8 +80,6 @@ def _validate_token(token: str | None) -> str:
     return _require_non_empty_text(token, "token", _MAX_TOKEN_LEN)
 
 
-
-
 def _find_subscription(
     db: Session,
     email: str,
@@ -95,11 +94,17 @@ def _find_subscription(
 
 
 def _run_unsubscribe(
-    db: Session, email: str, token: str, attempt_counter
+    db: Session,
+    email: str,
+    token: str,
+    attempt_counter,
+    metric_operation: str = "unsubscribe",
 ) -> tuple[str, str | None]:
     """Validate parameters, apply DB unsubscribe logic once, and return (clean_email, error)."""
     clean_email = _validate_email(email)
     clean_token = _validate_token(token)
+    start = time.perf_counter()
+    result = "error"
     operation = "lookup"
 
     try:
@@ -116,7 +121,7 @@ def _run_unsubscribe(
                     "duration_ms": duration_ms,
                 },
             )
-            return clean_email,"not_found"
+            return clean_email, "not_found"
 
         if sub.unsubscribe_token != clean_token:
             result = "invalid_token"
@@ -130,7 +135,7 @@ def _run_unsubscribe(
                     "duration_ms": duration_ms,
                 },
             )
-            return clean_email,"invalid_token"
+            return clean_email, "invalid_token"
 
         sub.is_active = False
         operation = "commit"
@@ -176,11 +181,15 @@ def _run_unsubscribe(
 
 
 def _process_unsubscribe(
-    db: Session, email: str, token: str, attempt_counter
+    db: Session,
+    email: str,
+    token: str,
+    attempt_counter,
+    metric_operation: str = "unsubscribe",
 ) -> str | None:
     """Handle the shared database logic for unsubscribing."""
-    _, error = _run_unsubscribe(db, email, token, attempt_counter)
-    return error  
+    _, error = _run_unsubscribe(db, email, token, attempt_counter, metric_operation)
+    return error
 
 
 @router.post("/", response_model=SubscribeResponse)
@@ -310,7 +319,7 @@ def unsubscribe_via_get(
     db: Session = Depends(get_db),
 ):
     """GET-based unsubscribe for one-click links in email."""
-_, error = _run_unsubscribe(
+    _, error = _run_unsubscribe(
         db, email, token, UNSUBSCRIBE_GET_ATTEMPTS_TOTAL, "unsubscribe_get"
     )
     if error == "not_found":
