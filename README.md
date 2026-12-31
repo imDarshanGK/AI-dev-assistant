@@ -53,7 +53,7 @@ QyverixAI is a code analysis workspace. Paste any code - or drop a whole project
 | **Explain** | Language detection, plain-English summary, complexity estimate, function and class inventory |
 | **Debug** | Rule-based checks across supported languages (plus AST-based deep analysis for Python), with line numbers, snippets, and fix suggestions |
 | **Improve** | Documentation gaps, error handling, testing, type safety - plus a 0-100 quality score, letter grade A–F, and a before/after diff view |
-| **Project Mode** | Upload a `.zip` for a score across up to 20 source files, a pinned dependency inventory, and a CycloneDX SBOM |
+| **Project Mode** | Upload a `.zip` for a score across up to 20 source files, a grounded Repo Compass map, a pinned dependency inventory, and a CycloneDX SBOM |
 | **Ask AI** | Chat about your specific code - answered by an LLM when configured, or a rule-based fallback when not |
 | **Collaborate Live** | Open a shared session and edit code, see teammates' cursors, and leave comments together in real time over WebSockets |
 
@@ -74,6 +74,7 @@ No account or LLM API key is required for rule-based analysis. Dependency CVE en
 | **Static Analysis** | Rule-based checks across supported languages, with Python AST analysis for additional structural findings |
 
 | **Project / ZIP Analysis** | `POST /analyze/zip/` analyzes up to 20 source files in an archive and returns an aggregate score, per-file results, and supported dependency manifests |
+| **Repo Compass** | ZIP analysis returns the analyzed file paths, measured per-file complexity and findings, filename-based entry-point candidates, and Python/JavaScript/TypeScript/Java imports or C/C++ includes that resolve to another analyzed file. It is a bounded static map of the upload, not an AI-generated architecture claim; uploaded code is not executed. |
 | **CycloneDX SBOM Export** | Project ZIP analysis reads resolved versions from `package-lock.json` and exact `==` pins from `requirements.txt`, then offers a CycloneDX 1.5 SBOM download |
 | **On-Demand Vulnerability Check** | After the user clicks, `POST /analyze/dependencies/audit` sends only exact npm/PyPI package coordinates to OSV.dev; source code is not sent, and service failures are reported rather than shown as a clean result |
 | **Streaming Analysis (SSE)** | `GET/POST /analyze/stream` streams explanation → debugging → suggestions as they complete, instead of waiting for the full response |

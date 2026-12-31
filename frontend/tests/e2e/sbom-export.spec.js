@@ -85,6 +85,21 @@ test('exports the dependency inventory as a CycloneDX SBOM', async ({ page }) =>
           suggestions: { suggestions: [], overall_score: 80 },
         },
       }],
+      repository_compass: {
+        files: [{
+          path: 'src/app.py',
+          language: 'Python',
+          size_bytes: 10,
+          summary: 'A sample module.',
+          score: 80,
+          complexity: 1,
+          issue_count: 0,
+          entry_point_candidate: true,
+        }],
+        entry_points: ['src/app.py'],
+        relationships: [],
+        scope_note: 'Static map of analyzed files only. No uploaded code was executed.',
+      },
       skipped_files: [],
       dependencies: [{
         name: 'requests',
@@ -111,6 +126,15 @@ test('exports the dependency inventory as a CycloneDX SBOM', async ({ page }) =>
 
   const exportButton = page.locator('#export-sbom-btn');
   await expect(exportButton).toBeVisible();
+  await expect(page.locator('#repoCompassTitle')).toHaveText('Repo Compass');
+  await expect(page.locator('.repo-compass')).toContainText('Filename-based entry-point candidates');
+  const compassFile = page.locator('.compass-file[data-compass-path="src/app.py"]');
+  await expect(compassFile).toContainText('complexity 1');
+  const sourceCard = page.locator('#explainResult .zip-file-card[data-zip-file="src/app.py"]');
+  await sourceCard.locator('summary').click();
+  await expect(sourceCard).not.toHaveAttribute('open', '');
+  await compassFile.click();
+  await expect(sourceCard).toHaveAttribute('open', '');
   await expect(page.locator('.zip-file-card img')).toHaveCount(0);
   const dependencyCard = page.locator('.zip-file-card').filter({
     hasText: 'Dependency inventory',

@@ -3706,6 +3706,7 @@ dialog,
 }
 
 </style>
+<link rel="stylesheet" href="css/premium.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 </head>
 <body>
@@ -3715,6 +3716,7 @@ dialog,
   <div class="app">
 
     <!-- ── NAV ──────────────────────────────────────────────────── -->
+    <a class="skip-link" href="#workspace">Skip to the code workspace</a>
     <nav>
       <a href="#" class="nav-logo">
         <div class="logo-hex">Q</div>
@@ -3751,6 +3753,12 @@ dialog,
           </svg>
           <span>Community</span>
         </a>
+        <a href="#workspace" class="nav-link nav-workspace-link">
+          <span>Workspace</span>
+        </a>
+        <a href="#queryHistoryPanel" class="nav-link nav-activity-link">
+          <span>Activity</span>
+        </a>
         <button class="theme-btn" id="accountOpen" type="button" title="Account and dashboard"
           aria-label="Open account and dashboard">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -3785,104 +3793,115 @@ dialog,
       </div>
     </nav>
 
+    <main id="mainContent">
     <!-- ── HERO ──────────────────────────────────────────────────── -->
-    <section class="hero">
-      <div class="hero-badge">
-        <div class="badge-dot"></div>
-        <span data-i18n="hero_badge">Open Source · AI-Powered · Free</span>
+    <section class="hero" aria-labelledby="heroTitle">
+      <div class="hero-copy">
+        <div class="hero-badge">
+          <span class="badge-dot" aria-hidden="true"></span>
+          <span data-i18n="hero_badge">Open-source code intelligence</span>
+        </div>
+        <h1 id="heroTitle" data-i18n="hero_title">Find the bug.<br><em>Know the why.</em></h1>
+        <p class="hero-sub" data-i18n="hero_subtitle">
+          Find the bug, understand the why, and choose a better next step — from a snippet to a whole project.
+        </p>
+        <div class="hero-cta">
+          <a class="btn btn-primary" href="#workspace">
+            <span>Open the workspace</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <path d="M5 12h14M13 6l6 6-6 6" />
+            </svg>
+          </a>
+          <button class="btn btn-secondary" id="heroDemoButton" type="button" onclick="runHeroDemo()">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <polygon points="8,5 19,12 8,19" />
+            </svg>
+            <span>Run a real demo</span>
+          </button>
+        </div>
+        <p class="hero-disclosure" id="heroDemoDisclosure">
+          Demo input is sample code; results come from the configured QyverixAI analysis API.
+        </p>
+        <div class="hero-capabilities" aria-label="What QyverixAI can help with">
+          <span><b aria-hidden="true">01</b> Explain</span>
+          <span><b aria-hidden="true">02</b> Debug</span>
+          <span><b aria-hidden="true">03</b> Improve</span>
+          <span><b aria-hidden="true">04</b> Review projects</span>
+        </div>
       </div>
-      <h1 data-i18n="hero_title">Debug. Understand.<br><em>Ship faster.</em></h1>
-      <p class="hero-sub" data-i18n="hero_subtitle">
-        Paste your code and get instant bug detection, plain-English explanations, and actionable improvement
-        suggestions — no account needed.
-      </p>
-      <div class="hero-cta">
-        <button class="btn btn-primary"
-          onclick="document.getElementById('workspace').scrollIntoView({behavior:'smooth'})">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-            <polygon points="5,3 19,12 5,21" />
-          </svg>
-          <span data-i18n="btn_start_analyzing">Start Analyzing</span>
-        </button>
-        <button class="btn btn-secondary" onclick="loadSample()">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="16,18 22,12 16,6" />
-            <polyline points="8,6 2,12 8,18" />
-          </svg>
-          <span data-i18n="btn_try_sample">Try Sample Code</span>
-        </button>
-        <a href="https://github.com/imDarshanGK/AI-dev-assistant" target="_blank" class="btn btn-secondary">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-            <path
-                d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 3a7 7 0 1 1-7 7 7 7 0 0 1 7-7zm-1 4h2v6h-2zm0 7h2v2h-2z" />
-          </svg>
-          <span data-i18n="btn_star_github">Star on GitHub</span>
-        </a>
+
+      <div class="hero-visual">
+        <div class="hero-demo-card">
+          <div class="hero-demo-topbar">
+            <div class="hero-window-controls" aria-hidden="true"><i></i><i></i><i></i></div>
+            <span class="hero-demo-file">scratch.py</span>
+            <span class="hero-demo-label">DEMO INPUT</span>
+          </div>
+          <div class="hero-demo-editor">
+            <div class="hero-demo-editor-meta"><span>PYTHON</span><span>2 lines · sample</span></div>
+            <pre aria-label="Sample Python code"><code><span class="demo-line-number">1</span><span class="hero-code-keyword">def</span> divide(total, count):
+<span class="demo-line-number">2</span>    return total / count</code></pre>
+          </div>
+          <div class="hero-demo-flow" aria-hidden="true">
+            <span></span><i></i><span>QYVERIX ENGINE</span><i></i><span></span>
+          </div>
+          <div class="hero-demo-feedback" id="heroDemoFeedback" data-state="idle" role="status" aria-live="polite">
+            <span class="hero-feedback-mark" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M12 3v3m0 12v3M4.6 4.6l2.1 2.1m10.6 10.6 2.1 2.1M3 12h3m12 0h3M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1" />
+                <circle cx="12" cy="12" r="4" />
+              </svg>
+            </span>
+            <span class="hero-feedback-copy">
+              <strong id="heroDemoHeadline">Ready for a real analysis</strong>
+              <span id="heroDemoMessage">Run the sample to see findings returned by the live analysis API.</span>
+            </span>
+            <span class="hero-feedback-indicator" aria-hidden="true"></span>
+          </div>
+          <div class="hero-demo-footer">
+            <span>Rule-based analysis by default</span>
+            <button type="button" id="heroDemoRun" onclick="runHeroDemo()">Analyze sample <span aria-hidden="true">↗</span></button>
+          </div>
+        </div>
+        <div class="hero-float-note" aria-hidden="true">
+          <span class="hero-float-mark">↳</span>
+          <span>From code<br><strong>to clarity</strong></span>
+        </div>
       </div>
     </section>
 
     <!-- ── FEATURE PILLS ─────────────────────────────────────────── -->
     <div class="features-row">
-      <div class="feat-pill">
-        <div class="feat-pill-icon" style="background:rgba(34,212,123,0.12)"><svg width="15" height="15"
-            viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="11" cy="11" r="8" />
-            <line x1="21" y1="21" x2="16.65" y2="16.65" />
-          </svg></div>
-        <div class="feat-pill-info">
-          <p class="feat-pill-title" data-i18n="pill_patterns_title">40+ Bug Patterns</p>
-          <p data-i18n="pill_patterns_desc">Python, JS, TS, Java, C++</p>
-        </div>
-      </div>
-      <div class="feat-pill">
-        <div class="feat-pill-icon" style="background:rgba(91,156,246,0.12)"><svg width="15" height="15"
-            viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
-            <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
-          </svg></div>
-        <div class="feat-pill-info">
-          <p class="feat-pill-title" data-i18n="mode_explain">Code Explanation</p>
-          <p data-i18n="pill_explain_desc">Plain English breakdowns</p>
-        </div>
-      </div>
-      <div class="feat-pill">
-        <div class="feat-pill-icon" style="background:rgba(124,58,237,0.12)"><svg width="15" height="15"
-            viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polygon points="13,2 3,14 12,14 11,22 21,10 12,10" />
-          </svg></div>
-        <div class="feat-pill-info">
-          <p class="feat-pill-title" data-i18n="mode_improve">Smart Suggestions</p>
-          <p data-i18n="pill_improve_desc">Quality score + grade</p>
-        </div>
-      </div>
-      <div class="feat-pill">
-        <div class="feat-pill-icon" style="background:rgba(245,146,62,0.12)"><svg width="15" height="15"
-            viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-          </svg></div>
-        <div class="feat-pill-info">
-          <p class="feat-pill-title" data-i18n="pill_theme_title">Dark / Light Mode</p>
-          <p data-i18n="pill_theme_desc">Persisted preference</p>
-        </div>
-      </div>
-      <div class="feat-pill">
-        <div class="feat-pill-icon" style="background:rgba(245,200,66,0.12)"><svg width="15" height="15"
-            viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-          </svg></div>
-        <div class="feat-pill-info">
-          <p class="feat-pill-title" data-i18n="pill_upload_title">File Upload</p>
-          <p data-i18n="pill_upload_desc">.py .js .ts .java .cpp .kt .zip</p>
-        </div>
-      </div>
+      <span class="capability-label">BUILT FOR THE MOMENT YOU GET STUCK</span>
+      <span class="capability-item"><b>Explain</b><span>Make unfamiliar code readable</span></span>
+      <span class="capability-item"><b>Debug</b><span>Trace risks to the exact line</span></span>
+      <span class="capability-item"><b>Improve</b><span>Turn findings into next steps</span></span>
+      <span class="capability-item"><b>Project review</b><span>Inspect source and dependencies</span></span>
     </div>
 
     <!-- ── WORKSPACE ─────────────────────────────────────────────── -->
+    <section class="section-intro workspace-intro" aria-labelledby="workspaceTitle">
+      <span class="section-kicker">THE QYVERIX WORKSPACE</span>
+      <h2 id="workspaceTitle">Bring the code. Leave with clarity.</h2>
+      <p>Start with one function or upload a project archive. Your analysis stays connected to the tools below.</p>
+      <button class="btn btn-secondary workspace-upload-cta" type="button"
+        onclick="document.getElementById('fileInput').click()">
+        <span>Upload source or project ZIP</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          stroke-width="2" aria-hidden="true">
+          <path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4" />
+        </svg>
+      </button>
+    </section>
     <div id="workspace" class="workspace">
 
       <!-- Editor Panel -->
       <div class="panel" style="grid-column:1">
         <div class="panel-header editor-panel-header">
+          <div class="editor-heading">
+            <div class="panel-title"><span class="editor-heading-mark" aria-hidden="true"></span>Source</div>
+            <span class="editor-heading-caption">Paste, type, or drop a file</span>
+          </div>
           <div class="panel-actions">
             <button type="button" class="icon-btn" id="uploadBtn" title="Upload file" data-i18n-title="btn_upload" data-i18n-aria-label="btn_upload" aria-label="Upload code file" onclick="document.getElementById('fileInput').click();">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -4276,6 +4295,7 @@ cursor:pointer;
       </div>
     </section>
 
+    </main>
   </div><!-- /app -->
 
   <dialog class="command-palette" id="commandPalette" aria-labelledby="commandPaletteTitle">
@@ -4397,9 +4417,9 @@ cursor:pointer;
           lang_tab_cpp: "C++",
           nav_github: "GitHub",
           nav_api_docs: "API Docs",
-          hero_badge: "Open Source · AI-Powered · Free",
-          hero_title: "Debug. Understand.<br /><em>Ship faster.</em>",
-          hero_subtitle: "Paste your code and get instant bug detection, plain-English explanations, and actionable improvement suggestions — no account needed.",
+          hero_badge: "Open-source code intelligence",
+          hero_title: "Find the bug.<br /><em>Know the why.</em>",
+          hero_subtitle: "Trace a bug to its cause, make unfamiliar code readable, and choose a better next step — from a snippet to a whole project.",
           btn_start_analyzing: "Start Analyzing",
           btn_try_sample: "Try Sample Code",
           btn_star_github: "Star on GitHub",
@@ -5862,6 +5882,7 @@ cursor:pointer;
           }
 
           currentResult = result;
+          if (heroDemoRequestActive) renderHeroDemoResult(result);
           renderResults(result, code);
           await addToHistory(code, result);
           apiDot?.classList.add('connected');
@@ -5881,6 +5902,10 @@ cursor:pointer;
           const classified = formatUiError(err, 'Analysis failed');
           console.error(`[QyverixAI analyze] Request (${classified.kind}) failed:`, err?.message || err);
           toast(getTranslation('toast_analysis_failed').replace('{message}', classified.message), 'error');
+          if (heroDemoRequestActive) {
+            heroDemoRequestActive = false;
+            setHeroDemoFeedback('error', 'Analysis could not complete', classified.message);
+          }
 
           resetResults();
           setAnalysisStatus('error', {
@@ -6012,7 +6037,7 @@ cursor:pointer;
             ? 'No issues detected'
             : `${analysis.debugging.error_count} errors · ${analysis.debugging.warning_count} warnings · ${analysis.debugging.info_count} info`;
           return `
-      <details class="zip-file-card" ${i === 0 ? 'open' : ''}>
+      <details class="zip-file-card" data-zip-file="${escHtml(file.filename)}" ${i === 0 ? 'open' : ''}>
         <summary>
           <span class="zip-file-name">${escHtml(file.filename)}</span>
           <span class="zip-file-meta">${file.language} · ${analysis.suggestions.overall_score}/100 · ${issueSummary}</span>
@@ -6033,6 +6058,54 @@ cursor:pointer;
         </div>
       </details>`;
         }).join('');
+
+        const compass = project.repository_compass;
+        const compassFiles = Array.isArray(compass?.files) ? compass.files : [];
+        const compassRelationships = Array.isArray(compass?.relationships)
+          ? compass.relationships
+          : [];
+        const compassMarkup = compass && compassFiles.length
+          ? `<section class="repo-compass" aria-labelledby="repoCompassTitle">
+              <div class="repo-compass-heading">
+                <div>
+                  <span class="section-kicker">GROUNDED IN THIS UPLOAD</span>
+                  <h3 id="repoCompassTitle">Repo Compass</h3>
+                </div>
+                <span class="repo-compass-count">${compassFiles.length} analyzed files</span>
+              </div>
+              <p class="repo-compass-note">${escHtml(compass.scope_note)}</p>
+              <div class="repo-compass-layout">
+                <div class="repo-compass-files">
+                  <h4>File map</h4>
+                  ${compassFiles.map(file => `
+                    <button class="compass-file" type="button" data-compass-path="${escHtml(file.path)}">
+                      <span class="compass-file-copy">
+                        <strong>${escHtml(file.path)}</strong>
+                        <small>${escHtml(file.language)} · score ${Number(file.score)}/100 · complexity ${file.complexity ?? 'not available'} · ${Number(file.issue_count)} finding(s)</small>
+                      </span>
+                      ${file.entry_point_candidate ? '<span class="compass-entry">Entry candidate</span>' : ''}
+                    </button>
+                  `).join('')}
+                </div>
+                <div class="repo-compass-links">
+                  <h4>Resolved local imports and includes</h4>
+                  ${compassRelationships.length
+                    ? compassRelationships.map(link => `
+                      <div class="compass-edge">
+                        <button type="button" data-compass-path="${escHtml(link.source)}">${escHtml(link.source)}:${Number(link.line)}</button>
+                        <span aria-hidden="true">→</span>
+                        <button type="button" data-compass-path="${escHtml(link.target)}">${escHtml(link.target)}</button>
+                        <span class="compass-edge-kind">${escHtml(link.kind)}</span>
+                      </div>
+                    `).join('')
+                    : '<p class="compass-empty">No imports resolved to another analyzed file. External imports and files outside the scan scope are not mapped.</p>'}
+                </div>
+              </div>
+              ${Array.isArray(compass.entry_points) && compass.entry_points.length
+                ? `<p class="repo-compass-candidates"><strong>Filename-based entry-point candidates:</strong> ${compass.entry_points.map(escHtml).join(', ')}</p>`
+                : '<p class="repo-compass-candidates">No entry-point candidate matched the supported filename conventions.</p>'}
+            </section>`
+          : '';
 
         const skipped = project.skipped_files.length
           ? `<div class="zip-skipped">Skipped: ${project.skipped_files.map(escHtml).join(', ')}</div>`
@@ -6081,6 +6154,7 @@ cursor:pointer;
         <div class="stat-chip warn-chip"><div class="stat-chip-num">${warningCount}</div><div class="stat-chip-label">Warnings</div></div>
         <div class="stat-chip info-chip"><div class="stat-chip-num">${infoCount}</div><div class="stat-chip-label">Info</div></div>
       </div>
+      ${compassMarkup}
       ${skipped}
       ${dependencyOverview}
       <div class="zip-file-list">${fileList}</div>
@@ -6115,6 +6189,19 @@ cursor:pointer;
     <div class="zip-file-list">${fileList}</div>`;
 
         document.querySelector('[data-rtab="explain"]').click();
+        document.getElementById('explainResult').querySelectorAll('[data-compass-path]').forEach(button => {
+          button.addEventListener('click', () => {
+            const target = Array.from(
+              document.querySelectorAll('#explainResult .zip-file-card[data-zip-file]')
+            ).find(card => card.dataset.zipFile === button.dataset.compassPath);
+            if (!target) return;
+            target.open = true;
+            target.scrollIntoView({
+              behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+              block: 'center',
+            });
+          });
+        });
       }
 
       function renderExplain(exp) {
@@ -7783,6 +7870,70 @@ int main() {
     return 0;
 }`
       };
+
+      const HERO_DEMO_CODE = `def divide(total, count):
+    return total / count`;
+      let heroDemoRequestActive = false;
+
+      function setHeroDemoFeedback(state, headline, message) {
+        const feedback = document.getElementById('heroDemoFeedback');
+        const headlineElement = document.getElementById('heroDemoHeadline');
+        const messageElement = document.getElementById('heroDemoMessage');
+        if (!feedback || !headlineElement || !messageElement) return;
+
+        feedback.dataset.state = state;
+        headlineElement.textContent = headline;
+        messageElement.textContent = message;
+        const isRunning = state === 'running';
+        ['heroDemoButton', 'heroDemoRun'].forEach(id => {
+          const button = document.getElementById(id);
+          if (button) {
+            button.disabled = isRunning;
+            button.setAttribute('aria-busy', String(isRunning));
+          }
+        });
+      }
+
+      function renderHeroDemoResult(result) {
+        heroDemoRequestActive = false;
+        const issues = Array.isArray(result?.debugging?.issues) ? result.debugging.issues : [];
+        const firstIssue = issues[0];
+        if (firstIssue) {
+          const severity = String(firstIssue.severity || 'info').toLowerCase();
+          const title = firstIssue.type || 'Code finding';
+          setHeroDemoFeedback(
+            severity === 'error' ? 'finding-error' : 'finding',
+            `${severity} finding · ${title}`,
+            firstIssue.description || 'Review the complete finding and suggested fix in Debug.',
+          );
+          return;
+        }
+        setHeroDemoFeedback(
+          'complete',
+          'Analysis complete',
+          result?.explanation?.summary || 'The API returned no findings for this sample.',
+        );
+      }
+
+      function runHeroDemo() {
+        selectedZipFile = null;
+        setLanguage('python');
+        setMode('analyze');
+        editor.value = HERO_DEMO_CODE;
+        updateEditor();
+        heroDemoRequestActive = true;
+        setHeroDemoFeedback(
+          'running',
+          'Analyzing sample code…',
+          'Sending this sample to the configured analysis API. Results are not simulated.',
+        );
+        document.getElementById('workspace').scrollIntoView({
+          behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+        });
+        analyzeBtn.click();
+      }
+
+      window.runHeroDemo = runHeroDemo;
 
       function loadSample() {
         const sample = SAMPLES[selectedLang] || SAMPLES.python;
