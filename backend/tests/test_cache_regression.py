@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import time
-from unittest.mock import MagicMock, patch
+from unittest.mock import ANY, MagicMock, PropertyMock, patch
 
-from app.services.cache import AppCache
+import pytest
+from app.services.cache import AppCache, CacheValidationError
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -241,3 +242,84 @@ def test_redis_set_failure_does_not_raise():
             with patch("app.services.cache.settings.cache_ttl_seconds", 60):
                 with patch("app.services.cache.settings.cache_max_entries", 100):
                     cache.set("analyze:v1", "some_code", {"result": "ok"})
+
+
+# ── Input validation (#1302) ────────────────────────────────────────────────
+
+
+def test_cache_get_rejects_empty_or_invalid_namespace_and_key():
+    import pytest
+    from app.services.cache import CacheValidationError
+
+    cache = make_cache()
+    for bad_ns in ("", "   ", None, 123):
+        with pytest.raises(CacheValidationError):
+            cache.get(bad_ns, "valid_key")  # type: ignore[arg-type]
+
+    for bad_key in ("", "   ", None, 456):
+        with pytest.raises(CacheValidationError):
+            cache.get("analyze:v1", bad_key)  # type: ignore[arg-type]
+
+
+def test_cache_set_rejects_malformed_payload():
+    import pytest
+    from app.services.cache import CacheValidationError
+
+    cache = make_cache()
+    for bad_payload in (None, "raw", ["list"], 42, {"bad": object()}):
+        with pytest.raises(CacheValidationError):
+            cache.set("analyze:v1", "valid_key", bad_payload)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("operation", ["get", "set"])
+def test_disabled_cache_skips_both_backends_and_records_once(operation):
+    cache = make_cache()
+    cache._redis_client = MagicMock()
+    args = ("ns", "key", {}) if operation == "set" else ("ns", "key")
+    with (
+        patch("app.services.cache.settings.cache_enabled", False),
+        patch("app.services.cache._record_cache_metric") as record,
+        patch.object(cache, "_memory_lock") as lock,
+    ):
+        assert getattr(cache, operation)(*args) is None
+
+    assert not cache._redis_client.mock_calls
+    lock.__enter__.assert_not_called()
+    record.assert_called_once_with(operation, "disabled", "skipped", ANY)
+
+
+@pytest.mark.parametrize(
+    "operation, args, enabled, field",
+    [
+        ("get", ("", "key"), True, "namespace"),
+        ("get", ("ns", " "), True, "key"),
+        ("set", ("", "key", {}), True, "namespace"),
+        ("set", ("ns", " ", {}), True, "key"),
+        ("set", ("", "", None), False, "payload"),
+        ("set", ("", "", {"invalid": object()}), True, "payload"),
+    ],
+)
+def test_validation_records_once_and_preserves_order(operation, args, enabled, field):
+    cache = make_cache()
+    with (
+        patch("app.services.cache.settings.cache_enabled", enabled),
+        patch("app.services.cache._record_cache_metric") as record,
+        pytest.raises(CacheValidationError, match=field),
+    ):
+        getattr(cache, operation)(*args)
+
+    record.assert_called_once_with(operation, cache.backend, "validation_error", ANY)
+
+
+@pytest.mark.parametrize("unreadable", [False, True], ids=["missing", "raises"])
+def test_cache_defaults_to_enabled_when_setting_unavailable(unreadable):
+    cache = make_cache()
+    with patch("app.services.cache.settings") as settings:
+        if unreadable:
+            type(settings).cache_enabled = PropertyMock(side_effect=RuntimeError())
+        else:
+            del settings.cache_enabled
+        settings.cache_ttl_seconds = 60
+        settings.cache_max_entries = 10
+        cache.set("ns", "key", {"ok": True})
+        assert cache.get("ns", "key") == {"ok": True}

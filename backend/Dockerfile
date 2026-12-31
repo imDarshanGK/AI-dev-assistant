@@ -17,6 +17,9 @@ COPY backend/ ./backend/
 # Copy frontend
 COPY frontend/ ./frontend/
 
+# Copy shared static assets served by the frontend and API.
+COPY assets/ ./assets/
+
 # Expose port
 EXPOSE 8000
 

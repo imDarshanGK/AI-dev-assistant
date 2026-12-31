@@ -3,6 +3,7 @@
 import asyncio
 
 import pytest
+from anyio.from_thread import start_blocking_portal
 from app import main as app_main
 from app.routers import collaboration
 from app.routers.collaboration import (
@@ -17,6 +18,17 @@ from fastapi.testclient import TestClient
 client = TestClient(app_main.app)
 
 WS_URL = "/collaboration/ws/validation-room?name=Alice"
+
+
+@pytest.fixture(scope="module", autouse=True)
+def shared_websocket_loop():
+    # Cross-client sends must wake receivers on the same event loop.
+    with start_blocking_portal() as portal:
+        client.portal = portal
+        try:
+            yield
+        finally:
+            client.portal = None
 
 
 def setup_function():

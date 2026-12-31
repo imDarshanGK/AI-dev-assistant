@@ -4,9 +4,11 @@ on:
   push:
     paths:
       - "frontend/**"
+      - ".github/workflows/frontend-checks.yml"
   pull_request:
     paths:
       - "frontend/**"
+      - ".github/workflows/frontend-checks.yml"
 
 jobs:
   static-checks:
@@ -20,18 +22,72 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Run frontend lint
+        working-directory: frontend
+        run: npm run lint
+
+      - name: Run frontend static tests
+        working-directory: frontend
+        run: npm run test:static
 
       - name: Validate HTML syntax
         run: |
-          npx --yes w3c-html-validator frontend/index.html || (
-            echo "Validator rate limited, retrying in 10 seconds..."
-            sleep 10
-            npx --yes w3c-html-validator frontend/index.html
-          )
-      
+          npx --yes html-validate@11.29.0 \
+            --rule=no-inline-style:off \
+            --rule=no-implicit-button-type:off \
+            frontend/index.html
+
       - name: Check local links
         uses: lycheeverse/lychee-action@v2
         with:
           args: --offline --verbose frontend/index.html
           fail: true
+
+  end-to-end:
+    name: frontend end-to-end tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install backend dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libmagic1 libmagic-dev
+          cd backend
+          python -m pip install -r requirements.txt
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Run frontend end-to-end tests
+        working-directory: frontend
+        run: npm run test:e2e:ci

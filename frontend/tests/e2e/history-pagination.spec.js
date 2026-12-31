@@ -4,10 +4,8 @@ test('shows pagination controls and allows navigating history pages', async ({ p
   // Intercept history API calls to force fallback to local storage
   await page.route('**/history/**', route => route.abort());
 
-  await page.goto('/app/');
-
-  // Inject 7 mock history items into localStorage
-  await page.evaluate(() => {
+  // Seed history before the app reads local storage during startup.
+  await page.addInitScript(() => {
     const mockHistory = [];
     for (let i = 1; i <= 7; i++) {
       mockHistory.push({
@@ -26,8 +24,7 @@ test('shows pagination controls and allows navigating history pages', async ({ p
     localStorage.setItem('qyx_history', JSON.stringify(mockHistory));
   });
 
-  // Reload page to pick up the injected history
-  await page.reload();
+  await page.goto('/app/');
 
   // Verify pagination block is visible
   const pagination = page.locator('#historyPagination');
