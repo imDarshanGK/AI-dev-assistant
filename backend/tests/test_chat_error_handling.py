@@ -158,3 +158,32 @@ def test_chat_message_llm_error_falls_back_to_200(monkeypatch):
     monkeypatch.setattr(chat_router, "llm_analysis_client", _llm_client("timeout"))
     resp = client.post("/chat/message", json=_MSG_PAYLOAD)
     assert resp.status_code == 200
+
+# ---------------------------------------------------------------------------
+# HTTPException passthrough -- intentional errors (e.g. 404) must not become 500
+# ---------------------------------------------------------------------------
+
+from fastapi import HTTPException as _HTTPException  # noqa: E402
+
+
+def _fallback_http_raiser(status_code: int, detail: str):
+    def _raise(**_kwargs):
+        raise _HTTPException(status_code=status_code, detail=detail)
+
+    return _raise
+
+
+def test_intended_http_error_passes_through_unchanged(monkeypatch):
+    """An HTTPException raised inside _generate_chat_reply must keep its status."""
+    monkeypatch.setattr(chat_router, "llm_analysis_client", _llm_client("timeout"))
+    monkeypatch.setattr(chat_router, "chat_fallback_reply", _fallback_http_raiser(404, "not found"))
+    resp = client.post("/chat", json=_CHAT_PAYLOAD)
+    assert resp.status_code == 404
+
+
+def test_intended_422_passes_through_unchanged(monkeypatch):
+    """A 422 HTTPException (not from LLMAnalysisError) must stay 422."""
+    monkeypatch.setattr(chat_router, "llm_analysis_client", _llm_client("timeout"))
+    monkeypatch.setattr(chat_router, "chat_fallback_reply", _fallback_http_raiser(422, "bad request"))
+    resp = client.post("/chat", json=_CHAT_PAYLOAD)
+    assert resp.status_code == 422

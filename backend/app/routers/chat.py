@@ -92,7 +92,7 @@ async def _generate_chat_reply(
             )
         except LLMAnalysisError as exc:
             outcome = "error"
-            logger.error(
+            logger.warning(
                 "chat_fallback_failed endpoint=%s error_code=%s",
                 endpoint,
                 getattr(exc, "error_code", "unknown"),
@@ -102,17 +102,22 @@ async def _generate_chat_reply(
         return fallback_reply, mode
     except HTTPException:
         raise
-    except Exception as exc:
+    except LLMAnalysisError as exc:
         outcome = "error"
-        duration_ms = (time.perf_counter() - start) * 1000
-        logger.error(
-            "chat_request_failed endpoint=%s mode=%s error_type=%s duration_ms=%.2f",
+        logger.warning(
+            "chat_llm_error_unhandled endpoint=%s error_code=%s",
+            endpoint,
+            getattr(exc, "error_code", "unknown"),
+        )
+        raise _http_error_for(exc) from exc
+    except Exception:
+        outcome = "error"
+        logger.exception(
+            "chat_request_failed endpoint=%s mode=%s",
             endpoint,
             mode,
-            type(exc).__name__,
-            duration_ms,
         )
-        raise HTTPException(status_code=500, detail="An unexpected error occurred.") from exc
+        raise HTTPException(status_code=500, detail="An unexpected error occurred.")
     finally:
         elapsed = time.perf_counter() - start
         if outcome != "error":
