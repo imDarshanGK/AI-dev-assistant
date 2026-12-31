@@ -43,7 +43,7 @@ function verdict(text, kind) {
 }
 function show({ out, error }) {
   // Hide the Python runtime frames so only the person's own lines show.
-  if (error) error = error.replace(/(Traceback[^\n]*\n)[\s\S]*?(?=  File "<exec>")/, "$1");
+  if (error) error = error.replace(/(Traceback[^\n]*\n)[\s\S]*?(?= {2}File "<exec>")/, "$1");
   finish();
   const expected = $("expected").value.trim();
   const wrong = !error && expected && out.trim() !== expected;

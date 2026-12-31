@@ -10,8 +10,6 @@
 
 [Live demo](https://qyverixai.onrender.com) · [API docs](https://qyverixai.onrender.com/docs) · [Discord](https://discord.com/invite/jKft6jyAP)
 
-![QyverixAI preview](assets/preview.png)
-
 </div>
 
 ## What it does
@@ -41,6 +39,22 @@ cd backend
 pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
+
+Open the app at <http://localhost:8000/app/> and the API documentation at
+<http://localhost:8000/docs>.
+
+## Open source
+
+QyverixAI is open source under the [MIT License](LICENSE). Contributions are
+welcome:
+
+1. Fork the repository and create a focused feature or fix branch.
+2. Make your changes and add tests for behavior that changes.
+3. Run the relevant backend and frontend checks locally.
+4. Open a pull request with a clear summary and test results.
+
+Please read [CONTRIBUTING.md](CONTRIBUTING.md) and follow the
+[Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Project layout
 
