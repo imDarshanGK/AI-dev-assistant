@@ -14,6 +14,8 @@ export default [
       globals: {
         ...globals.browser,
         hljs: "readonly",
+        module: "readonly",
+        QX: "readonly",
       },
     },
     rules: {

@@ -1,4 +1,4 @@
-﻿import { spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -16,7 +16,9 @@ const tests = [
   'api-error-handling.test.js',
   'analysis-status.test.js',
   'responsive-breakpoints.test.js',
-  'dom-update-helpers.test.js'
+  'dom-update-helpers.test.js',
+  'editor-status.test.js',
+  'command-palette.test.js'
 ];
 
 for (const test of tests) {
