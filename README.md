@@ -51,13 +51,13 @@ QyverixAI is a code analysis workspace. Paste any code - or drop a whole project
 | | What you get |
 |---|---|
 | **Explain** | Language detection, plain-English summary, complexity estimate, function and class inventory |
-| **Debug** | 45+ pattern checks across 5 languages (plus AST-based deep analysis for Python), with exact line numbers, code snippets, and fix suggestions |
+| **Debug** | Rule-based checks across supported languages (plus AST-based deep analysis for Python), with line numbers, snippets, and fix suggestions |
 | **Improve** | Documentation gaps, error handling, testing, type safety - plus a 0-100 quality score, letter grade A–F, and a before/after diff view |
-| **Project Mode** | Upload a `.zip`, get one aggregated score across every file inside it |
+| **Project Mode** | Upload a `.zip` for a score across up to 20 source files, a pinned dependency inventory, and a CycloneDX SBOM |
 | **Ask AI** | Chat about your specific code - answered by an LLM when configured, or a rule-based fallback when not |
 | **Collaborate Live** | Open a shared session and edit code, see teammates' cursors, and leave comments together in real time over WebSockets |
 
-No account required for the core analysis. No API key needed. Works fully offline. Fully open source. An optional account unlocks server-side synced history and favorites across devices.
+No account or LLM API key is required for rule-based analysis. Dependency CVE enrichment may send detected package names to NVD when dependencies are found; it does not send source code. Fully open source. An optional account unlocks server-side synced history and favorites across devices.
 
 ---
 
@@ -71,10 +71,11 @@ No account required for the core analysis. No API key needed. Works fully offlin
 
 | Feature | Detail |
 |---|---|
-| **40+ Bug Patterns** | ZeroDivisionError, bare except, hardcoded secrets, eval/exec, memory leaks, XSS, NullPointerException, unsafe `unwrap()`, and more |
+| **Static Analysis** | Rule-based checks across supported languages, with Python AST analysis for additional structural findings |
 
-| **5 Languages with Dedicated Bug Checks** | Python, JavaScript, TypeScript, Java, and C++ have dedicated bug-pattern checks today |
-| **Project / ZIP Analysis** | `POST /analyze/zip/` scans up to 20 source files in an uploaded archive and returns one aggregated project score plus a per-file breakdown |
+| **Project / ZIP Analysis** | `POST /analyze/zip/` analyzes up to 20 source files in an archive and returns an aggregate score, per-file results, and supported dependency manifests |
+| **CycloneDX SBOM Export** | Project ZIP analysis reads resolved versions from `package-lock.json` and exact `==` pins from `requirements.txt`, then offers a CycloneDX 1.5 SBOM download |
+| **On-Demand Vulnerability Check** | After the user clicks, `POST /analyze/dependencies/audit` sends only exact npm/PyPI package coordinates to OSV.dev; source code is not sent, and service failures are reported rather than shown as a clean result |
 | **Streaming Analysis (SSE)** | `GET/POST /analyze/stream` streams explanation → debugging → suggestions as they complete, instead of waiting for the full response |
 | **Live Collaboration (WebSocket)** | `WS /ws/{session_id}` — multiple users join a session, see each other's presence (name + colour), live code sync, and shared inline comments |
 | **AI Chat Assistant** | Ask follow-up questions about your code at `/chat` - uses your configured LLM if enabled, otherwise a built-in rule-based fallback |
@@ -87,12 +88,16 @@ No account required for the core analysis. No API key needed. Works fully offlin
 | **Share Links** | Generate a short-lived URL for any analysis and send it to teammates - expires after 7 days |
 | **GitHub Action PR Bot** | Drop-in workflow (`.github/workflows/pr-analysis.yml`) that analyzes changed files and comments the results directly on the pull request |
 | **Secret Scanning in CI** | Every push/PR is scanned with Gitleaks; see [SECURITY.md](SECURITY.md) for the remediation steps if one is ever caught |
-| **Dark / Light Mode** | Persisted across sessions |
+| **System / Dark / Light Themes** | Persisted preference; System follows the operating system and updates when its color scheme changes |
+| **Live Editor Status** | Character, line, and cursor position indicators |
+| **Command Palette** | Search and run editor actions with `Ctrl/⌘+K` |
+| **Guided Onboarding** | First-run tour with a persistent skip choice |
 | **Download Results** | Export full report as `.txt` |
 | **LLM-Ready** | Plug in OpenAI, Groq, Ollama, or any OpenAI-compatible provider via env vars - with retry/backoff and graceful fallback to rule-based mode |
 | **Response Caching** | In-memory cache layer for `/analyze/` responses to cut repeat-analysis latency |
 | **Rate Limiting** | Configurable per-IP requests/minute |
 | **Observability** | `/healthz/live`, `/healthz/ready`, and Prometheus-format `/metrics` - see [Observability](#observability) below |
+| **API Connection Diagnostics** | Configure the API URL in the UI; startup checks stay quiet, while manual Ping reports response time and database readiness |
 | **Swagger Docs** | Interactive API docs at `/docs` |
 | **Gzip Compression** | Automatic response compression |
 | **VS Code Extension** | In-editor analysis via a TypeScript extension (`v0.1.0`) that talks to the same API - see [`vscode-extension/`](vscode-extension/) |
@@ -108,7 +113,7 @@ No account required for the core analysis. No API key needed. Works fully offlin
 | **C++** | Memory leaks, unsafe `gets`/`scanf`, `using namespace std`, `void main()`, dangling pointer return, vector unsigned underflow, `malloc` in C++, missing header guard, incomplete assignment, float equality |
 | **PHP** | Deprecated `mysql_*` functions, reflected XSS, `extract()` misuse, variable variables (`$$var`), `@`-suppressed errors |
 | **Rust** | `unwrap()` overuse, `unsafe` blocks, `panic!()` usage, `expect()` overuse, excessive `.clone()` |
-| **Swift / Kotlin** | Auto-detected for explanation and suggestions today; dedicated bug-pattern checks are not written yet - **a good first issue if you want to add them** |
+| **Swift / Kotlin** | Auto-detected for explanation and suggestions today; dedicated bug-pattern checks are not written yet. Check the live issue tracker before starting work. |
 
 ---
 
@@ -118,9 +123,9 @@ No account required for the core analysis. No API key needed. Works fully offlin
 
 - **Python**: 3.11 or 3.12
 - **Package Manager**: `pip` and `npm`
-- **Node.js**: v18 or above (for frontend)
+- **Node.js**: v22 (used by frontend CI and browser tests)
 - **Browser**: A modern browser (Chrome, Firefox, Edge, Safari)
-- **Database (Optional)** : PostgreSQL (if running database features)
+- **Database**: SQLite by default; PostgreSQL can be configured with `DATABASE_URL`
 
 
 ### Step-by-Step Local Setup
@@ -129,12 +134,10 @@ No account required for the core analysis. No API key needed. Works fully offlin
 ### 1 - Clone the Repository
 
 ```bash
-git clone [https://github.com/imDarshanGK/AI-dev-assistant.git](https://github.com/imDarshanGK/AI-dev-assistant.git)
+git clone https://github.com/imDarshanGK/AI-dev-assistant.git
 cd AI-dev-assistant
+cp .env.example .env
 ```
-
-# Copy example environment files
-cp backend/.env.example backend/.env
 
 ### 2 - Run the backend
 
@@ -155,15 +158,9 @@ pip install -r requirements.txt
 # Start the FastAPI server
 uvicorn app.main:app --reload
 ```
-### Environment Setup
+### Environment variables
 
-Copy `.env.example` to `.env`
-
-```bash
-cp .env.example .env
-```
-
-Update the environment variable values if needed before running the app.
+Edit the root `.env` file before starting the backend if you need non-default settings.
 
 Important variables:
 - `JWT_SECRET`
@@ -335,7 +332,9 @@ Server-Sent Events stream. Emits `explanation`, `debugging`, and `suggestions` e
 
 ### `POST /analyze/zip/`
 
-Upload a `.zip` (multipart form, field name `file`) and get an aggregated report across every recognized source file inside it. Scans up to 20 files, 5MB of source total, 10MB compressed upload. Unsafe paths, unsupported file types, and oversized archives are reported in `skipped_files` rather than failing the whole request.
+Upload a `.zip` (multipart form, field name `file`) for an aggregated report across up to 20 recognized source files, with a 5MB source limit and 10MB compressed-upload limit. The endpoint also inventories pinned dependencies from `package-lock.json` and `requirements.txt` and returns a CycloneDX 1.5 SBOM when those manifests contain resolved versions. `requirements.txt` entries are included only when pinned with `==`; ranges are not resolved. Unsafe paths, unsupported file types, and oversized archives are reported in `skipped_files`.
+
+The response includes `dependencies` with package, version, ecosystem, and manifest path. `cyclonedx_sbom` is the generated CycloneDX document, or `null` when no exact package versions are found.
 
 ```json
 {
@@ -349,10 +348,32 @@ Upload a `.zip` (multipart form, field name `file`) and get an aggregated report
   "files": [
     { "filename": "src/main.py", "language": "Python", "size_bytes": 4096, "analysis": { "...": "..." } }
   ],
-  "skipped_files": ["node_modules/index.js (unsupported file type)"],
+  "skipped_files": ["README.md (unsupported file type)"],
   "analysis_time_ms": 22.4
 }
 ```
+
+---
+
+### `POST /analyze/dependencies/audit`
+
+Optional on-demand check against OSV.dev. The frontend calls this only after
+the user clicks the audit button. Submit 1–500 exact package coordinates from
+the supported `npm` or `PyPI` ecosystems; only package name, version, and
+ecosystem are forwarded to OSV.dev, never source code. The backend uses
+bounded batches and returns `503` if OSV.dev is unavailable, rather than
+reporting an empty/clean audit.
+
+```json
+{
+  "dependencies": [
+    { "name": "requests", "version": "2.32.3", "ecosystem": "PyPI" }
+  ]
+}
+```
+
+The response contains the number of coordinates checked, the number of
+advisories returned, and per-package advisory details.
 
 ---
 
@@ -583,8 +604,9 @@ AI-dev-assistant/
 │   │   │   ├── health.py             # /healthz/live, /healthz/ready
 │   │   │   └── metrics.py            # /metrics (Prometheus)
 │   │   ├── services/
-│   │   │   ├── code_assistant.py     # Rule-based engine — 65+ patterns, 9 languages
+│   │   │   ├── code_assistant.py     # Rule-based analysis and dependency extraction
 │   │   │   ├── ast_analyzer.py       # AST-based deep analysis for Python
+│   │   │   ├── sbom.py               # Dependency manifest parsing and CycloneDX output
 │   │   │   ├── ai_provider.py        # Optional LLM abstraction layer
 │   │   │   ├── llm_analysis.py       # LLM-backed chat/analysis client
 │   │   │   ├── cache.py              # In-memory response cache
@@ -632,6 +654,7 @@ AI-dev-assistant/
 │       ├── check-large-files.yml
 │       ├── pr-analysis.yml           # Auto-comments on PRs using the rule engine
 │       ├── schema-tests.yml
+│       ├── community-greetings.yml   # First-time and merged PR greetings
 │       └── stale.yml
 ├── .env.example
 ├── pyproject.toml                    # Black + isort config
@@ -714,9 +737,7 @@ Run the complete stack (backend + frontend + PostgreSQL) with a single command.
 
 ## 🌱 Good First Issues
 
-New to AI Dev Assistant? Start here!
-
-We maintain a collection of beginner-friendly issues that are ideal for first-time contributors. These issues usually require minimal project familiarity and are a great way to get started.
+New to QyverixAI? Start with an issue currently labeled `good first issue` or `help wanted`. Availability changes; if no suitable issue is open, ask a maintainer before beginning a larger change.
 
 ### Find beginner-friendly issues
 
@@ -736,7 +757,16 @@ We maintain a collection of beginner-friendly issues that are ideal for first-ti
 6. Make your changes and test them.
 7. Submit a Pull Request referencing the issue number.
 
-> **Note:** This list is updated periodically. If you don't find a suitable issue, check the Issues page for newly opened tasks.
+## Community Hub
+
+The Community section provides:
+
+- Every available public profile from GitHub's paginated commit-contributor endpoint, displayed alphabetically without activity counts or inferred achievement badges. Profiles appear automatically after GitHub records a contributor; the endpoint does not represent every kind of community work.
+- The contributor feed uses a looping horizontal rail that pauses on hover, keyboard focus, or the motion control. It remains static and horizontally scrollable when reduced motion is enabled.
+
+The GitHub contributor request is unauthenticated and subject to GitHub's public API rate limits.
+
+The greeting workflow posts deduplicated welcomes when GitHub search finds no earlier issue/PR of that type from the author, and thanks contributors when a PR is merged. Search can be eventually consistent, so greetings do not claim a complete contributor history. The workflow uses only GitHub metadata and does not execute pull-request code. The stale workflow may label inactive work for maintainer review but never closes issues or PRs based only on age.
 
 ### Prerequisites
 - [Docker](https://docs.docker.com/get-docker/) and [Docker Compose](https://docs.docker.com/compose/) installed
@@ -892,7 +922,7 @@ should be tuned for deployment-specific latency targets.
 
 ## Optional LLM Integration
 
-QyverixAI works fully offline with its built-in rule-based engine. To enable richer AI-powered analysis and a live AI chat at `/chat`, add these environment variables:
+Rule-based code analysis does not require an LLM provider. Best-effort CVE enrichment uses NVD for detected import names when dependencies are present; internet access is needed for those results, and import-based matches may be broad because source imports do not identify installed versions. To enable richer AI-powered analysis and a live AI chat at `/chat`, add these environment variables:
 
 ```env
 LLM_ENABLED=true
@@ -951,7 +981,7 @@ Copy `.env.example` to `.env` and fill in values as needed.
 | Linting / formatting | Ruff, Black, isort |
 | Security | Gitleaks secret scanning in CI |
 | Deployment | Docker, Docker Compose, Render, Kubernetes-ready |
-| CI | 7 GitHub Actions workflows: `ci.yml` (tests + lint + secret scan), `backend-tests.yml`, `frontend-checks.yml`, `check-large-files.yml`, `pr-analysis.yml` (PR bot), `schema-tests.yml`, `stale.yml` |
+| CI | 8 GitHub Actions workflows: `ci.yml` (tests + lint + secret scan), `backend-tests.yml`, `frontend-checks.yml`, `check-large-files.yml`, `pr-analysis.yml` (PR bot), `schema-tests.yml`, `stale.yml` (label only), `community-greetings.yml` |
 
 ---
 
@@ -974,34 +1004,16 @@ pytest -v   # all tests must pass
 # 5. Push and open a pull request
 ```
 
-Read the full workflow, code standards, and pattern guide in [CONTRIBUTING.md](CONTRIBUTING.md). Architecture overview lives in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (note: it predates several features in this README and could use an update too - also a good first issue).
+Read the full workflow, code standards, and pattern guide in [CONTRIBUTING.md](CONTRIBUTING.md). The architecture overview is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-### Good first issues for contributors
-
-| Task | Label |
-|---|---|
-| Add bug-detection patterns for Swift (currently detection-only) | `easy` |
-| Add bug-detection patterns for Kotlin (currently detection-only) | `easy` |
-| Update `docs/ARCHITECTURE.md` to reflect collaboration, chat, and ZIP analysis | `easy` |
-| Add test cases for edge cases | `easy` |
-| Improve explanation key points for a specific language | `easy` |
-| Add ARIA labels and keyboard navigation improvements to frontend | `medium` |
-| Add inline editor annotations (highlight the buggy line directly in the editor) | `medium` |
-| Add a per-function complexity breakdown instead of one whole-file score | `medium` |
-| Add a quality-score trend chart from saved history | `medium` |
-| Persist collaboration room state so a session survives a server restart | `hard` |
-| Add a duplicate / copy-paste code detector | `hard` |
-| Publish the VS Code extension to the Marketplace | `hard` |
-| Add a `qyverix` CLI / pre-commit hook that runs the rule engine locally in CI | `hard` |
-
-Browse all open issues: [github.com/imDarshanGK/AI-dev-assistant/issues](https://github.com/imDarshanGK/AI-dev-assistant/issues)
+Browse the [current open issues](https://github.com/imDarshanGK/AI-dev-assistant/issues) and choose work that is actually available. Roadmap ideas are not maintainer-approved issues.
 
 ---
 
 ## Roadmap
 
 - [x] Rule-based code explanation engine
-- [x] Bug detection - 45+ patterns across 5 languages, with 2 more auto-detected
+- [x] Rule-based bug detection across supported languages, plus Python AST checks
 - [x] AST-based deep analysis for Python (unused imports/arguments, dead code)
 - [x] Improvement suggestions with quality score, letter grade A-F, and diff view
 - [x] Full-analysis combined endpoint with timing metrics
@@ -1016,13 +1028,16 @@ Browse all open issues: [github.com/imDarshanGK/AI-dev-assistant/issues](https:/
 - [x] In-memory response caching
 - [x] Rate limiting per IP - configurable
 - [x] Gzip compression middleware
-- [x] Dark / light theme, file upload, drag-and-drop, local history, favorites, download
+- [x] System / light / dark theme, responsive community UI, file upload, drag-and-drop, local history, favorites, download
 - [x] LLM provider abstraction layer - OpenAI, Groq, Ollama compatible
 - [x] Health probes and Prometheus metrics for production deployments
 - [x] GitHub Action that comments analysis results on pull requests
 - [x] Secret scanning in CI (Gitleaks)
 - [x] VS Code extension (functional, v0.1.0 - Marketplace publishing still pending)
 - [x] CI matrix - Python 3.11 + 3.12, plus dedicated backend/frontend/schema workflows
+- [x] Horizontally looping, alphabetically presented GitHub contributor profiles
+- [x] Structured issue forms and least-privilege, deduplicated community greetings
+- [x] Inactivity labeling without automatic age-based issue or PR closure
 - [ ] Bug-detection patterns for Swift and Kotlin
 - [ ] Inline editor annotations (highlight buggy lines directly in the code editor)
 - [ ] Per-function complexity breakdown
@@ -1044,8 +1059,8 @@ MIT © [Darshan G K](https://github.com/imDarshanGK)
 <br/>
 
 **[Star this repo](https://github.com/imDarshanGK/AI-dev-assistant)** &nbsp;·&nbsp;
-**[Report a bug](https://github.com/imDarshanGK/AI-dev-assistant/issues/new?template=bug_report.md)** &nbsp;·&nbsp;
-**[Request a feature](https://github.com/imDarshanGK/AI-dev-assistant/issues/new?template=feature_request.md)**
+**[Report a bug](https://github.com/imDarshanGK/AI-dev-assistant/issues/new?template=bug_report.yml)** &nbsp;·&nbsp;
+**[Request a feature](https://github.com/imDarshanGK/AI-dev-assistant/issues/new?template=feature_request.yml)**
 
 <br/>
 
