@@ -207,6 +207,38 @@ def test_post_analyze_zip_valid_project_and_skipped_entries():
     assert "empty file" in skipped_joined
 
 
+def test_post_analyze_zip_returns_repository_compass_from_uploaded_files():
+    archive = _build_zip(
+        {
+            "src/main.py": "from .helper import run\n\ndef main():\n    return run()\n",
+            "src/helper.py": "def run():\n    return True\n",
+            "README.md": "# Project docs\n",
+        }
+    )
+
+    response = client.post(
+        "/analyze/zip/",
+        files={"file": ("project.zip", archive, "application/zip")},
+    )
+
+    assert response.status_code == 200
+    compass = response.json()["repository_compass"]
+    assert compass["entry_points"] == ["src/main.py"]
+    assert {item["path"] for item in compass["files"]} == {
+        "src/main.py",
+        "src/helper.py",
+    }
+    assert compass["relationships"] == [
+        {
+            "source": "src/main.py",
+            "target": "src/helper.py",
+            "line": 1,
+            "kind": "import",
+        }
+    ]
+    assert "No uploaded code was executed." in compass["scope_note"]
+
+
 def test_post_analyze_zip_includes_dependency_inventory_and_sbom():
     archive = _build_zip(
         {
