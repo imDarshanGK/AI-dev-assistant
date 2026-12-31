@@ -418,6 +418,37 @@ class DependencyAuditResponse(BaseModel):
     results: list[DependencyAuditResult]
 
 
+class RepositoryCompassFile(BaseModel):
+    """Facts measured from one source file in a ZIP analysis."""
+
+    path: str
+    language: str
+    size_bytes: int
+    summary: str
+    score: int
+    complexity: int | None = None
+    issue_count: int
+    entry_point_candidate: bool
+
+
+class RepositoryCompassRelationship(BaseModel):
+    """A local import that resolves to another analyzed file."""
+
+    source: str
+    target: str
+    line: int
+    kind: str
+
+
+class RepositoryCompass(BaseModel):
+    """Static repository map grounded in uploaded and analyzed source files."""
+
+    files: list[RepositoryCompassFile] = Field(default_factory=list)
+    entry_points: list[str] = Field(default_factory=list)
+    relationships: list[RepositoryCompassRelationship] = Field(default_factory=list)
+    scope_note: str
+
+
 class ZipAnalyzeResponse(BaseModel):
     """Response from POST /analyze/zip/ — project-level analysis across all files."""
 
@@ -459,6 +490,10 @@ class ZipAnalyzeResponse(BaseModel):
     dependencies: list[DependencyInventoryItem] = Field(
         default_factory=list,
         description="Exact dependency versions found in supported project manifests.",
+    )
+    repository_compass: RepositoryCompass = Field(
+        ...,
+        description="Static file map with candidate entry points and resolvable local imports.",
     )
     cyclonedx_sbom: dict[str, Any] | None = Field(
         default=None,
