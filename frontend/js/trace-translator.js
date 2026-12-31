@@ -16,6 +16,7 @@
     const hint = HINTS.find(([re]) => re.test(trace));
     return { line, hint: hint ? hint[1] : "No match for this error type. Run Analyze for a closer look." };
   }
+  Object.assign((root.QX = root.QX || {}), { translate });
   if (typeof module !== "undefined") module.exports = { translate };
   if (!root.document) return;
 

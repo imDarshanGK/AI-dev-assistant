@@ -15,6 +15,7 @@
     }
     return out;
   }
+  Object.assign((root.QX = root.QX || {}), { diff });
   if (typeof module !== "undefined") module.exports = { diff };
   if (!root.document) return;
 

@@ -11,6 +11,7 @@
   const scan = (code) => RULES.flatMap(([name, re]) =>
     [...code.matchAll(re)].map((m) => ({ name, line: code.slice(0, m.index).split("\n").length })));
   const redact = (code) => RULES.reduce((out, [, re]) => out.replace(re, "REDACTED"), code);
+  Object.assign((root.QX = root.QX || {}), { scan, redact });
   if (typeof module !== "undefined") module.exports = { scan, redact };
   if (!root.document) return;
 

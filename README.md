@@ -16,6 +16,7 @@
 
 ## What it does
 
+- **Fix Lab** (`/app/lab.html`) runs Python and JavaScript in your browser, explains the error and checks your fix against expected output.
 - **Explain, debug and improve** code. Rule-based analysis works by default.
 - **Secret Shield** warns about keys and passwords in the editor, in your browser, and can redact them before analysis. It is pattern-based, so it can miss secrets, and it does not check uploaded files.
 - **Trace Translator** turns a stack trace into plain advice and selects the failing line.
