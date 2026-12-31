@@ -389,6 +389,8 @@ def observe_llm_provider_latency(provider: str) -> Iterator[None]:
         LLM_PROVIDER_REQUEST_DURATION_SECONDS.labels(provider=provider).observe(
             time.perf_counter() - started
         )
+
+
 LLM_PROVIDER_RETRIES_TOTAL = Counter(
     "qyverixai_llm_provider_retries_total",
     "Total number of LLM provider call retries, labelled by provider and failure type.",
