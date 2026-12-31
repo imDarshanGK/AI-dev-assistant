@@ -109,8 +109,8 @@ The language name that flows between functions is a title-cased key (`"Python"`,
 
 ### Dependency Extraction (`_extract_dependencies`)
 
-- **Python captures one name per statement.**
-  - *Behavior:* `^\s*(?:import|from)\s+([\w]+)` (`1072`) takes the first identifier: `import a, b` → `a`; `import pkg.sub` → `pkg`; `from .x import y` → no match; `import __future__` is reported because `__future__` is not in `_STDLIB_BY_LANG` (`1087-1112`).
+- **Python imports are matched line by line.**
+  - *Behavior:* every module in `import a, b as c` is reported by its top-level name (`import pkg.sub` → `pkg`). Names in `sys.stdlib_module_names` are skipped, so the result follows the Python version running the server. `from .x import y` gives no match, and an import continued with `\` onto another line is not read.
 
 - **JS/TS path handling.**
   - *Behavior:* specifiers starting with `.` or `/` are excluded; subpaths are reduced to the package root by `_npm_package_name` (`1149-1157`): `dotenv/config` → `dotenv`, `@scope/pkg/sub` → `@scope/pkg`. `node:fs` is **not** filtered because the stdlib set contains `fs`, not `node:fs`.
@@ -144,6 +144,81 @@ The language name that flows between functions is a title-cased key (`"Python"`,
   - *Behavior:* `suggest` calls `detect_language(req.code, req.language)` and then `run_suggestions(req.code, lang)` (`suggestions.py:14-16`). The router does not implement separate language validation or suggestion logic.
 
 ---
+#### API Request and Response Reference
+
+**Endpoint:** `POST /suggestions/`
+
+**Example request:**
+
+```json
+{
+  "code": "def divide(a, b):\n    return a / b",
+  "language": "python"
+}
+```
+
+**Example response:**
+
+```json
+{
+  "suggestions": [
+    {
+      "category": "error_handling",
+      "description": "Consider handling division by zero.",
+      "priority": "high"
+    }
+  ],
+  "overall_score": 75,
+  "grade": "B",
+  "next_step": "Add input validation.",
+  "dependencies": []
+}
+```
+
+**Request constraints:**
+
+- `code` is required.
+- Empty or whitespace-only code is rejected.
+- Leading and trailing whitespace is removed before validation.
+- Maximum code length is 50,000 characters after trimming.
+- `language` is optional. If omitted, the backend attempts automatic language detection.
+- The language hint is not strictly validated against the values listed in the schema. Additional languages and aliases are supported by the detector.
+- The request does not accept per-request configuration settings.
+
+**Response structure:**
+
+The endpoint returns a `SuggestionsResponse` containing:
+
+- `suggestions`: List of code improvement suggestions.
+- `overall_score`: Code quality score from 0 to 100.
+- `grade`: Quality grade (A, B, C, D, or F).
+- `next_step`: Recommended next action.
+- `dependencies`: Detected dependencies; defaults to an empty list.
+
+Each suggestion contains a category, description, and priority. Line number, line range, code context, and example are optional fields and may be null.
+
+**Grade ranges:**
+
+- A: 90-100
+- B: 75-89
+- C: 60-74
+- D: 45-59
+- F: Below 45
+
+**Configuration note:**
+
+Language detection and suggestion generation are handled internally by the backend. The suggestions endpoint does not expose configuration options in its request body.
+
+**Rate limiting:**
+
+- The `/explanation/`, `/debugging/`, `/suggestions/`, and `/analyze/` endpoints are rate-limited per client IP.
+- The default limit is 30 requests per 60 seconds.
+- `RATE_LIMIT_PER_MINUTE` controls the request limit. Its default value is `30`.
+- The rate-limit window is fixed at 60 seconds.
+- Exceeding the limit returns HTTP 429 with a rate-limit error message.
+
+
+
 
 ### Suggestion Engine (`run_suggestions`)
 

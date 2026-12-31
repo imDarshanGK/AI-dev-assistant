@@ -7,18 +7,26 @@
   <title>QyverixAI — AI Developer Assistant</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="icon" type="image/svg+xml" href="../assets/icon.svg">
-  <link rel="alternate icon" type="image/x-icon" href="public/favicon.ico">
   <link
-    href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap"
     rel="stylesheet">
   <!-- Syntax Highlighting -->
 <link rel="stylesheet" id="hljs-dark"  href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css">
 <link rel="stylesheet" id="hljs-light" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-light.min.css" disabled>
-<link rel="stylesheet" href="css/syntax.css">  <script>
+<link rel="stylesheet" href="css/syntax.css">
+<link rel="stylesheet" href="css/onboarding.css"> <script>
     (function() {
-      const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      const savedTheme = localStorage.getItem('qyx_theme') || (systemDark ? 'dark' : 'light');
-      document.documentElement.setAttribute('data-theme', savedTheme);
+    const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      let savedTheme = '';
+      try {
+        savedTheme = localStorage.getItem('qyx_theme') || '';
+      } catch (err) {
+        console.warn('[QyverixAI theme] Unable to read saved theme:', err?.message || err);
+      }
+    const preference = ['system', 'light', 'dark'].includes(savedTheme) ? savedTheme : 'system';
+    const effectiveTheme = preference === 'system' ? (systemDark ? 'dark' : 'light') : preference;
+    document.documentElement.setAttribute('data-theme', effectiveTheme);
+    document.documentElement.setAttribute('data-theme-preference', preference);
     })();
   </script>
   <style>
@@ -26,45 +34,57 @@
    DESIGN TOKENS
 ═══════════════════════════════════════════════════════════════ */
     :root {
-      --bg: #0a0c10;
-      --bg2: #0f1117;
-      --bg3: #161b24;
-      --border: rgba(255, 255, 255, 0.07);
-      --border2: rgba(255, 255, 255, 0.12);
-      --text: #e8eaf0;
-      --text2: #8892a4;
-      --text3: #94a3b8;
-      --accent: #5b9cf6;
-      --accent2: #7c3aed;
-      --green: #22d47b;
-      --yellow: #f5c842;
-      --red: #f25757;
-      --orange: #f5923e;
+      color-scheme: dark;
+      --bg: #0b1115;
+      --bg2: #111a20;
+      --bg3: #18242c;
+      --border: rgba(207, 226, 232, 0.1);
+      --border2: rgba(207, 226, 232, 0.17);
+      --text: #edf5f5;
+      --text2: #a5b7bc;
+      --text3: #82969c;
+      --accent: #73dec4;
+      --accent2: #91a7ff;
+      --green: #6bd5a5;
+      --yellow: #f1c777;
+      --red: #ff8585;
+      --orange: #f2a66f;
+      --focus-ring: color-mix(in srgb, var(--accent) 38%, transparent);
+      --accent-shadow: 0 4px 20px color-mix(in srgb, var(--accent) 18%, transparent);
+      --on-accent: #0b1115;
+      --selection-text: #0b1115;
       --r: 12px;
       --r2: 8px;
       --shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
       --shadow2: 0 2px 8px rgba(0, 0, 0, 0.3);
       --font-ui: 'Inter', sans-serif;
-      --font-disp: 'Syne', sans-serif;
+      --font-disp: 'Manrope', sans-serif;
       --font-mono: 'JetBrains Mono', monospace;
       --transition: 0.22s cubic-bezier(0.4, 0, 0.2, 1);
     }
 
     [data-theme="light"] {
-      --bg: #f4f6fb;
+      color-scheme: light;
+      --bg: #f3f8f7;
       --bg2: #ffffff;
-      --bg3: #eef1f7;
-      --border: rgba(0, 0, 0, 0.07);
-      --border2: rgba(0, 0, 0, 0.13);
-      --text: #111827;
-      --text2: #4b5563;
-      --text3: #5f6b7a;
-      --accent: #1d4ed8;
-      --green: #166534;
-      --yellow: #92400e;
-      --red: #991b1b;
-      --shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
-      --shadow2: 0 2px 8px rgba(0, 0, 0, 0.08);
+      --bg3: #eaf2f1;
+      --border: rgba(27, 55, 62, 0.1);
+      --border2: rgba(27, 55, 62, 0.17);
+      --text: #17292e;
+      --text2: #486168;
+      --text3: #4c6368;
+      --accent: #076b62;
+      --accent2: #4b62c4;
+      --green: #16764d;
+      --yellow: #86590c;
+      --red: #a12c3c;
+      --orange: #94511d;
+      --focus-ring: color-mix(in srgb, var(--accent) 28%, transparent);
+      --accent-shadow: 0 4px 20px color-mix(in srgb, var(--accent) 17%, transparent);
+      --on-accent: #ffffff;
+      --selection-text: #ffffff;
+      --shadow: 0 8px 32px rgba(18, 46, 52, 0.1);
+      --shadow2: 0 2px 8px rgba(18, 46, 52, 0.07);
     }
 
     /* ═══════════════════════════════════════════════════════════════
@@ -80,13 +100,15 @@
 
     html {
       scroll-behavior: smooth;
-      font-size: 16px
+      font-size: 16px;
+      overflow-x: clip;
     }
 
     body {
       font-family: var(--font-ui);
       background: var(--bg);
       color: var(--text);
+      overflow-x: clip;
       min-height: 100vh;
       overflow-x: hidden;
       line-height: 1.6;
@@ -95,13 +117,13 @@
 
     ::selection {
       background: var(--accent);
-      color: #fff
+      color: var(--selection-text)
     }
 
     *:focus-visible {
       outline: 3px solid var(--accent);
       outline-offset: 3px;
-      box-shadow: 0 0 0 4px rgba(91, 156, 246, 0.4);
+      box-shadow: 0 0 0 4px var(--focus-ring);
       border-radius: 2px;
     }
 
@@ -140,7 +162,7 @@
     .bg-orb-1 {
       width: 500px;
       height: 500px;
-      background: radial-gradient(circle, rgba(91, 156, 246, 0.12), transparent 70%);
+      background: radial-gradient(circle, color-mix(in srgb, var(--accent) 15%, transparent), transparent 70%);
       top: -150px;
       left: -150px;
       animation: orbFloat 18s ease-in-out infinite alternate;
@@ -149,7 +171,7 @@
     .bg-orb-2 {
       width: 400px;
       height: 400px;
-      background: radial-gradient(circle, rgba(124, 58, 237, 0.10), transparent 70%);
+      background: radial-gradient(circle, color-mix(in srgb, var(--accent2) 12%, transparent), transparent 70%);
       bottom: -100px;
       right: -100px;
       animation: orbFloat 22s ease-in-out infinite alternate-reverse;
@@ -187,9 +209,10 @@
     .app {
       position: relative;
       z-index: 1;
-      max-width: 1400px;
+      width: 100%;
+      max-width: none;
       margin: 0 auto;
-      padding: 0 24px 40px
+      padding: 0 16px 40px
     }
 
     /* ═══════════════════════════════════════════════════════════════
@@ -203,16 +226,12 @@
       border-bottom: 1px solid var(--border);
       position: sticky;
       top: 0;
-      background: rgba(10, 12, 16, 0.85);
+      background: color-mix(in srgb, var(--bg) 90%, transparent);
       backdrop-filter: blur(20px);
       z-index: 100;
-      margin: 0 -24px;
-      padding-left: 24px;
-      padding-right: 24px;
-    }
-
-    [data-theme="light"] nav {
-      background: rgba(244, 246, 251, 0.88)
+      margin: 0 -16px;
+      padding-left: 16px;
+      padding-right: 16px;
     }
 
     .nav-logo {
@@ -237,7 +256,7 @@
       justify-content: center;
       font-size: 14px;
       font-weight: 900;
-      color: #fff;
+      color: var(--on-accent);
       animation: hexPulse 4s ease-in-out infinite;
     }
 
@@ -245,17 +264,18 @@
 
       0%,
       100% {
-        box-shadow: 0 0 0 0 rgba(91, 156, 246, 0)
+        box-shadow: 0 0 0 0 transparent
       }
 
       50% {
-        box-shadow: 0 0 0 8px rgba(91, 156, 246, 0.12)
+        box-shadow: 0 0 0 8px var(--focus-ring)
       }
     }
 
     .nav-links {
       display: flex;
       align-items: center;
+      flex-wrap: wrap;
       gap: 8px
     }
 
@@ -357,8 +377,8 @@
       gap: 8px;
       padding: 6px 16px;
       border-radius: 99px;
-      background: rgba(91, 156, 246, 0.1);
-      border: 1px solid rgba(91, 156, 246, 0.25);
+      background: color-mix(in srgb, var(--accent) 10%, transparent);
+      border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
       color: var(--accent);
       font-size: 0.8rem;
       font-weight: 600;
@@ -450,13 +470,13 @@
 
     .btn-primary {
       background: linear-gradient(135deg, var(--accent), var(--accent2));
-      color: #fff;
-      box-shadow: 0 4px 20px rgba(91, 156, 246, 0.35);
+      color: var(--on-accent);
+      box-shadow: var(--accent-shadow);
     }
 
     .btn-primary:hover {
       transform: translateY(-2px);
-      box-shadow: 0 8px 30px rgba(91, 156, 246, 0.45);
+      box-shadow: 0 8px 30px color-mix(in srgb, var(--accent) 32%, transparent);
     }
 
     .btn-secondary {
@@ -544,16 +564,19 @@
       animation: fadeUp 0.6s 0.4s ease both;
     }
 
-    @media(max-width:900px) {
-      .workspace {
-        grid-template-columns: 1fr
-      }
+    .workspace {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 16px;
+      animation: fadeUp 0.6s 0.4s ease both;
     }
 
     .panel {
       background: var(--bg2);
       border: 1px solid var(--border);
       border-radius: var(--r);
+      min-width: 0;
       overflow: hidden;
       transition: border-color var(--transition);
     }
@@ -564,8 +587,10 @@
 
     .panel-header {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
+      gap: 8px;
       padding: 14px 18px;
       border-bottom: 1px solid var(--border);
       background: var(--bg3);
@@ -694,8 +719,8 @@
       width: 52px;
       height: 52px;
       border-radius: 14px;
-      background: rgba(91, 156, 246, 0.15);
-      border: 1px solid rgba(91, 156, 246, 0.35);
+      background: color-mix(in srgb, var(--accent) 15%, transparent);
+      border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -768,8 +793,10 @@
 
     .editor-footer {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
+      gap: 8px 12px;
       padding: 10px 18px;
       border-top: 1px solid var(--border);
       font-size: 0.75rem;
@@ -777,8 +804,29 @@
       font-family: var(--font-mono);
     }
 
+    .editor-mode-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      max-width: 100%;
+    }
+
     #charCount {
       color: var(--text3)
+    }
+
+    .editor-status {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+      flex-wrap: wrap;
+    }
+
+    #cursorPosition {
+      color: var(--text2);
+      white-space: nowrap;
     }
 
     .shortcut-hint {
@@ -826,7 +874,7 @@
     }
 
     .mode-btn.active {
-      background: rgba(91, 156, 246, 0.1);
+      background: color-mix(in srgb, var(--accent) 10%, transparent);
       border-color: var(--accent);
       color: var(--accent);
     }
@@ -873,7 +921,7 @@
       background: var(--bg3);
       color: var(--text2);
       font-family: var(--font-mono);
-      font-size: 0.67rem;
+      font-size: 0.7rem;
       line-height: 1.35;
       box-shadow: var(--shadow2);
     }
@@ -883,7 +931,7 @@
       padding: 13px;
       border-radius: var(--r2);
       background: linear-gradient(135deg, var(--accent), var(--accent2));
-      color: #fff;
+      color: var(--on-accent);
       font-size: 0.92rem;
       font-weight: 700;
       font-family: var(--font-disp);
@@ -895,7 +943,7 @@
       justify-content: center;
       gap: 10px;
       transition: all var(--transition);
-      box-shadow: 0 4px 20px rgba(91, 156, 246, 0.3);
+      box-shadow: 0 4px 20px color-mix(in srgb, var(--accent) 30%, transparent);
       position: relative;
       overflow: hidden;
     }
@@ -915,7 +963,7 @@
 
     .btn-analyze:hover {
       transform: translateY(-2px);
-      box-shadow: 0 8px 30px rgba(91, 156, 246, 0.4)
+      box-shadow: 0 8px 30px color-mix(in srgb, var(--accent) 40%, transparent)
     }
 
     .btn-analyze:active {
@@ -1004,7 +1052,7 @@
     }
 
     .result-tab.active .tab-badge {
-      background: rgba(91, 156, 246, 0.15);
+      background: color-mix(in srgb, var(--accent) 15%, transparent);
       color: var(--accent)
     }
 
@@ -1139,18 +1187,6 @@ details.issue-card[open] {
       }
     }
 
-    .issue-card.error {
-      border-left-color: var(--red)
-    }
-
-    .issue-card.warning {
-      border-left-color: var(--yellow)
-    }
-
-    .issue-card.info {
-      border-left-color: var(--accent)
-    }
-
     .issue-header {
       display: flex;
       align-items: center;
@@ -1168,17 +1204,17 @@ details.issue-card[open] {
     }
 
     .error .issue-badge {
-      background: rgba(242, 87, 87, 0.15);
+      background: color-mix(in srgb, var(--red) 15%, transparent);
       color: var(--red)
     }
 
     .warning .issue-badge {
-      background: rgba(245, 200, 66, 0.15);
+      background: color-mix(in srgb, var(--yellow) 15%, transparent);
       color: var(--yellow)
     }
 
     .info .issue-badge {
-      background: rgba(91, 156, 246, 0.15);
+      background: color-mix(in srgb, var(--accent) 15%, transparent);
       color: var(--accent)
     }
 
@@ -1205,12 +1241,12 @@ details.issue-card[open] {
     }
 
     .complexity-chip.complexity-medium {
-      background: rgba(245, 200, 66, 0.15);
+      background: color-mix(in srgb, var(--yellow) 15%, transparent);
       color: var(--yellow);
     }
 
     .complexity-chip.complexity-hard {
-      background: rgba(242, 87, 87, 0.15);
+      background: color-mix(in srgb, var(--red) 15%, transparent);
       color: var(--red);
     }
 
@@ -1219,7 +1255,8 @@ details.issue-card[open] {
       font-weight: 600
     }
 
-    .issue-desc {
+    .issue-desc,
+    .suggest-desc {
       font-size: 0.82rem;
       color: var(--text2);
       margin-bottom: 8px;
@@ -1548,14 +1585,17 @@ details.issue-card[open] {
       padding: 9px 10px
     }
 
+    .issue-card.error,
     .zip-issue.error {
       border-left-color: var(--red)
     }
 
+    .issue-card.warning,
     .zip-issue.warning {
       border-left-color: var(--yellow)
     }
 
+    .issue-card.info,
     .zip-issue.info {
       border-left-color: var(--accent)
     }
@@ -1592,30 +1632,23 @@ details.issue-card[open] {
     }
 
     .priority-high .suggest-cat {
-      background: rgba(242, 87, 87, 0.12);
+      background: color-mix(in srgb, var(--red) 12%, transparent);
       color: var(--red)
     }
 
     .priority-medium .suggest-cat {
-      background: rgba(245, 200, 66, 0.12);
+      background: color-mix(in srgb, var(--yellow) 12%, transparent);
       color: var(--yellow)
     }
 
     .priority-low .suggest-cat {
-      background: rgba(34, 212, 123, 0.12);
+      background: color-mix(in srgb, var(--green) 12%, transparent);
       color: var(--green)
     }
 
     .suggest-title {
       font-size: 0.78rem;
       font-weight: 500
-    }
-
-    .suggest-desc {
-      font-size: 0.82rem;
-      color: var(--text2);
-      margin-bottom: 8px;
-      line-height: 1.5
     }
 
     .suggest-example {
@@ -1732,11 +1765,11 @@ details.issue-card[open] {
     }
 
     .diff-line-removed {
-      background: rgba(242, 87, 87, 0.13);
+      background: color-mix(in srgb, var(--red) 13%, transparent);
     }
 
     .diff-line-removed .diff-line-num {
-      background: rgba(242, 87, 87, 0.18);
+      background: color-mix(in srgb, var(--red) 18%, transparent);
       color: var(--red);
     }
 
@@ -1745,11 +1778,11 @@ details.issue-card[open] {
     }
 
     .diff-line-added {
-      background: rgba(34, 212, 123, 0.10);
+      background: color-mix(in srgb, var(--green) 10%, transparent);
     }
 
     .diff-line-added .diff-line-num {
-      background: rgba(34, 212, 123, 0.15);
+      background: color-mix(in srgb, var(--green) 15%, transparent);
       color: var(--green);
     }
 
@@ -1780,8 +1813,8 @@ details.issue-card[open] {
       font-weight: 600;
       font-family: var(--font-ui);
       cursor: pointer;
-      border: 1px solid rgba(34, 212, 123, 0.3);
-      background: rgba(34, 212, 123, 0.08);
+      border: 1px solid color-mix(in srgb, var(--green) 30%, transparent);
+      background: color-mix(in srgb, var(--green) 8%, transparent);
       color: var(--green);
       transition: all var(--transition);
       white-space: nowrap;
@@ -1789,7 +1822,7 @@ details.issue-card[open] {
     }
 
     .btn-copy-fix:hover {
-      background: rgba(34, 212, 123, 0.18);
+      background: color-mix(in srgb, var(--green) 18%, transparent);
       border-color: var(--green);
       transform: translateY(-1px);
     }
@@ -1848,12 +1881,6 @@ details.issue-card[open] {
       grid-template-columns: 1fr 1fr;
       gap: 16px;
       animation: fadeUp 0.6s 0.5s ease both;
-    }
-
-    @media(max-width:700px) {
-      .bottom-grid {
-        grid-template-columns: 1fr
-      }
     }
 
     .analytics-panel{
@@ -2005,33 +2032,11 @@ details.issue-card[open] {
       border-radius: 99px;
       background: var(--bg3);
       color: var(--accent);
-      border: 1px solid rgba(91, 156, 246, 0.2);
+      border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
       flex-shrink: 0;
     }
 
-    .history-score {
-      font-size: 0.65rem;
-      font-weight: 700;
-      padding: 2px 6px;
-      border-radius: 4px;
-      flex-shrink: 0;
-    }
-    .history-score.score-good {
-      background: rgba(34, 212, 123, 0.15);
-      color: var(--green);
-      border: 1px solid rgba(34, 212, 123, 0.25);
-    }
-    .history-score.score-warn {
-      background: rgba(245, 200, 66, 0.15);
-      color: var(--yellow);
-      border: 1px solid rgba(245, 200, 66, 0.25);
-    }
-    .history-score.score-bad {
-      background: rgba(242, 87, 87, 0.15);
-      color: var(--red);
-      border: 1px solid rgba(242, 87, 87, 0.25);
-    }
-
+    .history-score,
     .history-issues {
       font-size: 0.65rem;
       font-weight: 700;
@@ -2039,15 +2044,22 @@ details.issue-card[open] {
       border-radius: 4px;
       flex-shrink: 0;
     }
+    .history-score.score-good,
     .history-issues.issues-clean {
-      background: rgba(34, 212, 123, 0.15);
+      background: color-mix(in srgb, var(--green) 15%, transparent);
       color: var(--green);
-      border: 1px solid rgba(34, 212, 123, 0.25);
+      border: 1px solid color-mix(in srgb, var(--green) 25%, transparent);
     }
+    .history-score.score-warn {
+      background: color-mix(in srgb, var(--yellow) 15%, transparent);
+      color: var(--yellow);
+      border: 1px solid color-mix(in srgb, var(--yellow) 25%, transparent);
+    }
+    .history-score.score-bad,
     .history-issues.issues-exist {
-      background: rgba(242, 87, 87, 0.15);
+      background: color-mix(in srgb, var(--red) 15%, transparent);
       color: var(--red);
-      border: 1px solid rgba(242, 87, 87, 0.25);
+      border: 1px solid color-mix(in srgb, var(--red) 25%, transparent);
     }
 
     .btn-clear {
@@ -2098,6 +2110,7 @@ details.issue-card[open] {
 
     .api-config-inner {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 8px
     }
@@ -2107,6 +2120,11 @@ details.issue-card[open] {
       align-items: center;
       gap: 6px;
       color: var(--text3)
+    }
+
+    #apiDiagnostics {
+      color: var(--text3);
+      font-size: 0.75rem;
     }
 
     .api-dot {
@@ -2122,7 +2140,8 @@ details.issue-card[open] {
     }
 
     #apiUrl {
-      flex: 1;
+      flex: 1 1 180px;
+      min-width: 0;
       padding: 7px 12px;
       border-radius: var(--r2);
       background: var(--bg);
@@ -2372,47 +2391,98 @@ details.issue-card[open] {
 .summary-title { font-weight: 600; }
 .summary-subtitle { font-size: 0.85rem; opacity: 0.8; }
 
+/* Unified responsive breakpoints across narrow desktop, tablet, and portrait/landscape mobile */
+@media (max-width: 1024px) {
+  .app { padding: 0 12px 36px; }
+  nav { margin: 0 -12px; padding: 16px 12px; flex-wrap: wrap; gap: 8px 12px; }
+  .workspace { gap: 14px; }
+}
+
+@media (max-width: 900px) {
+  .workspace,
+  .bottom-grid { grid-template-columns: 1fr; }
+  #workspace > .panel { grid-column: 1 !important; min-width: 0; }
+  .hero { padding: 48px 0 36px; }
+  .features-row { padding: 12px 0 36px; }
+}
+
+@media (max-width: 640px) {
+  .hero h1 { font-size: 2.2rem; }
+  nav { gap: 8px; }
+  .nav-links .nav-link span { display: none; }
+  .hero { padding: 42px 0 32px; }
+  .hero-sub { font-size: 0.98rem; }
+  .features-row { display: flex; flex-direction: column; gap: 8px; max-width: 360px; margin-inline: auto; padding: 16px 0 32px; }
+  .feat-pill { gap: 10px; padding: 10px 14px; min-width: 0; }
+  .feat-pill-icon { width: 32px; height: 32px; flex-shrink: 0; }
+  .feat-pill-info { min-width: 0; overflow-wrap: break-word; }
+  .feat-pill-info .feat-pill-title { font-size: 0.82rem; line-height: 1.25; }
+  .feat-pill-info p { font-size: 0.74rem; line-height: 1.25; }
+  .panel-header { padding: 12px 14px; }
+  .editor-footer { padding: 10px 14px; }
+  .editor-mode-controls { width: 100%; }
+  .mode-row { width: 100%; gap: 6px; padding: 8px 0; }
+  .mode-btn { padding: 8px 6px; font-size: 0.74rem; }
+  .analyze-row { padding: 10px 14px; }
+  .btn-analyze { padding: 14px; }
+  .result-content { min-height: 260px; max-height: 420px; padding: 14px; }
+  .bottom-grid { gap: 14px; }
+  .history-controls-row { padding: 8px 14px !important; }
+  .history-pagination-row { padding: 8px 14px !important; flex-wrap: wrap; gap: 8px; }
+  .history-list, .fav-list { max-height: 200px; }
+  .score-ring-wrap { flex-direction: column; text-align: center; gap: 12px; }
+  .stat-bar { gap: 6px; }
+  .stat-chip { padding: 8px 10px; }
+  .stat-chip-num { font-size: 1.2rem; }
+  #toastContainer { bottom: 12px; right: 12px; left: 12px; }
+  .toast { min-width: unset; width: 100%; }
+  .hero-cta { gap: 8px; }
+  .btn { padding: 11px 18px; font-size: 0.85rem; }
+}
+
 @media (max-width: 480px) {
   .summary-stats { gap: 0.75rem; }
   .stat-item { min-width: 70px; }
-}  
-/* responsive */
-@media(max-width:600px){
-  .hero h1{font-size:2.2rem}
-  nav{flex-wrap:wrap;gap:8px}
-  .nav-links .nav-link span{display:none}
-  .hero{padding:50px 0 40px}
-  .hero-sub{font-size:0.98rem}
-  .features-row{display:flex;flex-direction:column;gap:8px;max-width:340px;margin-inline:auto;padding:16px 0 40px}
-  .feat-pill{gap:10px;padding:10px 14px;min-width:0}
-  .feat-pill-icon{width:32px;height:32px;flex-shrink:0}
-  .feat-pill-info{min-width:0;overflow-wrap:break-word}
-  .feat-pill-info .feat-pill-title{font-size:0.82rem;line-height:1.25}
-  .feat-pill-info p{font-size:0.74rem;line-height:1.25}
-  .workspace{gap:14px}
-  #workspace > .panel{grid-column:1 !important;min-width:0}
-  .panel-header{padding:12px 14px}
-  .mode-row{gap:6px;padding:10px 14px}
-  .mode-btn{padding:8px 4px;font-size:0.74rem}
-  .analyze-row{padding:10px 14px}
-  .btn-analyze{padding:14px}
-  .result-content{min-height:280px;max-height:420px;padding:14px}
-  .bottom-grid{gap:14px}
-  .history-list,.fav-list{max-height:200px}
-  .score-ring-wrap{flex-direction:column;text-align:center;gap:12px}
-  .stat-bar{gap:6px}
-  .stat-chip{padding:8px 10px}
-  .stat-chip-num{font-size:1.2rem}
-  #toastContainer{bottom:12px;right:12px;left:12px}
-  .toast{min-width:unset;width:100%}
-  .hero-cta{gap:8px}
-  .btn{padding:11px 18px;font-size:0.85rem}
+  .app { padding: 0 8px 48px; }
+  nav {
+    margin: 0 -8px;
+    padding: 10px 8px;
+    gap: 8px;
+  }
+
+  .nav-links {
+    width: 100%;
+    min-width: 0;
+    gap: 6px;
+  }
+
+  .nav-links .nav-link,
+  .nav-links .theme-btn {
+    flex: 0 0 44px;
+    min-height: 44px;
+    justify-content: center;
+    padding: 8px;
+  }
+
+  .nav-links .lang-select {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 44px;
+    margin-right: 0;
+  }
+  .hero h1 { font-size: 1.9rem; }
+  .lang-tab { padding: 7px 10px; font-size: 0.72rem; }
+  .result-tab { padding: 9px 12px; font-size: 0.75rem; }
+  .lang-select { max-width: 145px; padding: 7px 8px; font-size: 0.8rem; }
 }
-@media(max-width:400px){
-  .app{padding:0 14px 60px}
-  .hero h1{font-size:1.9rem}
-  .lang-tab{padding:7px 10px;font-size:0.72rem}
-  .result-tab{padding:9px 12px;font-size:0.75rem}
+
+@media (max-height: 540px) and (orientation: landscape) {
+  nav { position: static; padding-top: 10px; padding-bottom: 10px; }
+  .hero { padding: 20px 0 18px; }
+  .features-row { padding: 8px 0 18px; }
+  .line-numbers,
+  #codeEditor { min-height: 180px; max-height: 260px; }
+  .result-content { min-height: 200px; max-height: 300px; }
 }
 
 /* ── Live Collaboration ── */
@@ -2437,7 +2507,7 @@ details.issue-card[open] {
 .collab-toolbar-btn[aria-expanded="true"] {
   color: var(--text);
   border-color: var(--accent);
-  background: rgba(91, 156, 246, 0.1);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 .collab-status-dot {
@@ -2449,7 +2519,7 @@ details.issue-card[open] {
 
 .collab-status-dot.connected {
   background: var(--green);
-  box-shadow: 0 0 0 4px rgba(34, 212, 123, 0.12);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--green) 12%, transparent);
 }
 
 .collab-user-count {
@@ -2476,6 +2546,7 @@ details.issue-card[open] {
   z-index: 1100;
   width: min(390px, 92vw);
   height: 100vh;
+  height: 100dvh;
   overflow-y: auto;
   padding: 18px;
   background: var(--bg2);
@@ -2568,7 +2639,7 @@ details.issue-card[open] {
   padding: 9px 12px;
   border-radius: var(--r2);
   border: 1px solid var(--border2);
-  background: rgba(91, 156, 246, 0.12);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
   color: var(--accent);
   cursor: pointer;
   font-weight: 700;
@@ -2597,21 +2668,21 @@ details.issue-card[open] {
 
 .collab-drawer button.collab-retry-btn {
   border-color: var(--orange);
-  background: rgba(245, 146, 62, 0.16);
+  background: color-mix(in srgb, var(--orange) 16%, transparent);
   color: var(--text);
 }
 
 .collab-drawer button.collab-retry-btn:hover:not(:disabled) {
   border-color: var(--orange);
-  background: rgba(245, 146, 62, 0.24);
+  background: color-mix(in srgb, var(--orange) 24%, transparent);
 }
 
 .collab-notice {
   margin-top: 14px;
   padding: 10px 12px;
-  border: 1px solid rgba(245, 146, 62, 0.4);
+  border: 1px solid color-mix(in srgb, var(--orange) 40%, transparent);
   border-radius: var(--r2);
-  background: rgba(245, 146, 62, 0.12);
+  background: color-mix(in srgb, var(--orange) 12%, transparent);
   color: var(--text);
   font-size: 0.78rem;
   line-height: 1.45;
@@ -2800,8 +2871,8 @@ details.issue-card[open] {
 }
 
 .share-btn-primary {
-  border: 1px solid #1d4ed8;
-  background: #1d4ed8;
+  border: 1px solid var(--accent);
+  background: var(--accent);
   color: #ffffff;
 }
 
@@ -2880,17 +2951,17 @@ details.issue-card[open] {
 
 .share-expiry-active {
   color: var(--green);
-  background: rgba(34, 212, 123, 0.12);
+  background: color-mix(in srgb, var(--green) 12%, transparent);
 }
 
 .share-expiry-expiring {
   color: var(--yellow);
-  background: rgba(245, 200, 66, 0.14);
+  background: color-mix(in srgb, var(--yellow) 14%, transparent);
 }
 
 .share-expiry-expired {
   color: var(--red);
-  background: rgba(242, 87, 87, 0.12);
+  background: color-mix(in srgb, var(--red) 12%, transparent);
 }
 
 .share-overview-text {
@@ -2936,9 +3007,708 @@ details.issue-card[open] {
   }
 }
 
+.analysis-status-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg3);
+  font-size: 0.78rem;
+  color: var(--text);
+  transition: background var(--transition), border-color var(--transition);
+}
+
+.analysis-status-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.analysis-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--text3);
+}
+
+.analysis-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border2);
+  background: var(--bg2);
+  color: var(--text);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.analysis-status-text {
+  color: var(--text);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.analysis-status-meta {
+  color: var(--text3);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  flex-shrink: 0;
+}
+
+.analysis-status-banner[data-status="running"] {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+.analysis-status-banner[data-status="running"] .analysis-status-dot {
+  background: var(--accent);
+  animation: analysisStatusPulse 1.2s ease-in-out infinite;
+}
+
+.analysis-status-banner[data-status="running"] .analysis-status-badge {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 42%, transparent);
+}
+
+.analysis-status-banner[data-status="success"] {
+  background: color-mix(in srgb, var(--green) 10%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--green) 30%, transparent);
+}
+
+.analysis-status-banner[data-status="success"] .analysis-status-dot {
+  background: var(--green);
+}
+
+.analysis-status-banner[data-status="success"] .analysis-status-badge {
+  color: var(--green);
+  border-color: color-mix(in srgb, var(--green) 38%, transparent);
+}
+
+.analysis-status-banner[data-status="error"] {
+  background: color-mix(in srgb, var(--red) 10%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--red) 36%, transparent);
+}
+
+.analysis-status-banner[data-status="error"] .analysis-status-dot {
+  background: var(--red);
+}
+
+.analysis-status-banner[data-status="error"] .analysis-status-badge {
+  color: var(--red);
+  border-color: color-mix(in srgb, var(--red) 42%, transparent);
+}
+
+@keyframes analysisStatusPulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.85);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .analysis-status-banner[data-status="running"] .analysis-status-dot {
+    animation: none;
+  }
+}
+
+.command-palette {
+  width: min(560px, calc(100vw - 32px));
+  max-width: none;
+  max-height: min(620px, calc(100dvh - 48px));
+  padding: 0;
+  border: 1px solid var(--border2);
+  border-radius: 16px;
+  color: var(--text);
+  background: var(--bg2);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.48);
+}
+
+.command-palette::backdrop {
+  background: rgba(3, 7, 18, 0.68);
+  backdrop-filter: blur(5px);
+}
+
+.command-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.command-search-icon {
+  flex: 0 0 auto;
+  color: var(--text3);
+}
+
+#commandSearch {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  color: var(--text);
+  background: transparent;
+  font: 500 1rem var(--font-ui);
+}
+
+#commandSearch::placeholder {
+  color: var(--text3);
+}
+
+.command-search-wrap kbd,
+.command-palette-footer kbd {
+  flex: 0 0 auto;
+  padding: 3px 7px;
+  border: 1px solid var(--border2);
+  border-radius: 6px;
+  color: var(--text2);
+  background: var(--bg3);
+  font: 0.7rem var(--font-mono);
+}
+
+.command-list {
+  display: grid;
+  gap: 4px;
+  max-height: min(430px, calc(100dvh - 200px));
+  overflow-y: auto;
+  padding: 10px;
+  list-style: none;
+}
+
+.command-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 11px 12px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: var(--text);
+  background: transparent;
+  text-align: left;
+  font: 500 0.88rem var(--font-ui);
+  cursor: pointer;
+}
+
+.command-item:hover,
+.command-item:focus-visible {
+  border-color: var(--border);
+  background: var(--bg3);
+}
+
+.command-item small {
+  color: var(--text3);
+  font: 0.72rem var(--font-ui);
+  white-space: nowrap;
+}
+
+.command-empty {
+  padding: 28px 16px;
+  color: var(--text2);
+  text-align: center;
+  font-size: 0.85rem;
+}
+
+.command-palette-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 14px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+  color: var(--text3);
+  font-size: 0.7rem;
+}
+
+@media (max-width: 480px) {
+  .command-search-wrap {
+    padding: 14px;
+  }
+  .command-list {
+    padding: 8px;
+  }
+}
+
+.account-dialog {
+  width: min(460px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  border: 1px solid var(--border2);
+  border-radius: 16px;
+  color: var(--text);
+  background: var(--bg2);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.48);
+}
+
+.account-dialog [hidden] {
+  display: none !important;
+}
+
+.account-dialog::backdrop {
+  background: rgba(3, 7, 18, 0.68);
+  backdrop-filter: blur(5px);
+}
+
+.account-dialog-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.account-dialog-header h2 {
+  margin: 3px 0 0;
+  font: 800 1.25rem var(--font-disp);
+}
+
+.account-kicker {
+  color: var(--accent);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.account-close {
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: var(--text2);
+  background: var(--bg);
+  cursor: pointer;
+}
+
+.account-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 14px 20px 0;
+}
+
+.account-tabs button {
+  min-height: 38px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text2);
+  background: var(--bg);
+  cursor: pointer;
+}
+
+.account-tabs button[aria-selected="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg));
+}
+
+.account-form {
+  display: grid;
+  gap: 9px;
+  padding: 16px 20px 20px;
+}
+
+.account-form label {
+  color: var(--text2);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.account-form input {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--border2);
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--bg);
+}
+
+.account-form .btn {
+  margin-top: 5px;
+}
+
+.account-dashboard {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+}
+
+.account-profile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.account-profile > div {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.account-profile strong,
+.account-profile span {
+  overflow-wrap: anywhere;
+}
+
+.account-profile > div span {
+  color: var(--text3);
+  font-size: 0.75rem;
+}
+
+.account-avatar {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--on-accent);
+  background: var(--accent);
+  font-weight: 800;
+}
+
+.account-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.account-stats div {
+  display: grid;
+  gap: 4px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.account-stats strong {
+  font: 800 1.25rem var(--font-disp);
+}
+
+.account-stats span {
+  color: var(--text2);
+  font-size: 0.75rem;
+}
+
+.account-logout {
+  color: var(--red) !important;
+  border-color: color-mix(in srgb, var(--red) 35%, var(--border)) !important;
+}
+
+.account-status {
+  min-height: 34px;
+  padding: 0 20px 16px;
+  color: var(--text2);
+  font-size: 0.78rem;
+}
+
+.account-status[data-state="error"] {
+  color: var(--red);
+}
+
+@media (max-width: 640px) {
+  .analysis-status-banner {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 10px 14px;
+    gap: 6px;
+  }
+
+  .analysis-status-main {
+    flex: none;
+    width: 100%;
+  }
+}
+
+.community-section {
+  margin: 56px 0 24px;
+  scroll-margin-top: 100px;
+}
+
+.community-intro {
+  max-width: 720px;
+  margin: 0 auto 28px;
+  text-align: center;
+}
+
+.community-kicker {
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.community-intro h2 {
+  margin: 8px 0;
+  font: 800 clamp(1.8rem, 4vw, 2.6rem)/1.15 var(--font-disp);
+  letter-spacing: -0.035em;
+}
+
+.community-intro p,
+.community-card p,
+.community-note {
+  color: var(--text2);
+}
+
+.community-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.community-marquee-toolbar {
+  display: flex;
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+}
+
+.community-card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--bg2);
+  box-shadow: var(--shadow2);
+}
+
+.community-motion-toggle {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border2);
+  border-radius: 999px;
+  background: var(--bg2);
+  color: var(--text2);
+  font: 600 0.78rem var(--font-ui);
+  cursor: pointer;
+  transition: background var(--transition), border-color var(--transition), color var(--transition);
+}
+
+.community-motion-toggle:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.community-motion-toggle:disabled {
+  cursor: default;
+  opacity: 0.8;
+}
+
+.community-status {
+  min-height: 44px;
+  padding: 12px 20px 4px;
+  color: var(--text2);
+  font-size: 0.82rem;
+}
+
+.community-status[data-state="error"] {
+  color: var(--red);
+}
+
+.community-marquee {
+  width: 100%;
+  overflow: hidden;
+  padding: 12px 0 18px;
+}
+
+.community-marquee-content {
+  display: flex;
+  width: max-content;
+  gap: 16px;
+  animation: communityMarquee var(--community-marquee-duration, 64s) linear infinite;
+  will-change: transform;
+}
+
+.community-marquee-content[data-ready="false"] {
+  animation: none;
+}
+
+.community-marquee-group {
+  display: flex;
+  flex: 0 0 max-content;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.community-marquee-clone,
+.community-marquee-repeat {
+  pointer-events: none;
+}
+
+.community-marquee:hover .community-marquee-content,
+.community-marquee:focus-within .community-marquee-content {
+  animation-play-state: paused;
+}
+
+html[data-community-motion="paused"] .community-marquee {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+html[data-community-motion="paused"] .community-marquee-content {
+  animation: none;
+  transform: none;
+}
+
+html[data-community-motion="paused"] .community-marquee-clone,
+html[data-community-motion="paused"] .community-marquee-repeat {
+  display: none;
+}
+
+@keyframes communityMarquee {
+  to {
+    transform: translateX(calc(-50% - 8px));
+  }
+}
+
+.community-contributors {
+  display: flex;
+  width: max-content;
+  gap: 10px;
+  padding: 0 16px;
+}
+
+.community-contributor {
+  display: flex;
+  flex: 0 0 145px;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  padding: 14px 8px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  color: var(--text);
+  text-align: center;
+  text-decoration: none;
+  transition: border-color var(--transition), transform var(--transition), background var(--transition);
+}
+
+.community-contributor:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+  background: var(--bg3);
+}
+
+.community-contributors-track {
+  animation-direction: reverse;
+}
+
+.community-avatar,
+.community-avatar-fallback {
+  display: grid;
+  width: 52px;
+  height: 52px;
+  flex: 0 0 52px;
+  place-items: center;
+  border-radius: 50%;
+}
+
+.community-avatar {
+  object-fit: cover;
+  border: 2px solid var(--border2);
+}
+
+.community-avatar-fallback {
+  background: var(--bg3);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.community-contributor-name {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+@media (max-width: 820px) {
+  .community-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .community-marquee-toolbar {
+    justify-content: flex-start;
+  }
+
+  .community-contributor {
+    flex-basis: 132px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .community-marquee {
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+
+  .community-marquee-content {
+    animation: none;
+    transform: none;
+    will-change: auto;
+  }
+
+  .community-marquee-clone,
+  .community-marquee-repeat {
+    display: none;
+  }
+}
+
+body,
+nav,
+.panel,
+.feat-pill,
+.community-card,
+input,
+select,
+textarea,
+dialog,
+.btn-secondary,
+.theme-btn {
+  transition:
+    background-color var(--transition),
+    color var(--transition),
+    border-color var(--transition),
+    box-shadow var(--transition),
+    transform var(--transition);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
 </style>
-<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/premium.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<link rel="stylesheet" href="css/theme.css">
 </head>
 <body>
   <div class="bg-orb bg-orb-1"></div>
@@ -2947,12 +3717,14 @@ details.issue-card[open] {
   <div class="app">
 
     <!-- ── NAV ──────────────────────────────────────────────────── -->
+    <a class="skip-link" href="#workspace">Skip to the code workspace</a>
     <nav>
+      <a href="lab.html" class="fix-lab-link">Fix Lab</a>
       <a href="#" class="nav-logo">
         <div class="logo-hex">Q</div>
         QyverixAI
         <span
-          style="font-size:0.62rem;font-weight:700;padding:2px 8px;border-radius:99px;background:rgba(91,156,246,0.15);color:var(--accent);border:1px solid rgba(91,156,246,0.25);letter-spacing:0.04em;margin-left:4px">v3.0</span>
+          style="font-size:0.7rem;font-weight:700;padding:2px 8px;border-radius:99px;background:rgba(91,156,246,0.15);color:var(--accent);border:1px solid rgba(91,156,246,0.25);letter-spacing:0.04em;margin-left:4px">v3.0</span>
       </a>
       <div class="nav-links">
         <select id="langSelect" class="lang-select" aria-label="Select Language" data-i18n-aria-label="lang_select_label">
@@ -2975,8 +3747,30 @@ details.issue-card[open] {
           </svg>
           <span data-i18n="nav_api_docs">API Docs</span>
         </a>
-        <button class="theme-btn" id="themeToggle" title="Toggle theme" data-i18n-title="btn_toggle_theme" data-i18n-aria-label="btn_toggle_theme" aria-label="Toggle dark mode"
-          aria-pressed="false">
+        <a href="#community" class="nav-link" aria-label="Community and contributors">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+            <circle cx="9" cy="7" r="4" />
+            <path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+          </svg>
+          <span>Community</span>
+        </a>
+        <a href="#workspace" class="nav-link nav-workspace-link">
+          <span>Workspace</span>
+        </a>
+        <a href="#queryHistoryPanel" class="nav-link nav-activity-link">
+          <span>Activity</span>
+        </a>
+        <button class="theme-btn" id="accountOpen" type="button" title="Account and dashboard"
+          aria-label="Open account and dashboard">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" aria-hidden="true">
+            <path d="M20 21a8 8 0 0 0-16 0" />
+            <circle cx="12" cy="7" r="4" />
+          </svg>
+        </button>
+        <button class="theme-btn" id="themeToggle" type="button" title="Theme preference"
+          aria-label="Theme preference" aria-pressed="mixed">
           <svg id="themeIcon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             stroke-width="2" aria-hidden="true">
             <circle cx="12" cy="12" r="5" />
@@ -2990,107 +3784,126 @@ details.issue-card[open] {
             <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
           </svg>
         </button>
+        <button class="theme-btn" id="commandPaletteOpen" type="button"
+          title="Open command palette (Ctrl/⌘+K)" aria-label="Open command palette">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-4-4" />
+          </svg>
+        </button>
       </div>
     </nav>
 
+    <main id="mainContent">
     <!-- ── HERO ──────────────────────────────────────────────────── -->
-    <section class="hero">
-      <div class="hero-badge">
-        <div class="badge-dot"></div>
-        <span data-i18n="hero_badge">Open Source · AI-Powered · Free</span>
+    <section class="hero" aria-labelledby="heroTitle">
+      <div class="hero-copy">
+        <div class="hero-badge">
+          <span class="badge-dot" aria-hidden="true"></span>
+          <span data-i18n="hero_badge">Open-source code intelligence</span>
+        </div>
+        <h1 id="heroTitle" data-i18n="hero_title">Find the bug.<br><em>Know the why.</em></h1>
+        <p class="hero-sub" data-i18n="hero_subtitle">
+          Find the bug, understand the why, and choose a better next step — from a snippet to a whole project.
+        </p>
+        <div class="hero-cta">
+          <a class="btn btn-primary" href="#workspace">
+            <span>Open the workspace</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <path d="M5 12h14M13 6l6 6-6 6" />
+            </svg>
+          </a>
+          <button class="btn btn-secondary" id="heroDemoButton" type="button" onclick="runHeroDemo()">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <polygon points="8,5 19,12 8,19" />
+            </svg>
+            <span>Run a real demo</span>
+          </button>
+        </div>
+        <p class="hero-disclosure" id="heroDemoDisclosure">
+          Demo input is sample code; results come from the configured QyverixAI analysis API.
+        </p>
+        <div class="hero-capabilities" aria-label="What QyverixAI can help with">
+          <span><b aria-hidden="true">01</b> Explain</span>
+          <span><b aria-hidden="true">02</b> Debug</span>
+          <span><b aria-hidden="true">03</b> Improve</span>
+          <span><b aria-hidden="true">04</b> Review projects</span>
+        </div>
       </div>
-      <h1 data-i18n="hero_title">Debug. Understand.<br><em>Ship faster.</em></h1>
-      <p class="hero-sub" data-i18n="hero_subtitle">
-        Paste your code and get instant bug detection, plain-English explanations, and actionable improvement
-        suggestions — no account needed.
-      </p>
-      <div class="hero-cta">
-        <button class="btn btn-primary"
-          onclick="document.getElementById('workspace').scrollIntoView({behavior:'smooth'})">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-            <polygon points="5,3 19,12 5,21" />
-          </svg>
-          <span data-i18n="btn_start_analyzing">Start Analyzing</span>
-        </button>
-        <button class="btn btn-secondary" onclick="loadSample()">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="16,18 22,12 16,6" />
-            <polyline points="8,6 2,12 8,18" />
-          </svg>
-          <span data-i18n="btn_try_sample">Try Sample Code</span>
-        </button>
-        <a href="https://github.com/imDarshanGK/AI-dev-assistant" target="_blank" class="btn btn-secondary">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-            <path
-                d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 3a7 7 0 1 1-7 7 7 7 0 0 1 7-7zm-1 4h2v6h-2zm0 7h2v2h-2z" />
-          </svg>
-          <span data-i18n="btn_star_github">Star on GitHub</span>
-        </a>
+
+      <div class="hero-visual">
+        <div class="hero-demo-card">
+          <div class="hero-demo-topbar">
+            <div class="hero-window-controls" aria-hidden="true"><i></i><i></i><i></i></div>
+            <span class="hero-demo-file">scratch.py</span>
+            <span class="hero-demo-label">DEMO INPUT</span>
+          </div>
+          <div class="hero-demo-editor">
+            <div class="hero-demo-editor-meta"><span>PYTHON</span><span>2 lines · sample</span></div>
+            <pre aria-label="Sample Python code"><code><span class="demo-line-number">1</span><span class="hero-code-keyword">def</span> divide(total, count):
+<span class="demo-line-number">2</span>    return total / count</code></pre>
+          </div>
+          <div class="hero-demo-flow" aria-hidden="true">
+            <span></span><i></i><span>QYVERIX ENGINE</span><i></i><span></span>
+          </div>
+          <div class="hero-demo-feedback" id="heroDemoFeedback" data-state="idle" role="status" aria-live="polite">
+            <span class="hero-feedback-mark" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M12 3v3m0 12v3M4.6 4.6l2.1 2.1m10.6 10.6 2.1 2.1M3 12h3m12 0h3M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1" />
+                <circle cx="12" cy="12" r="4" />
+              </svg>
+            </span>
+            <span class="hero-feedback-copy">
+              <strong id="heroDemoHeadline">Ready for a real analysis</strong>
+              <span id="heroDemoMessage">Run the sample to see findings returned by the live analysis API.</span>
+            </span>
+            <span class="hero-feedback-indicator" aria-hidden="true"></span>
+          </div>
+          <div class="hero-demo-footer">
+            <span>Rule-based analysis by default</span>
+            <button type="button" id="heroDemoRun" onclick="runHeroDemo()">Analyze sample <span aria-hidden="true">↗</span></button>
+          </div>
+        </div>
+        <div class="hero-float-note" aria-hidden="true">
+          <span class="hero-float-mark">↳</span>
+          <span>From code<br><strong>to clarity</strong></span>
+        </div>
       </div>
     </section>
 
     <!-- ── FEATURE PILLS ─────────────────────────────────────────── -->
     <div class="features-row">
-      <div class="feat-pill">
-        <div class="feat-pill-icon" style="background:rgba(34,212,123,0.12)"><svg width="15" height="15"
-            viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="11" cy="11" r="8" />
-            <line x1="21" y1="21" x2="16.65" y2="16.65" />
-          </svg></div>
-        <div class="feat-pill-info">
-          <p class="feat-pill-title" data-i18n="pill_patterns_title">40+ Bug Patterns</p>
-          <p data-i18n="pill_patterns_desc">Python, JS, TS, Java, C++</p>
-        </div>
-      </div>
-      <div class="feat-pill">
-        <div class="feat-pill-icon" style="background:rgba(91,156,246,0.12)"><svg width="15" height="15"
-            viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
-            <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
-          </svg></div>
-        <div class="feat-pill-info">
-          <p class="feat-pill-title" data-i18n="mode_explain">Code Explanation</p>
-          <p data-i18n="pill_explain_desc">Plain English breakdowns</p>
-        </div>
-      </div>
-      <div class="feat-pill">
-        <div class="feat-pill-icon" style="background:rgba(124,58,237,0.12)"><svg width="15" height="15"
-            viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polygon points="13,2 3,14 12,14 11,22 21,10 12,10" />
-          </svg></div>
-        <div class="feat-pill-info">
-          <p class="feat-pill-title" data-i18n="mode_improve">Smart Suggestions</p>
-          <p data-i18n="pill_improve_desc">Quality score + grade</p>
-        </div>
-      </div>
-      <div class="feat-pill">
-        <div class="feat-pill-icon" style="background:rgba(245,146,62,0.12)"><svg width="15" height="15"
-            viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-          </svg></div>
-        <div class="feat-pill-info">
-          <p class="feat-pill-title" data-i18n="pill_theme_title">Dark / Light Mode</p>
-          <p data-i18n="pill_theme_desc">Persisted preference</p>
-        </div>
-      </div>
-      <div class="feat-pill">
-        <div class="feat-pill-icon" style="background:rgba(245,200,66,0.12)"><svg width="15" height="15"
-            viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-          </svg></div>
-        <div class="feat-pill-info">
-          <p class="feat-pill-title" data-i18n="pill_upload_title">File Upload</p>
-          <p data-i18n="pill_upload_desc">.py .js .ts .java .cpp .kt .zip</p>
-        </div>
-      </div>
+      <span class="capability-label">BUILT FOR THE MOMENT YOU GET STUCK</span>
+      <span class="capability-item"><b>Explain</b><span>Make unfamiliar code readable</span></span>
+      <span class="capability-item"><b>Debug</b><span>Trace risks to the exact line</span></span>
+      <span class="capability-item"><b>Improve</b><span>Turn findings into next steps</span></span>
+      <span class="capability-item"><b>Project review</b><span>Inspect source and dependencies</span></span>
     </div>
 
     <!-- ── WORKSPACE ─────────────────────────────────────────────── -->
+    <section class="section-intro workspace-intro" aria-labelledby="workspaceTitle">
+      <span class="section-kicker">THE QYVERIX WORKSPACE</span>
+      <h2 id="workspaceTitle">Bring the code. Leave with clarity.</h2>
+      <p>Start with one function or upload a project archive. Your analysis stays connected to the tools below.</p>
+      <button class="btn btn-secondary workspace-upload-cta" type="button"
+        onclick="document.getElementById('fileInput').click()">
+        <span>Upload source or project ZIP</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          stroke-width="2" aria-hidden="true">
+          <path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4" />
+        </svg>
+      </button>
+    </section>
     <div id="workspace" class="workspace">
 
       <!-- Editor Panel -->
       <div class="panel" style="grid-column:1">
         <div class="panel-header editor-panel-header">
+          <div class="editor-heading">
+            <div class="panel-title"><span class="editor-heading-mark" aria-hidden="true"></span>Source</div>
+            <span class="editor-heading-caption">Paste, type, or drop a file</span>
+          </div>
           <div class="panel-actions">
             <button type="button" class="icon-btn" id="uploadBtn" title="Upload file" data-i18n-title="btn_upload" data-i18n-aria-label="btn_upload" aria-label="Upload code file" onclick="document.getElementById('fileInput').click();">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -3148,8 +3961,11 @@ details.issue-card[open] {
         </div>
 
         <div class="editor-footer">
-          <div id="charCount">0 chars · 0 lines</div>
-          <div style="display:flex;gap:8px">
+          <div class="editor-status">
+            <span id="charCount">0 chars · 0 lines</span>
+            <span id="cursorPosition" aria-live="polite">Ln 1, Col 1</span>
+          </div>
+          <div class="editor-mode-controls">
             <div class="mode-row" role="group" aria-label="Mode selector">
               <button class="mode-btn active" data-mode="analyze" aria-pressed="true" aria-keyshortcuts="Control+Alt+1" data-i18n="mode_full">Full</button>
               <button class="mode-btn" data-mode="explain" aria-pressed="false" aria-keyshortcuts="Control+Alt+2" data-i18n="tab_explain">Explain</button>
@@ -3179,6 +3995,7 @@ details.issue-card[open] {
           <button class="icon-btn" id="export-pdf-btn" title="Export as PDF"  aria-label="Export analysis results as PDF">📄</button>
           <button class="icon-btn" id="export-md-btn" title="Export as Markdown" aria-label="Export analysis results as Markdown">📝</button>
           <button class="icon-btn" id="export-txt-btn" type="button" title="Copy plain text summary" aria-label="Copy plain text summary">📋</button>
+          <button class="icon-btn" id="export-sbom-btn" type="button" title="Export dependency inventory as CycloneDX SBOM" aria-label="Export dependency inventory as CycloneDX SBOM" style="display:none">📦</button>
         </div>
 
       </div>
@@ -3199,6 +4016,14 @@ details.issue-card[open] {
               <span>Shared Link</span>
             </button>
           </div>
+        </div>
+        <div id="analysisStatusBanner" class="analysis-status-banner" data-status="idle" role="status" aria-live="polite" aria-atomic="true">
+          <div class="analysis-status-main">
+            <span class="analysis-status-dot" aria-hidden="true"></span>
+            <span id="analysisStatusBadge" class="analysis-status-badge">Idle</span>
+            <span id="analysisStatusText" class="analysis-status-text">Paste code or upload a file, then run analysis.</span>
+          </div>
+          <span id="analysisStatusMeta" class="analysis-status-meta"></span>
         </div>
         <section id="shareSummaryPanel" class="share-summary-panel" aria-labelledby="sharePanelTitle" hidden>
           <div class="share-panel-header">
@@ -3227,7 +4052,7 @@ details.issue-card[open] {
             <span class="tab-badge" id="explainBadge"></span>
           </button>
           <button class="result-tab" id="tab-debug" data-rtab="debug" role="tab" aria-selected="false" aria-controls="pane-debug">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 2l1.5 1.5"/></svg>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="7" y="7" width="10" height="13" rx="5"/><path d="M12 11v9M9 7a3 3 0 0 1 6 0M3 13h4M17 13h4M4 6l4 3M20 6l-4 3M4 20l4-3M20 20l-4-3"/></svg>
             <span data-i18n="tab_debug">Debug</span>
             <span class="tab-badge" id="debugBadge"></span>
           </button>
@@ -3332,7 +4157,7 @@ details.issue-card[open] {
 
     <!-- ── HISTORY & FAVORITES ────────────────────────────────────── -->
     <div class="bottom-grid">
-      <div class="panel">
+      <div class="panel" id="queryHistoryPanel">
         <div class="panel-header">
           <div class="panel-title" data-i18n="history_title">Query History</div>
           <button class="btn-clear" id="clearHistoryBtn" aria-label="Clear query history" data-i18n-aria-label="btn_clear" data-i18n="btn_clear">Clear</button>
@@ -3351,7 +4176,9 @@ details.issue-card[open] {
         border-radius:4px;
         padding:4px 8px;
         font-size:0.72rem;
-        min-width:220px;
+        flex:1 1 180px;
+        min-width:0;
+        max-width:100%;
       "
     >
         <span style="color:var(--text3);">Language:</span>
@@ -3428,8 +4255,114 @@ cursor:pointer;
       </div>
     </div>
 
+    <section class="api-config-row" aria-label="API connection settings">
+      <div class="api-config-inner">
+        <label class="sr-only" for="apiUrl" data-i18n="api_url_label">API base URL</label>
+        <input id="apiUrl" type="url" autocomplete="url" inputmode="url"
+          placeholder="https://qyverixai.onrender.com" data-i18n-placeholder="api_url_placeholder"
+          aria-describedby="apiDiagnostics">
+        <div class="api-status" role="status" aria-live="polite">
+          <span class="api-dot" id="apiDot" aria-hidden="true"></span>
+          <span id="apiStatusText" data-status="disconnected" data-i18n="api_status_disconnected">Disconnected</span>
+        </div>
+        <button class="btn btn-secondary" id="pingBtn" type="button" data-i18n="btn_ping">Ping</button>
+      </div>
+      <div id="apiDiagnostics" role="status" aria-live="polite" data-i18n="api_diagnostics_idle">
+        Run Ping to check API and database readiness.
+      </div>
+    </section>
+
+    <section class="community-section" id="community" aria-labelledby="communityTitle">
+      <div class="community-intro">
+        <span class="community-kicker">Open source, together</span>
+        <h2 id="communityTitle">Find a place to contribute</h2>
+        <p>Meet the people contributing to the project.</p>
+      </div>
+
+      <div class="community-grid">
+        <section class="community-card" aria-label="Community contributor profiles">
+          <div class="community-status" id="communityContributorsStatus" role="status" aria-live="polite">Loading public GitHub contributor profiles…</div>
+          <div class="community-marquee" role="region" aria-label="Community contributor profile feed">
+            <div class="community-marquee-content community-contributors-track" id="communityContributorsTrack" data-ready="false">
+              <div class="community-contributors community-marquee-group" id="communityContributorsList" aria-busy="false"></div>
+              <div class="community-contributors community-marquee-group community-marquee-clone" id="communityContributorsClone" aria-hidden="true" inert></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    </main>
   </div><!-- /app -->
 
+  <dialog class="command-palette" id="commandPalette" aria-labelledby="commandPaletteTitle">
+    <h2 id="commandPaletteTitle" class="sr-only">Command palette</h2>
+    <div class="command-search-wrap">
+      <svg class="command-search-icon" width="18" height="18" viewBox="0 0 24 24"
+        fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-4-4" />
+      </svg>
+      <input id="commandSearch" type="search" autocomplete="off"
+        aria-label="Search commands" aria-controls="commandList"
+        placeholder="Search commands and actions…">
+      <kbd>Esc</kbd>
+    </div>
+    <ul class="command-list" id="commandList" aria-label="Available commands"></ul>
+    <p class="command-empty" id="commandEmpty" hidden>No matching commands.</p>
+    <div class="command-palette-footer" aria-hidden="true">
+      <span><kbd>↑</kbd> <kbd>↓</kbd> Navigate</span>
+      <span><kbd>Enter</kbd> Run command</span>
+    </div>
+  </dialog>
+
+  <dialog class="account-dialog" id="accountDialog" aria-labelledby="accountDialogTitle">
+    <div class="account-dialog-header">
+      <div>
+        <span class="account-kicker">User dashboard</span>
+        <h2 id="accountDialogTitle">Account</h2>
+      </div>
+      <button class="account-close" id="accountClose" type="button" aria-label="Close account dialog">✕</button>
+    </div>
+
+    <div id="accountSignedOut">
+      <div class="account-tabs" role="tablist" aria-label="Account mode">
+        <button type="button" id="accountLoginTab" role="tab" aria-selected="true">Sign in</button>
+        <button type="button" id="accountSignupTab" role="tab" aria-selected="false">Create account</button>
+      </div>
+      <form class="account-form" id="accountLoginForm">
+        <label for="accountLoginEmail">Email</label>
+        <input id="accountLoginEmail" type="email" autocomplete="email" required>
+        <label for="accountLoginPassword">Password</label>
+        <input id="accountLoginPassword" type="password" autocomplete="current-password" minlength="8" required>
+        <button class="btn btn-primary" type="submit">Sign in</button>
+      </form>
+      <form class="account-form" id="accountSignupForm" hidden>
+        <label for="accountSignupEmail">Email</label>
+        <input id="accountSignupEmail" type="email" autocomplete="email" required>
+        <label for="accountSignupPassword">Password</label>
+        <input id="accountSignupPassword" type="password" autocomplete="new-password" minlength="8" required>
+        <button class="btn btn-primary" type="submit">Create account</button>
+      </form>
+    </div>
+
+    <div class="account-dashboard" id="accountSignedIn" hidden>
+      <div class="account-profile">
+        <span class="account-avatar" aria-hidden="true">U</span>
+        <div>
+          <strong id="accountEmail">Signed in</strong>
+          <span id="accountUserId">User dashboard</span>
+        </div>
+      </div>
+      <div class="account-stats">
+        <div><strong id="accountHistoryCount">—</strong><span>Saved analyses</span></div>
+        <div><strong id="accountFavoriteCount">—</strong><span>Favorites</span></div>
+      </div>
+      <button class="btn btn-secondary" id="accountRefresh" type="button">Refresh dashboard</button>
+      <button class="btn account-logout" id="accountLogout" type="button">Sign out</button>
+    </div>
+    <div class="account-status" id="accountStatus" role="status" aria-live="polite"></div>
+  </dialog>
 
     <!-- ── FOOTER ─────────────────────────────────────────────────── -->
     <footer>
@@ -3446,10 +4379,10 @@ cursor:pointer;
 
         <div style="max-width:360px;">
           <p style="margin:0 0 6px;font-size:0.8rem;font-weight:600;color:var(--accent);">Weekly Digest</p>
-          <form id="digestForm" style="display:flex;gap:6px;">
+          <form id="digestForm" style="display:flex;flex-wrap:wrap;gap:6px;">
             <input type="email" id="digestEmail" placeholder="your@email.com" required
-                   style="flex:1;min-width:180px;padding:7px 10px;font-size:0.8rem;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--fg);">
-            <button type="submit" id="digestBtn" style="padding:7px 14px;font-size:0.8rem;font-weight:600;background:#1d4ed8;color:#fff;border:none;border-radius:6px;cursor:pointer;">Subscribe</button>
+                   style="flex:1 1 180px;min-width:0;padding:7px 10px;font-size:0.8rem;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--fg);">
+            <button type="submit" id="digestBtn" style="padding:7px 14px;font-size:0.8rem;font-weight:600;background:var(--accent);color:var(--on-accent);border:none;border-radius:6px;cursor:pointer;">Subscribe</button>
           </form>
           <p style="margin:6px 0 0;font-size:0.7rem;color:var(--muted);">Get a Sunday email with your weekly analysis stats.</p>
         </div>
@@ -3481,9 +4414,9 @@ cursor:pointer;
           lang_tab_cpp: "C++",
           nav_github: "GitHub",
           nav_api_docs: "API Docs",
-          hero_badge: "Open Source · AI-Powered · Free",
-          hero_title: "Debug. Understand.<br /><em>Ship faster.</em>",
-          hero_subtitle: "Paste your code and get instant bug detection, plain-English explanations, and actionable improvement suggestions — no account needed.",
+          hero_badge: "Open-source code intelligence",
+          hero_title: "Find the bug.<br /><em>Know the why.</em>",
+          hero_subtitle: "Trace a bug to its cause, make unfamiliar code readable, and choose a better next step — from a snippet to a whole project.",
           btn_start_analyzing: "Start Analyzing",
           btn_try_sample: "Try Sample Code",
           btn_star_github: "Star on GitHub",
@@ -3504,13 +4437,39 @@ cursor:pointer;
           ctrl_enter_hint: "Ctrl+Enter to analyze",
           mode_full: "Full",
           mode_debug: "Debug",
+          api_url_label: "API base URL",
           api_url_placeholder: "https://qyverixai.onrender.com",
           api_status_disconnected: "Disconnected",
           api_status_connected: "Connected",
           api_status_unreachable: "Unreachable",
           api_status_error: "Error {status}",
+          api_diagnostics_idle: "Run Ping to check API and database readiness.",
+          api_diagnostics_checking: "Checking API and database readiness…",
+          api_diagnostics_quiet_success: "API responded in {latency} ms. Click Ping for readiness details.",
+          api_diagnostics_ready: "API {api} ms · database ready ({database} ms)",
+          api_diagnostics_degraded: "API {api} ms · database not ready: {reason}",
+          api_diagnostics_unavailable: "API responded, but readiness could not be checked.",
+          api_diagnostics_http_error: "API responded with HTTP {status}.",
+          api_diagnostics_unreachable: "API could not be reached.",
           btn_ping: "Ping",
           btn_analyze_code: "Analyze Code",
+          btn_analyzing: "Analyzing...",
+          status_idle_badge: "Idle",
+          status_ready_badge: "Ready",
+          status_idle_msg: "Paste code or upload a file, then run analysis.",
+          status_ready_zip: "ZIP ready ({name}) — select Analyze Code to scan.",
+          status_running_badge: "Analyzing",
+          status_running_mode: "Running {mode} analysis...",
+          status_running_zip: "Analyzing project archive ({name})...",
+          status_running_meta: "Please wait",
+          status_done_badge: "Completed",
+          status_done_mode: "{mode} analysis complete",
+          status_done_zip: "ZIP analysis complete ({name})",
+          status_meta_files: "{count} file(s)",
+          status_meta_issues: "{count} issue(s)",
+          status_failed_badge: "Failed",
+          status_failed_generic: "Analysis failed. Check your input or API connection and retry.",
+          status_retry_hint: "Edit code or retry",
           desktop_hint: "(Ctrl+Enter)",
           shortcuts_label: "Keyboard shortcuts",
           shortcut_focus: "Focus editor",
@@ -3545,6 +4504,7 @@ cursor:pointer;
           toast_code_copied: "Code copied!",
           toast_api_reachable: "API is reachable",
           toast_api_unreachable: "Cannot reach API. Check the URL.",
+          toast_api_degraded: "API is reachable, but backend readiness check failed.",
           toast_please_paste: "Please paste some code first.",
           toast_saved_favorites: "Saved to favorites",
           toast_report_downloaded: "Report downloaded",
@@ -3569,7 +4529,10 @@ cursor:pointer;
           btn_upload: "Upload file",
           btn_save_favorites: "Save to favorites",
           btn_download_results: "Download results",
-          btn_toggle_theme: "Toggle theme",
+          theme_mode_system: "System",
+          theme_mode_light: "Light",
+          theme_mode_dark: "Dark",
+          btn_theme_cycle: "Theme: {current}. Next: {next}.",
           analyze_btn_title: "Analyze Code (Ctrl+Enter)",
           meta_lines: "{count} lines",
           meta_functions: "{count} functions",
@@ -3617,11 +4580,20 @@ cursor:pointer;
           ctrl_enter_hint: "பகுப்பாய்வு செய்ய Ctrl+Enter அழுத்தவும்",
           mode_full: "முழுமையான",
           mode_debug: "பிழைத்திருத்தம்",
+          api_url_label: "API முகவரி",
           api_url_placeholder: "https://qyverixai.onrender.com",
           api_status_disconnected: "இணைப்பு துண்டிக்கப்பட்டது",
           api_status_connected: "இணைக்கப்பட்டது",
           api_status_unreachable: "அடைய முடியாதது",
           api_status_error: "பிழை {status}",
+          api_diagnostics_idle: "API மற்றும் தரவுத்தளத் தயார்நிலையைச் சரிபார்க்க Ping அழுத்தவும்.",
+          api_diagnostics_checking: "API மற்றும் தரவுத்தளத் தயார்நிலை சரிபார்க்கப்படுகிறது…",
+          api_diagnostics_quiet_success: "API {latency} ms-இல் பதிலளித்தது. தயார்நிலை விவரங்களுக்கு Ping அழுத்தவும்.",
+          api_diagnostics_ready: "API {api} ms · தரவுத்தளம் தயாராக உள்ளது ({database} ms)",
+          api_diagnostics_degraded: "API {api} ms · தரவுத்தளம் தயாராக இல்லை: {reason}",
+          api_diagnostics_unavailable: "API பதிலளித்தது; ஆனால் தயார்நிலையைச் சரிபார்க்க முடியவில்லை.",
+          api_diagnostics_http_error: "API HTTP {status} பிழையுடன் பதிலளித்தது.",
+          api_diagnostics_unreachable: "API-ஐ அணுக முடியவில்லை.",
           btn_ping: "பிங்",
           btn_analyze_code: "குறியீட்டை பகுப்பாய்",
           desktop_hint: "(Ctrl+Enter)",
@@ -3658,6 +4630,7 @@ cursor:pointer;
           toast_code_copied: "குறியீடு நகலெடுக்கப்பட்டது!",
           toast_api_reachable: "ஏபிஐ அணுகக்கூடியது",
           toast_api_unreachable: "ஏபிஐ-ஐ அணுக முடியவில்லை. முகவரியைச் சரிபார்க்கவும்.",
+          toast_api_degraded: "ஏபிஐ அணுகக்கூடியது, ஆனால் backend தயார்நிலை சரிபார்ப்பு தோல்வியடைந்தது.",
           toast_please_paste: "தயவுசெய்து முதலில் குறியீட்டை ஒட்டவும்.",
           toast_saved_favorites: "பிடித்தவற்றில் சேமிக்கப்பட்டது",
           toast_report_downloaded: "அறிக்கை பதிவிறக்கம் செய்யப்பட்டது",
@@ -3682,7 +4655,10 @@ cursor:pointer;
           btn_upload: "கோப்பைப் பதிவேற்று",
           btn_save_favorites: "பிடித்தவற்றில் சேமி",
           btn_download_results: "முடிவுகளைப் பதிவிறக்கு",
-          btn_toggle_theme: "தீம் மாற்று",
+          theme_mode_system: "அமைப்பு",
+          theme_mode_light: "ஒளி",
+          theme_mode_dark: "இருள்",
+          btn_theme_cycle: "தீம்: {current}. அடுத்து: {next}.",
           analyze_btn_title: "குறியீட்டை பகுப்பாய் (Ctrl+Enter)",
           meta_lines: "{count} வரிகள்",
           meta_functions: "{count} செயல்பாடுகள்",
@@ -3730,11 +4706,20 @@ cursor:pointer;
           ctrl_enter_hint: "विश्लेषण करने के लिए Ctrl+Enter दबाएं",
           mode_full: "पूर्ण",
           mode_debug: "डीबग",
+          api_url_label: "API URL",
           api_url_placeholder: "https://qyverixai.onrender.com",
           api_status_disconnected: "डिस्कनेक्टेड",
           api_status_connected: "कनेक्टेड",
           api_status_unreachable: "पहुंच से बाहर",
           api_status_error: "त्रुटि {status}",
+          api_diagnostics_idle: "API और डेटाबेस की तत्परता जांचने के लिए Ping दबाएं।",
+          api_diagnostics_checking: "API और डेटाबेस की तत्परता जांची जा रही है…",
+          api_diagnostics_quiet_success: "API ने {latency} ms में जवाब दिया। तत्परता विवरण के लिए Ping दबाएं।",
+          api_diagnostics_ready: "API {api} ms · डेटाबेस तैयार ({database} ms)",
+          api_diagnostics_degraded: "API {api} ms · डेटाबेस तैयार नहीं: {reason}",
+          api_diagnostics_unavailable: "API ने जवाब दिया, लेकिन तत्परता जांच नहीं हो सकी।",
+          api_diagnostics_http_error: "API ने HTTP {status} के साथ जवाब दिया।",
+          api_diagnostics_unreachable: "API तक पहुंच नहीं हो सकी।",
           btn_ping: "पिंग",
           btn_analyze_code: "कोड का विश्लेषण करें",
           desktop_hint: "(Ctrl+Enter)",
@@ -3771,6 +4756,7 @@ cursor:pointer;
           toast_code_copied: "कोड कॉपी किया गया!",
           toast_api_reachable: "एपीआई पहुंच योग्य है",
           toast_api_unreachable: "एपीआई तक नहीं पहुंचा जा सकता। यूआरएल की जांच करें।",
+          toast_api_degraded: "API पहुंच योग्य है, लेकिन backend तत्परता जांच विफल रही।",
           toast_please_paste: "कृपया पहले कुछ कोड पेस्ट करें।",
           toast_saved_favorites: "पसंदीदा में सहेजा गया",
           toast_report_downloaded: "रिपोर्ट डाउनलोड हो गई",
@@ -3795,7 +4781,10 @@ cursor:pointer;
           btn_upload: "फ़ाइल अपलोड करें",
           btn_save_favorites: "पसंदीदा में सहेजें",
           btn_download_results: "परिणाम डाउनलोड करें",
-          btn_toggle_theme: "थीम बदलें",
+          theme_mode_system: "सिस्टम",
+          theme_mode_light: "लाइट",
+          theme_mode_dark: "डार्क",
+          btn_theme_cycle: "थीम: {current}। अगला: {next}।",
           analyze_btn_title: "कोड का विश्लेषण करें (Ctrl+Enter)",
           meta_lines: "{count} पंक्तियाँ",
           meta_functions: "{count} फ़ंक्शन",
@@ -3843,11 +4832,20 @@ cursor:pointer;
           ctrl_enter_hint: "Ctrl+Enter pour analyser",
           mode_full: "Complet",
           mode_debug: "Débogage",
+          api_url_label: "URL de l’API",
           api_url_placeholder: "https://qyverixai.onrender.com",
           api_status_disconnected: "Déconnecté",
           api_status_connected: "Connecté",
           api_status_unreachable: "Inaccessible",
           api_status_error: "Erreur {status}",
+          api_diagnostics_idle: "Cliquez sur Ping pour vérifier l’API et la base de données.",
+          api_diagnostics_checking: "Vérification de l’API et de la base de données…",
+          api_diagnostics_quiet_success: "L’API a répondu en {latency} ms. Cliquez sur Ping pour les détails.",
+          api_diagnostics_ready: "API {api} ms · base de données prête ({database} ms)",
+          api_diagnostics_degraded: "API {api} ms · base de données indisponible : {reason}",
+          api_diagnostics_unavailable: "L’API a répondu, mais l’état de préparation n’a pas pu être vérifié.",
+          api_diagnostics_http_error: "L’API a répondu avec le statut HTTP {status}.",
+          api_diagnostics_unreachable: "L’API est inaccessible.",
           btn_ping: "Ping",
           btn_analyze_code: "Analyser le code",
           desktop_hint: "(Ctrl+Enter)",
@@ -3884,6 +4882,7 @@ cursor:pointer;
           toast_code_copied: "Code copié !",
           toast_api_reachable: "L'API est accessible",
           toast_api_unreachable: "Impossible de joindre l'API. Vérifiez l'URL.",
+          toast_api_degraded: "L’API est accessible, mais la vérification de disponibilité a échoué.",
           toast_please_paste: "Veuillez d'abord coller du code.",
           toast_saved_favorites: "Enregistré dans les favoris",
           toast_report_downloaded: "Rapport téléchargé",
@@ -3908,7 +4907,10 @@ cursor:pointer;
           btn_upload: "Télécharger le fichier",
           btn_save_favorites: "Enregistrer dans les favoris",
           btn_download_results: "Télécharger les résultats",
-          btn_toggle_theme: "Changer le thème",
+          theme_mode_system: "Système",
+          theme_mode_light: "Clair",
+          theme_mode_dark: "Sombre",
+          btn_theme_cycle: "Thème : {current}. Suivant : {next}.",
           analyze_btn_title: "Analyser le code (Ctrl+Enter)",
           meta_lines: "{count} lignes",
           meta_functions: "{count} fonctions",
@@ -3920,24 +4922,72 @@ cursor:pointer;
       };
 
       const MAX_HISTORY = 50;
-      let history = JSON.parse(localStorage.getItem('qyx_history') || '[]');
+      const DEFAULT_API_TIMEOUT_MS = 8000;
+      const ANALYZE_TIMEOUT_MS = 30000;
+      const ZIP_ANALYZE_TIMEOUT_MS = 60000;
+
+      function readStorageValue(key, fallback = '') {
+        try {
+          return localStorage.getItem(key) || fallback;
+        } catch (err) {
+          console.warn(`[QyverixAI storage] Unable to read "${key}":`, err?.message || err);
+          return fallback;
+        }
+      }
+
+      function writeStorageValue(key, value) {
+        try {
+          localStorage.setItem(key, value);
+          return true;
+        } catch (err) {
+          console.warn(`[QyverixAI storage] Unable to write "${key}":`, err?.message || err);
+          return false;
+        }
+      }
+
+      function removeStorageValue(key) {
+        try {
+          localStorage.removeItem(key);
+        } catch (err) {
+          console.warn(`[QyverixAI storage] Unable to remove "${key}":`, err?.message || err);
+        }
+      }
+
+      function readStorageList(key) {
+        return window.QyverixSecurity?.safeStorageGetJson
+          ? window.QyverixSecurity.safeStorageGetJson(key, [])
+          : [];
+      }
+
+      function writeStorageList(key, items) {
+        const res = window.QyverixSecurity?.safeStorageSetJson
+          ? window.QyverixSecurity.safeStorageSetJson(key, items)
+          : { ok: writeStorageValue(key, JSON.stringify(items)), error: null };
+        if (!res.ok) {
+          console.warn(`[QyverixAI persistence] Failed saving "${key}":`, res.error);
+        }
+        return res.ok;
+      }
+
+      let history = readStorageList('qyx_history');
       let analyticsHistory = [];
-      let favorites = JSON.parse(localStorage.getItem('qyx_favorites') || '[]');
+      let favorites = readStorageList('qyx_favorites');
       let historySearchTerm = "";
       let historyLanguageFilter = "";
       let historyIssueFilter = "";
       let currentResult = null;
       const VALID_LANGUAGES = ['python', 'javascript', 'typescript', 'java', 'cpp'];
-      const savedLang = localStorage.getItem('qyx_selected_lang');
+      const savedLang = readStorageValue('qyx_selected_lang');
       let selectedLang = VALID_LANGUAGES.includes(savedLang) ? savedLang : 'python';
       const LOCAL_API_BASE = 'http://localhost:8000';
       const REMOTE_API_BASE = 'https://qyverixai.onrender.com';
 
       const VALID_MODES = ['analyze', 'explain', 'debug', 'suggest'];
-      const savedMode = localStorage.getItem('qyx_selected_mode');
+      const savedMode = readStorageValue('qyx_selected_mode');
       let selectedMode = VALID_MODES.includes(savedMode) ? savedMode : 'analyze';
       let selectedZipFile = null;
-      let appLang = localStorage.getItem('qyx_lang') || 'en';
+      let appLang = readStorageValue('qyx_lang', 'en');
+      let apiDiagnosticsState = { key: 'api_diagnostics_idle', values: {} };
 
       /* ═══════════════════════════════════════════════════════════════
          DOM REFS
@@ -3945,23 +4995,60 @@ cursor:pointer;
       const editor = document.getElementById('codeEditor');
       const lineNumbers = document.getElementById('lineNumbers');
       const charCount = document.getElementById('charCount');
+      const cursorPosition = document.getElementById('cursorPosition');
       const analyzeBtn = document.getElementById('analyzeBtn');
       const spinner = document.getElementById('spinner');
       const apiUrlInput = document.getElementById('apiUrl');
       const apiDot = document.getElementById('apiDot');
       const apiStatusText = document.getElementById('apiStatusText');
+      const apiDiagnostics = document.getElementById('apiDiagnostics');
       const historyList = document.getElementById('historyList');
       const favList = document.getElementById('favList');
       const resultActions = document.getElementById('resultActions');
       const engineInfo = document.getElementById('engineInfo');
       const timeInfo = document.getElementById('timeInfo');
+      const analysisStatusBanner = document.getElementById('analysisStatusBanner');
+      const analysisStatusBadge = document.getElementById('analysisStatusBadge');
+      const analysisStatusText = document.getElementById('analysisStatusText');
+      const analysisStatusMeta = document.getElementById('analysisStatusMeta');
+      const analyzeBtnText = analyzeBtn?.querySelector('.btn-text');
+
+      let analysisStatusInput = { state: 'idle' };
+
+      function setAnalysisStatus(state, details = {}) {
+        analysisStatusInput = { state, ...details };
+        if (!analysisStatusBanner || !analysisStatusBadge || !analysisStatusText) return;
+        const resolved = QyverixSecurity.buildAnalysisStatusState({
+          ...analysisStatusInput,
+          translate: getTranslation,
+        });
+        analysisStatusBanner.dataset.status = resolved.state;
+        analysisStatusBadge.textContent = resolved.badgeText;
+        analysisStatusText.textContent = resolved.messageText;
+        if (analysisStatusMeta) {
+          analysisStatusMeta.textContent = resolved.metaText || '';
+          analysisStatusMeta.style.display = resolved.metaText ? 'inline' : 'none';
+        }
+      }
+
+      function setResultSuccessStatus(result, { mode = 'analyze', filename = '', elapsedMs = null } = {}) {
+        const hasFiles = Array.isArray(result?.files);
+        setAnalysisStatus('success', {
+          mode,
+          filename,
+          elapsedMs: elapsedMs ?? result?.analysis_time_ms ?? null,
+          issueCount: Array.isArray(result?.debugging?.issues) ? result.debugging.issues.length : null,
+          fileCount: hasFiles ? (result.file_count ?? result.files.length) : null,
+        });
+      }
 
       const resultActionLabels = {
         favBtn: 'Save current analysis to favorites',
         downloadBtn: 'Download analysis results',
         'export-pdf-btn': 'Export analysis as PDF',
         'export-md-btn': 'Export analysis as Markdown',
-        'export-txt-btn': 'Copy plain text summary'
+        'export-txt-btn': 'Copy plain text summary',
+        'export-sbom-btn': 'Export dependency inventory as CycloneDX SBOM'
       };
 
       Object.entries(resultActionLabels).forEach(([id, label]) => {
@@ -3972,8 +5059,19 @@ cursor:pointer;
       /* ═══════════════════════════════════════════════════════════════
          THEME
       ═══════════════════════════════════════════════════════════════ */
-      // dark mode → moon, light mode → sun
-      function setThemeIcon(theme) {
+      const systemColorScheme = window.matchMedia('(prefers-color-scheme: dark)');
+
+      function getNextThemePreference(preference) {
+        const systemDark = systemColorScheme.matches;
+        if (preference === 'system') return systemDark ? 'light' : 'dark';
+        if (preference === (systemDark ? 'light' : 'dark')) {
+          return systemDark ? 'dark' : 'light';
+        }
+        return 'system';
+      }
+
+      // The icon follows the effective theme; its label describes the preference cycle.
+      function setThemeIcon(theme, preference) {
         const icon = document.getElementById('themeIcon');
         if (!icon) return;
         if (theme === 'dark') {
@@ -3982,22 +5080,42 @@ cursor:pointer;
           icon.innerHTML = '<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>';
         }
         const btn = document.getElementById('themeToggle');
-        btn.setAttribute('aria-label', theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
-        btn.setAttribute('aria-pressed', theme === 'light' ? 'true' : 'false');
+        const nextPreference = getNextThemePreference(preference);
+        const label = getTranslation('btn_theme_cycle')
+          .replace('{current}', getTranslation(`theme_mode_${preference}`))
+          .replace('{next}', getTranslation(`theme_mode_${nextPreference}`));
+        btn.setAttribute('aria-label', label);
+        btn.setAttribute('title', label);
+        btn.setAttribute(
+          'aria-pressed',
+          preference === 'system' ? 'mixed' : theme === 'dark' ? 'true' : 'false',
+        );
       }
 
-      const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      const initialTheme = localStorage.getItem('qyx_theme') || (systemDark ? 'dark' : 'light');
+      function applyThemePreference(preference, persistPreference = false) {
+        const validPreference = ['system', 'light', 'dark'].includes(preference)
+          ? preference
+          : 'system';
+        const effectiveTheme = validPreference === 'system'
+          ? (systemColorScheme.matches ? 'dark' : 'light')
+          : validPreference;
+        document.documentElement.setAttribute('data-theme', effectiveTheme);
+        document.documentElement.setAttribute('data-theme-preference', validPreference);
+        if (persistPreference) writeStorageValue('qyx_theme', validPreference);
+        setThemeIcon(effectiveTheme, validPreference);
+      }
 
-      document.documentElement.setAttribute('data-theme', initialTheme);
-      setThemeIcon(initialTheme);
+      applyThemePreference(readStorageValue('qyx_theme', 'system'));
 
       document.getElementById('themeToggle').addEventListener('click', () => {
-        const cur = document.documentElement.getAttribute('data-theme');
-        const next = cur === 'dark' ? 'light' : 'dark';
-        document.documentElement.setAttribute('data-theme', next);
-        localStorage.setItem('qyx_theme', next);
-        setThemeIcon(next);
+        const preference = document.documentElement.getAttribute('data-theme-preference') || 'system';
+        applyThemePreference(getNextThemePreference(preference), true);
+      });
+
+      systemColorScheme.addEventListener('change', () => {
+        if (document.documentElement.getAttribute('data-theme-preference') === 'system') {
+          applyThemePreference('system');
+        }
       });
 
       /* ═══════════════════════════════════════════════════════════════
@@ -4009,7 +5127,7 @@ cursor:pointer;
 
       function setAppLanguage(lang) {
         appLang = lang;
-        localStorage.setItem('qyx_lang', lang);
+        writeStorageValue('qyx_lang', lang);
         document.documentElement.setAttribute('lang', lang);
 
         // Sync select dropdown
@@ -4044,7 +5162,10 @@ cursor:pointer;
         });
 
         syncApiStatusText();
-
+        updateApiDiagnostics(apiDiagnosticsState.key, apiDiagnosticsState.values);
+        const themePreference = document.documentElement.getAttribute('data-theme-preference') || 'system';
+        setThemeIcon(document.documentElement.getAttribute('data-theme') || 'light', themePreference);
+        setAnalysisStatus(analysisStatusInput.state, analysisStatusInput);
         updateEditor();
         fetchHistory();
         renderFavorites();
@@ -4075,6 +5196,16 @@ cursor:pointer;
           lineNumbers.style.height = editor.offsetHeight + 'px';
           }
 
+      function updateCursorPosition() {
+        if (!cursorPosition) return;
+        const position = editor.selectionStart || 0;
+        const beforeCursor = editor.value.slice(0, position);
+        const line = beforeCursor.split('\n').length;
+        const lastNewline = beforeCursor.lastIndexOf('\n');
+        const column = position - lastNewline;
+        cursorPosition.textContent = `Ln ${line}, Col ${column}`;
+      }
+
       function syncApiStatusText() {
         if (!apiStatusText) return;
         const state = apiStatusText.dataset.status || 'disconnected';
@@ -4096,13 +5227,22 @@ cursor:pointer;
       }
 
       function getApiBase() {
-        const configuredBase = ((apiUrlInput && apiUrlInput.value) || localStorage.getItem('qyx_apiUrl') || '').trim();
-        if (configuredBase) return configuredBase.replace(/\/$/, '');
-        return getDefaultApiBase(window.location);
+        const configuredBase = ((apiUrlInput && apiUrlInput.value) || readStorageValue('qyx_apiUrl')).trim();
+        return resolveApiBase(configuredBase, window.location);
+      }
+
+      function resolveApiBase(configuredBase, location) {
+        const normalizedBase = String(configuredBase || '').trim().replace(/\/$/, '');
+        const isLocalPage = location.protocol === 'file:' ||
+          location.hostname === 'localhost' ||
+          location.hostname === '127.0.0.1';
+        if (isLocalPage && normalizedBase === REMOTE_API_BASE) return LOCAL_API_BASE;
+        if (/^\/app(\/|$)/.test(location.pathname) && normalizedBase === REMOTE_API_BASE) return location.origin;
+        return normalizedBase || getDefaultApiBase(location);
       }
 
       function getDefaultApiBase(location) {
-        if (location.protocol === 'file:') return REMOTE_API_BASE;
+        if (location.protocol === 'file:') return LOCAL_API_BASE;
         // The backend serves this page at /app, so its API is on the same origin.
         if (/^\/app(\/|$)/.test(location.pathname)) return location.origin;
         return LOCAL_API_BASE;
@@ -4116,20 +5256,41 @@ cursor:pointer;
       function persistApiBase(base) {
         const normalized = String(base || '').replace(/\/$/, '');
         if (!normalized) return;
-        localStorage.setItem('qyx_apiUrl', normalized);
+        writeStorageValue('qyx_apiUrl', normalized);
         if (apiUrlInput) apiUrlInput.value = normalized;
       }
 
-      async function fetchWithApiFallback(base, path, options) {
+      async function parseResponseError(response, fallbackMessage) {
+        if (window.QyverixSecurity?.readApiErrorPayload) {
+          return window.QyverixSecurity.readApiErrorPayload(response, fallbackMessage);
+        }
+        return { status: response?.status || 0, kind: 'http', message: fallbackMessage };
+      }
+
+      function formatUiError(error, fallbackMessage) {
+        if (window.QyverixSecurity?.classifyApiError) {
+          return window.QyverixSecurity.classifyApiError(error, { fallbackMessage });
+        }
+        return { kind: 'unknown', message: fallbackMessage };
+      }
+
+      async function fetchWithApiFallback(base, path, options = {}) {
         const normalizedBase = String(base || '').replace(/\/$/, '');
+        const { timeoutMs, signal, ...restOptions } = options;
+        const buildFetchOptions = () => (
+          signal
+            ? { ...restOptions, signal }
+            : (timeoutMs ? { ...restOptions, signal: AbortSignal.timeout(timeoutMs) } : { ...restOptions })
+        );
+
         try {
-          const response = await fetch(`${normalizedBase}${path}`, options);
+          const response = await fetch(`${normalizedBase}${path}`, buildFetchOptions());
           return { response, baseUsed: normalizedBase, fallbackUsed: false };
         } catch (err) {
           const fallbackBase = getApiFallbackBase(normalizedBase);
-
           if (!fallbackBase) throw err;
-          const response = await fetch(`${fallbackBase}${path}`, options);
+          console.warn(`[QyverixAI API] Primary base "${normalizedBase}" failed for ${path}; trying fallback:`, err?.message || err);
+          const response = await fetch(`${fallbackBase}${path}`, buildFetchOptions());
           return { response, baseUsed: fallbackBase, fallbackUsed: true };
         }
       }
@@ -4148,6 +5309,10 @@ cursor:pointer;
       editor.addEventListener('input', () => {
         selectedZipFile = null;
         updateEditor();
+        updateCursorPosition();
+      });
+      ['click', 'keyup', 'select'].forEach((eventName) => {
+        editor.addEventListener(eventName, updateCursorPosition);
       });
       editor.addEventListener('scroll', () => {
         lineNumbers.scrollTop = editor.scrollTop;
@@ -4338,6 +5503,7 @@ cursor:pointer;
           editor.value = `ZIP ready for project analysis: ${file.name}\n\nClick Analyze Code to scan up to 20 source files.`;
           updateEditor();
           resetResults();
+          setAnalysisStatus('idle', { filename: file.name });
           toast(`Loaded ZIP ${file.name}`, 'success');
           return;
         }
@@ -4373,7 +5539,8 @@ cursor:pointer;
       ═══════════════════════════════════════════════════════════════ */
       function setLanguage(lang) {
         selectedLang = lang;
-        localStorage.setItem('qyx_selected_lang', lang);
+        writeStorageValue('qyx_selected_lang', lang);
+        renderAnalytics();
 
         // 1. Update the visual tabs
         document.querySelectorAll('.lang-tab').forEach(t => {
@@ -4408,7 +5575,7 @@ cursor:pointer;
         if (!button) return;
 
         selectedMode = mode;
-        localStorage.setItem('qyx_selected_mode', mode);
+        writeStorageValue('qyx_selected_mode', mode);
         document.querySelectorAll('.mode-btn').forEach(x => {
           x.classList.remove('active');
           x.setAttribute('aria-pressed', 'false');
@@ -4472,37 +5639,122 @@ cursor:pointer;
       /* ═══════════════════════════════════════════════════════════════
          API PING
       ═══════════════════════════════════════════════════════════════ */
+      const pingBtn = document.getElementById('pingBtn');
+
+      function formatApiDiagnostic(key, values) {
+        return Object.entries(values).reduce(
+          (message, [name, value]) => message.replace(`{${name}}`, String(value)),
+          getTranslation(key),
+        );
+      }
+
+      function updateApiDiagnostics(key, values = {}) {
+        apiDiagnosticsState = { key, values };
+        if (apiDiagnostics) {
+          apiDiagnostics.textContent = formatApiDiagnostic(key, values);
+        }
+      }
+
+      async function showApiReadiness(base, apiLatencyMs) {
+        const startedAt = performance.now();
+        try {
+          const { response, baseUsed, fallbackUsed } = await fetchWithApiFallback(
+            base,
+            '/healthz/ready',
+            { timeoutMs: 5000 },
+          );
+          if (fallbackUsed) persistApiBase(baseUsed);
+
+          const readiness = await response.json();
+          const database = readiness?.checks?.database;
+          if (response.ok && readiness?.status === 'ok' && database?.ok === true) {
+            const databaseLatencyMs = Number.isFinite(database.elapsed_ms)
+              ? Math.round(database.elapsed_ms)
+              : Math.round(performance.now() - startedAt);
+            updateApiDiagnostics('api_diagnostics_ready', {
+              api: apiLatencyMs,
+              database: databaseLatencyMs,
+            });
+            toast(getTranslation('toast_api_reachable'), 'success');
+            return;
+          }
+
+          const reason = typeof database?.error === 'string'
+            ? database.error.slice(0, 200)
+            : response.ok
+              ? 'readiness details unavailable'
+              : `HTTP ${response.status}`;
+          updateApiDiagnostics('api_diagnostics_degraded', {
+            api: apiLatencyMs,
+            reason,
+          });
+          toast(getTranslation('toast_api_degraded'), 'error');
+        } catch (error) {
+          console.warn('[QyverixAI ping] API readiness check failed:', error?.message || error);
+          updateApiDiagnostics('api_diagnostics_unavailable');
+          toast(getTranslation('toast_api_degraded'), 'error');
+        }
+      }
+
       async function pingApi({ notify = false } = {}) {
         if (!apiUrlInput || !apiStatusText) return;
         const base = getApiBase();
+        if (notify && pingBtn) {
+          pingBtn.disabled = true;
+          pingBtn.setAttribute('aria-busy', 'true');
+        }
+        if (notify) updateApiDiagnostics('api_diagnostics_checking');
         try {
-          const { response: r, baseUsed, fallbackUsed } = await fetchWithApiFallback(base, '/health', { signal: AbortSignal.timeout(5000) });
+          const startedAt = performance.now();
+          const { response: r, baseUsed, fallbackUsed } = await fetchWithApiFallback(base, '/health', { timeoutMs: 5000 });
+          const apiLatencyMs = Math.round(performance.now() - startedAt);
           if (fallbackUsed) persistApiBase(baseUsed);
           if (r.ok) {
             apiDot?.classList.add('connected');
             apiStatusText.dataset.status = 'connected';
             delete apiStatusText.dataset.statusCode;
             syncApiStatusText();
-            if (notify) {
-              toast(getTranslation('toast_api_reachable'), 'success');
+            if (!notify) {
+              updateApiDiagnostics('api_diagnostics_quiet_success', {
+                latency: apiLatencyMs,
+              });
+            } else if (notify) {
+              await showApiReadiness(baseUsed, apiLatencyMs);
             }
           } else {
+            const errInfo = await parseResponseError(r, 'Health check failed');
+            console.warn('[QyverixAI ping] API health check returned error:', errInfo);
             apiDot?.classList.remove('connected');
             apiStatusText.dataset.status = 'error';
             apiStatusText.dataset.statusCode = String(r.status);
             syncApiStatusText();
+            updateApiDiagnostics('api_diagnostics_http_error', { status: r.status });
+            if (notify) {
+              toast(errInfo.message, 'error');
+            }
           }
-        } catch {
+        } catch (err) {
+          const classified = formatUiError(err, getTranslation('toast_api_unreachable'));
+          console.warn(`[QyverixAI ping] API check (${classified.kind}) failed:`, err?.message || err);
           apiDot?.classList.remove('connected');
           apiStatusText.dataset.status = 'unreachable';
           delete apiStatusText.dataset.statusCode;
           syncApiStatusText();
+          updateApiDiagnostics('api_diagnostics_unreachable');
           if (notify) {
-            toast(getTranslation('toast_api_unreachable'), 'error');
+            if (classified.kind === 'timeout') {
+              toast(classified.message, 'error');
+            } else {
+              toast(getTranslation('toast_api_unreachable'), 'error');
+            }
+          }
+        } finally {
+          if (notify && pingBtn) {
+            pingBtn.disabled = false;
+            pingBtn.removeAttribute('aria-busy');
           }
         }
       }
-      const pingBtn = document.getElementById('pingBtn');
       if (pingBtn) pingBtn.addEventListener('click', () => pingApi({ notify: true }));
 
       // Auto-ping on load
@@ -4557,6 +5809,9 @@ cursor:pointer;
         // Loading state
         analyzeBtn.classList.add('loading');
         analyzeBtn.disabled = true;
+        analyzeBtn.setAttribute('aria-busy', 'true');
+        if (analyzeBtnText) analyzeBtnText.textContent = getTranslation('btn_analyzing');
+        setAnalysisStatus('running', { mode: selectedMode, filename: selectedZipFile?.name });
         showShimmers();
 
         try {
@@ -4566,14 +5821,16 @@ cursor:pointer;
             const { response: res, baseUsed, fallbackUsed } = await fetchWithApiFallback(base, '/analyze/zip/', {
               method: 'POST',
               body: formData,
-              signal: AbortSignal.timeout(60000),
+              timeoutMs: ZIP_ANALYZE_TIMEOUT_MS,
             });
             if (fallbackUsed) {
               persistApiBase(baseUsed);
             }
             if (!res.ok) {
-              const err = await res.json().catch(() => ({}));
-              throw new Error(err.detail || `HTTP ${res.status}`);
+              const errInfo = await parseResponseError(res, 'ZIP analysis failed');
+              const apiErr = new Error(errInfo.message);
+              apiErr.kind = errInfo.kind;
+              throw apiErr;
             }
             const data = await res.json();
             currentResult = data;
@@ -4585,6 +5842,10 @@ cursor:pointer;
             engineInfo.textContent = `${data.provider || 'rule-based'} · ${data.model || ''}`;
             timeInfo.textContent = data.analysis_time_ms ? data.analysis_time_ms + 'ms' : '';
             resultActions.style.display = 'flex';
+            setResultSuccessStatus(data, {
+              mode: 'analyze',
+              filename: selectedZipFile.name,
+            });
             return;
           }
 
@@ -4592,14 +5853,16 @@ cursor:pointer;
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ code, language: selectedLang }),
-            signal: AbortSignal.timeout(30000),
+            timeoutMs: ANALYZE_TIMEOUT_MS,
           });
           if (fallbackUsed) {
             persistApiBase(baseUsed);
           }
           if (!res.ok) {
-            const err = await res.json().catch(() => ({}));
-            throw new Error(err.detail || `HTTP ${res.status}`);
+            const errInfo = await parseResponseError(res, 'Analysis request failed');
+            const apiErr = new Error(errInfo.message);
+            apiErr.kind = errInfo.kind;
+            throw apiErr;
           }
           const data = await res.json();
           const elapsed = res.headers.get('X-Process-Time-Ms');
@@ -4617,6 +5880,7 @@ cursor:pointer;
           }
 
           currentResult = result;
+          if (heroDemoRequestActive) renderHeroDemoResult(result);
           renderResults(result, code);
           await addToHistory(code, result);
           apiDot?.classList.add('connected');
@@ -4626,14 +5890,32 @@ cursor:pointer;
           if (elapsed) timeInfo.textContent = parseFloat(elapsed).toFixed(0) + 'ms';
           else if (data.analysis_time_ms) timeInfo.textContent = data.analysis_time_ms + 'ms';
           resultActions.style.display = 'flex';
+          const parsedElapsed = elapsed ? parseFloat(elapsed) : data.analysis_time_ms;
+          setResultSuccessStatus(result, {
+            mode: selectedMode,
+            elapsedMs: parsedElapsed,
+          });
 
         } catch (err) {
-          toast(getTranslation('toast_analysis_failed').replace('{message}', err.message), 'error');
-         
+          const classified = formatUiError(err, 'Analysis failed');
+          console.error(`[QyverixAI analyze] Request (${classified.kind}) failed:`, err?.message || err);
+          toast(getTranslation('toast_analysis_failed').replace('{message}', classified.message), 'error');
+          if (heroDemoRequestActive) {
+            heroDemoRequestActive = false;
+            setHeroDemoFeedback('error', 'Analysis could not complete', classified.message);
+          }
+
           resetResults();
+          setAnalysisStatus('error', {
+            mode: selectedMode,
+            filename: selectedZipFile?.name,
+            errorMessage: classified.message,
+          });
         } finally {
           analyzeBtn.classList.remove('loading');
           analyzeBtn.disabled = false;
+          analyzeBtn.setAttribute('aria-busy', 'false');
+          if (analyzeBtnText) analyzeBtnText.textContent = getTranslation('btn_analyze_code');
         }
       }
 
@@ -4641,6 +5923,7 @@ cursor:pointer;
          RENDER RESULTS
       ═══════════════════════════════════════════════════════════════ */
       function renderResults(result, code) {
+        document.getElementById('export-sbom-btn').style.display = 'none';
         ['explainResult', 'debugResult', 'suggestResult'].forEach(id => {
           document.getElementById(id).removeAttribute('aria-busy');
         });
@@ -4718,6 +6001,10 @@ cursor:pointer;
   `;
 }
       function renderZipResults(project) {
+        const sbomButton = document.getElementById('export-sbom-btn');
+        sbomButton.style.display = project.cyclonedx_sbom?.components?.length
+          ? 'inline-flex'
+          : 'none';
         ['explainResult', 'debugResult', 'suggestResult'].forEach(id => {
           document.getElementById(id).removeAttribute('aria-busy');
         });
@@ -4748,7 +6035,7 @@ cursor:pointer;
             ? 'No issues detected'
             : `${analysis.debugging.error_count} errors · ${analysis.debugging.warning_count} warnings · ${analysis.debugging.info_count} info`;
           return `
-      <details class="zip-file-card" ${i === 0 ? 'open' : ''}>
+      <details class="zip-file-card" data-zip-file="${escHtml(file.filename)}" ${i === 0 ? 'open' : ''}>
         <summary>
           <span class="zip-file-name">${escHtml(file.filename)}</span>
           <span class="zip-file-meta">${file.language} · ${analysis.suggestions.overall_score}/100 · ${issueSummary}</span>
@@ -4770,8 +6057,74 @@ cursor:pointer;
       </details>`;
         }).join('');
 
+        const compass = project.repository_compass;
+        const compassFiles = Array.isArray(compass?.files) ? compass.files : [];
+        const compassRelationships = Array.isArray(compass?.relationships)
+          ? compass.relationships
+          : [];
+        const compassMarkup = compass && compassFiles.length
+          ? `<section class="repo-compass" aria-labelledby="repoCompassTitle">
+              <div class="repo-compass-heading">
+                <div>
+                  <span class="section-kicker">GROUNDED IN THIS UPLOAD</span>
+                  <h3 id="repoCompassTitle">Repo Compass</h3>
+                </div>
+                <span class="repo-compass-count">${compassFiles.length} analyzed files</span>
+              </div>
+              <p class="repo-compass-note">${escHtml(compass.scope_note)}</p>
+              <div class="repo-compass-layout">
+                <div class="repo-compass-files">
+                  <h4>File map</h4>
+                  ${compassFiles.map(file => `
+                    <button class="compass-file" type="button" data-compass-path="${escHtml(file.path)}">
+                      <span class="compass-file-copy">
+                        <strong>${escHtml(file.path)}</strong>
+                        <small>${escHtml(file.language)} · score ${Number(file.score)}/100 · complexity ${file.complexity ?? 'not available'} · ${Number(file.issue_count)} finding(s)</small>
+                      </span>
+                      ${file.entry_point_candidate ? '<span class="compass-entry">Entry candidate</span>' : ''}
+                    </button>
+                  `).join('')}
+                </div>
+                <div class="repo-compass-links">
+                  <h4>Resolved local imports and includes</h4>
+                  ${compassRelationships.length
+                    ? compassRelationships.map(link => `
+                      <div class="compass-edge">
+                        <button type="button" data-compass-path="${escHtml(link.source)}">${escHtml(link.source)}:${Number(link.line)}</button>
+                        <span aria-hidden="true">→</span>
+                        <button type="button" data-compass-path="${escHtml(link.target)}">${escHtml(link.target)}</button>
+                        <span class="compass-edge-kind">${escHtml(link.kind)}</span>
+                      </div>
+                    `).join('')
+                    : '<p class="compass-empty">No imports resolved to another analyzed file. External imports and files outside the scan scope are not mapped.</p>'}
+                </div>
+              </div>
+              ${Array.isArray(compass.entry_points) && compass.entry_points.length
+                ? `<p class="repo-compass-candidates"><strong>Filename-based entry-point candidates:</strong> ${compass.entry_points.map(escHtml).join(', ')}</p>`
+                : '<p class="repo-compass-candidates">No entry-point candidate matched the supported filename conventions.</p>'}
+            </section>`
+          : '';
+
         const skipped = project.skipped_files.length
           ? `<div class="zip-skipped">Skipped: ${project.skipped_files.map(escHtml).join(', ')}</div>`
+          : '';
+        const dependencies = Array.isArray(project.dependencies) ? project.dependencies : [];
+        const dependencyOverview = dependencies.length
+          ? `<details class="zip-file-card">
+              <summary>
+                <span class="zip-file-name">Dependency inventory</span>
+                <span class="zip-file-meta">${dependencies.length} pinned package${dependencies.length === 1 ? '' : 's'}</span>
+              </summary>
+              <div class="zip-file-body">
+                <div class="zip-mini-grid">${dependencies.slice(0, 40).map(dependency => `
+                  <span>${escHtml(dependency.name)}@${escHtml(dependency.version)} · ${escHtml(dependency.ecosystem)}</span>
+                `).join('')}</div>
+                ${dependencies.length > 40 ? `<p>${dependencies.length - 40} more package(s) included in the SBOM export.</p>` : ''}
+                <p class="zip-skipped">Optional check: clicking below sends package names, exact versions, and ecosystems to OSV.dev. Source code is not sent.</p>
+                <button class="btn btn-secondary" id="dependencyAuditBtn" type="button">Check known vulnerabilities</button>
+                <div id="dependencyAuditResults" aria-live="polite"></div>
+              </div>
+            </details>`
           : '';
 
         document.getElementById('explainResult').innerHTML = `
@@ -4799,7 +6152,9 @@ cursor:pointer;
         <div class="stat-chip warn-chip"><div class="stat-chip-num">${warningCount}</div><div class="stat-chip-label">Warnings</div></div>
         <div class="stat-chip info-chip"><div class="stat-chip-num">${infoCount}</div><div class="stat-chip-label">Info</div></div>
       </div>
+      ${compassMarkup}
       ${skipped}
+      ${dependencyOverview}
       <div class="zip-file-list">${fileList}</div>
     </div>`;
 
@@ -4832,6 +6187,19 @@ cursor:pointer;
     <div class="zip-file-list">${fileList}</div>`;
 
         document.querySelector('[data-rtab="explain"]').click();
+        document.getElementById('explainResult').querySelectorAll('[data-compass-path]').forEach(button => {
+          button.addEventListener('click', () => {
+            const target = Array.from(
+              document.querySelectorAll('#explainResult .zip-file-card[data-zip-file]')
+            ).find(card => card.dataset.zipFile === button.dataset.compassPath);
+            if (!target) return;
+            target.open = true;
+            target.scrollIntoView({
+              behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+              block: 'center',
+            });
+          });
+        });
       }
 
       function renderExplain(exp) {
@@ -5326,67 +6694,76 @@ cursor:pointer;
         timeInfo.textContent = '';
         currentResult = null;
         document.getElementById('issue-summary-card').style.display = 'none';
+        setAnalysisStatus('idle');
       }
 
-      function renderAnalytics() {
-        const entries = analyticsHistory.length ? analyticsHistory : history;
-        const total = entries.length;
+      function normalizeAnalyticsLanguage(language) {
+        const normalized = String(language || '').trim().toLowerCase();
+        if (['cpp', 'c++', 'cc', 'cxx'].includes(normalized)) return 'c++';
+        if (normalized === 'js') return 'javascript';
+        if (normalized === 'ts') return 'typescript';
+        if (normalized === 'py') return 'python';
+        return normalized;
+      }
 
-        document.getElementById('analyticsTotal').textContent = total;
-
-        if (!total) {
-          document.getElementById('analyticsLanguage').textContent = '-';
-          document.getElementById('analyticsScore').textContent = '0';
-          document.getElementById('analyticsIssues').textContent = '0';
-          return;
-        }
-
-        const languageCounts = {};
+      function summarizeAnalytics(entries, selectedLanguage) {
+        const selected = normalizeAnalyticsLanguage(selectedLanguage);
+        const languageLabels = {
+          python: 'Python',
+          javascript: 'JavaScript',
+          typescript: 'TypeScript',
+          java: 'Java',
+          'c++': 'C++',
+        };
+        const selectedEntries = (Array.isArray(entries) ? entries : []).filter(entry => {
+          const entryLanguage =
+            entry?.lang ||
+            entry?.language ||
+            entry?.result?.explanation?.language ||
+            '';
+          return normalizeAnalyticsLanguage(entryLanguage) === selected;
+        });
         let totalScore = 0;
-        let totalIssues = 0;
         let scoreCount = 0;
-        let issueCount = 0;
+        let totalIssues = 0;
 
-        entries.forEach(entry => {
-
-        const lang = entry.lang || entry.language || "Unknown";
-        languageCounts[lang] = (languageCounts[lang] || 0) + 1;
-
-        const score =
+        selectedEntries.forEach(entry => {
+          const score =
             entry.score ??
             entry.result?.suggestions?.overall_score ??
             entry.result?.suggestions?.quality_score ??
             entry.result?.overall_project_score ??
             entry.result?.quality_score;
 
-        if (typeof score === "number") {
+          if (typeof score === 'number' && Number.isFinite(score)) {
             totalScore += score;
             scoreCount++;
-        }
+          }
 
-        const issues =
+          const issues =
             entry.issue_count ??
             entry.result?.debugging?.issues?.length ??
             0;
+          const issueCount = Number(issues);
+          if (Number.isFinite(issueCount)) totalIssues += issueCount;
+        });
 
-        totalIssues += issues;
-        issueCount++;
-      });
+        return {
+          totalAnalyses: selectedEntries.length,
+          language: languageLabels[selected] || selectedLanguage || '-',
+          averageScore: scoreCount ? (totalScore / scoreCount).toFixed(1) : '0',
+          totalIssues,
+        };
+      }
 
-        const topLanguage =
-          Object.entries(languageCounts)
-            .sort((a, b) => b[1] - a[1])[0]?.[0] || '-';
+      function renderAnalytics() {
+        const entries = analyticsHistory.length ? analyticsHistory : history;
+        const summary = summarizeAnalytics(entries, selectedLang);
 
-        document.getElementById("analyticsLanguage").textContent =
-          topLanguage === "-"
-              ? "-"
-              : topLanguage.charAt(0).toUpperCase() + topLanguage.slice(1);
-
-        document.getElementById('analyticsScore').textContent =
-          scoreCount ? (totalScore / scoreCount).toFixed(1) : '0';
-
-        document.getElementById('analyticsIssues').textContent =
-          issueCount ? (totalIssues / issueCount).toFixed(1) : '0';
+        document.getElementById('analyticsTotal').textContent = summary.totalAnalyses;
+        document.getElementById('analyticsLanguage').textContent = summary.language;
+        document.getElementById('analyticsScore').textContent = summary.averageScore;
+        document.getElementById('analyticsIssues').textContent = summary.totalIssues;
       }
 
       /* ═══════════════════════════════════════════════════════════════
@@ -5419,16 +6796,16 @@ cursor:pointer;
           score: result.suggestions?.overall_score ?? result.overall_project_score ?? null,
           issue_count: issue_count
         };
-        let localHistory = JSON.parse(localStorage.getItem('qyx_history') || '[]');
+        let localHistory = readStorageList('qyx_history');
         localHistory.unshift(localEntry);
         if (localHistory.length > MAX_HISTORY) localHistory = localHistory.slice(0, MAX_HISTORY);
-        localStorage.setItem('qyx_history', JSON.stringify(localHistory));
+        writeStorageList('qyx_history', localHistory);
 
         // 2. Save to backend if connected
         const apiBase = getApiBase();
         try {
           const score = result.suggestions?.overall_score ?? result.overall_project_score ?? null;
-          await fetch(`${apiBase}/history/`, {
+          const res = await fetch(`${apiBase}/history/`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -5437,12 +6814,18 @@ cursor:pointer;
               score,
               issue_count,
               result_json: JSON.stringify(result)
-            })
+            }),
+            signal: AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS),
           });
+          if (!res.ok) {
+            const errInfo = await parseResponseError(res, 'Failed to save history entry');
+            throw new Error(errInfo.message);
+          }
           historyOffset = 0;
           await fetchHistory();
           await fetchAnalyticsHistory();
         } catch (err) {
+          console.warn('[QyverixAI history] Remote save failed; keeping local entry:', err?.message || err);
           loadLocalHistory();
           renderHistory();
           renderAnalytics();
@@ -5469,26 +6852,27 @@ cursor:pointer;
             : `${apiBase}/history/?limit=${historyLimit}&offset=${historyOffset}&sort_by=${historySortBy}&order=${historyOrder}`;
 
           // Time out so an unresponsive backend can't leave the placeholder up.
-          const res = await fetch(endpoint, { signal: AbortSignal.timeout(8000) });
-          if (res.ok) {
-            const data = await res.json();
+          const res = await fetch(endpoint, { signal: AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS) });
+          if (!res.ok) {
+            const errInfo = await parseResponseError(res, 'Failed to load history');
+            throw new Error(errInfo.message);
+          }
+          const data = await res.json();
 
-            if (historySearchTerm) {
-              history = Array.isArray(data) ? data : [];
-              historyTotal = history.length;
-            } else {
-              history = data.items;
-              historyTotal = data.meta.total;
-            }
+          if (historySearchTerm) {
+            history = Array.isArray(data) ? data : [];
+            historyTotal = history.length;
+          } else {
+            history = Array.isArray(data?.items) ? data.items : [];
+            historyTotal = Number(data?.meta?.total ?? history.length);
+          }
 
-            renderHistory();
-            renderAnalytics();
-            updatePaginationUI();
-
-            return;
-        }
+          renderHistory();
+          renderAnalytics();
+          updatePaginationUI();
+          return;
         } catch (err) {
-          // Fallback to local storage on fetch error
+          console.warn('[QyverixAI history] Fetch failed; using local fallback:', err?.message || err);
         }
         loadLocalHistory();
         renderHistory();
@@ -5500,19 +6884,21 @@ cursor:pointer;
 
         try {
             const res = await fetch(
-                `${apiBase}/history/?limit=100&offset=0&sort_by=timestamp&order=desc`
+                `${apiBase}/history/?limit=100&offset=0&sort_by=timestamp&order=desc`,
+                { signal: AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS) }
             );
 
-            if (!res.ok) return;
+            if (!res.ok) {
+              const errInfo = await parseResponseError(res, 'Failed to load analytics history');
+              throw new Error(errInfo.message);
+            }
 
             const data = await res.json();
-
-            analyticsHistory = data.items;
-
+            analyticsHistory = Array.isArray(data?.items) ? data.items : [];
             renderAnalytics();
-
         } catch (err) {
-            analyticsHistory = JSON.parse(localStorage.getItem("qyx_history") || "[]");
+            console.warn('[QyverixAI analytics] Fetch failed; using local fallback:', err?.message || err);
+            analyticsHistory = readStorageList("qyx_history");
             renderAnalytics();
         }
     }
@@ -5521,19 +6907,28 @@ cursor:pointer;
         if(!confirm("Delete this history entry?")) return;
         const apiBase = getApiBase();
 
-        const res = await fetch(`${apiBase}/history/${id}`,{
-          method: "DELETE"
-        });
+        try {
+          const res = await fetch(`${apiBase}/history/${encodeURIComponent(id)}`, {
+            method: "DELETE",
+            signal: AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS),
+          });
 
-        if(res.ok) {
-          fetchHistory();
-        } else {
-          toast("Failed to delete entry","error");
+          if(res.ok) {
+            fetchHistory();
+          } else {
+            const errInfo = await parseResponseError(res, 'Failed to delete entry');
+            console.warn('[QyverixAI history] Delete failed:', errInfo);
+            toast(errInfo.message, 'error');
+          }
+        } catch (err) {
+          const classified = formatUiError(err, 'Failed to delete entry');
+          console.warn('[QyverixAI history] Delete request failed:', err?.message || err);
+          toast(classified.message, 'error');
         }
       }
 
       function loadLocalHistory() {
-        let localHistory = JSON.parse(localStorage.getItem('qyx_history') || '[]');
+        let localHistory = readStorageList('qyx_history');
         
         // Sort local history
         localHistory.sort((a, b) => {
@@ -5793,10 +7188,19 @@ document.getElementById('historyIssueFilter')
 
         const apiBase = getApiBase();
         try {
-          await fetch(`${apiBase}/history/`, { method: 'DELETE' });
-        } catch (err) {}
+          const res = await fetch(`${apiBase}/history/`, {
+            method: 'DELETE',
+            signal: AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS),
+          });
+          if (!res.ok) {
+            const errInfo = await parseResponseError(res, 'Failed to clear remote history');
+            console.warn('[QyverixAI history] Remote clear failed:', errInfo);
+          }
+        } catch (err) {
+          console.warn('[QyverixAI history] Remote clear request failed:', err?.message || err);
+        }
 
-        localStorage.removeItem('qyx_history');
+        removeStorageValue('qyx_history');
         renderHistory();
         renderAnalytics();
         historyOffset = 0;
@@ -5808,13 +7212,19 @@ document.getElementById('historyIssueFilter')
       async function getHistoryForDownload() {
         const apiBase = getApiBase();
         try {
-          const res = await fetch(`${apiBase}/history/?limit=1000`);
-          if (res.ok) {
-            const data = await res.json();
-            return data.items;
+          const res = await fetch(`${apiBase}/history/?limit=1000`, {
+            signal: AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS),
+          });
+          if (!res.ok) {
+            const errInfo = await parseResponseError(res, 'Failed to fetch history export');
+            throw new Error(errInfo.message);
           }
-        } catch (e) {}
-        return JSON.parse(localStorage.getItem('qyx_history') || '[]');
+          const data = await res.json();
+          if (Array.isArray(data?.items)) return data.items;
+        } catch (err) {
+          console.warn('[QyverixAI history] Export fetch failed; exporting local history:', err?.message || err);
+        }
+        return readStorageList('qyx_history');
       }
 
       document.getElementById('downloadJsonBtn').addEventListener('click', async () => {
@@ -5877,6 +7287,7 @@ document.getElementById('historyIssueFilter')
         updateEditor();
         currentResult = entry.result;
         renderResults(entry.result, entry.code);
+        setResultSuccessStatus(entry.result, { mode: 'analyze' });
         document.getElementById('workspace').scrollIntoView({ behavior: 'smooth' });
       }
 
@@ -5892,18 +7303,24 @@ document.getElementById('historyIssueFilter')
           button.setAttribute('aria-busy', 'true');
         }
         try {
-          const res = await fetch(`${apiBase}/history/${normalizedId}`, { signal: AbortSignal.timeout(8000) });
-          if (res.ok) {
-            const entry = await res.json();
-            const hydrated = {
-              code: entry.code || '',
-              lang: entry.language || 'python',
-              result: entry.result_json ? JSON.parse(entry.result_json) : null
-            };
-            restoreSavedEntry(hydrated);
-            return;
+          const res = await fetch(`${apiBase}/history/${normalizedId}`, { signal: AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS) });
+          if (!res.ok) {
+            const errInfo = await parseResponseError(res, 'Unable to load history entry');
+            throw new Error(errInfo.message);
           }
+          const entry = await res.json();
+          const parsedResult = window.QyverixSecurity?.parseJsonSafely
+            ? window.QyverixSecurity.parseJsonSafely(entry.result_json, null)
+            : null;
+          const hydrated = {
+            code: entry.code || '',
+            lang: entry.language || 'python',
+            result: parsedResult
+          };
+          restoreSavedEntry(hydrated);
+          return;
         } catch (err) {
+          console.warn(`[QyverixAI history] Load entry ${normalizedId} failed; trying local fallback:`, err?.message || err);
         } finally {
           if (button) {
             button.disabled = false;
@@ -5912,7 +7329,7 @@ document.getElementById('historyIssueFilter')
         }
 
         // Fallback to local
-        const history = JSON.parse(localStorage.getItem('qyx_history') || '[]');
+        const history = readStorageList('qyx_history');
         const entry = history.find(h => h.id === normalizedId);
         restoreSavedEntry(entry);
       }
@@ -5934,7 +7351,7 @@ document.getElementById('historyIssueFilter')
         };
         favorites.unshift(entry);
         if (favorites.length > 30) favorites = favorites.slice(0, 30);
-        localStorage.setItem('qyx_favorites', JSON.stringify(favorites));
+        writeStorageList('qyx_favorites', favorites);
         renderFavorites();
         toast(getTranslation('toast_saved_favorites'), 'success');
       });
@@ -6030,8 +7447,7 @@ document.getElementById('historyIssueFilter')
         const normalizedId = Number(id);
 
         favorites = favorites.filter(f => f.id !== normalizedId);
-        localStorage.setItem("qyx_favorites",
-        JSON.stringify(favorites));
+        writeStorageList('qyx_favorites', favorites);
 
         renderFavorites();
 
@@ -6041,7 +7457,7 @@ document.getElementById('clearFavsBtn').addEventListener('click', () => {
   if (!confirm(getTranslation('confirm_clear_favs'))) return;
 
   favorites = [];
-  localStorage.removeItem('qyx_favorites');
+  removeStorageValue('qyx_favorites');
   renderFavorites();
   toast(getTranslation('toast_favorites_cleared'), 'info');
 });
@@ -6103,6 +7519,105 @@ document.getElementById('clearFavsBtn').addEventListener('click', () => {
           toast(getTranslation('toast_summary_copied'), 'success');
         } catch {
           toast(getTranslation('toast_summary_copy_failed'), 'error');
+        }
+      });
+
+      document.getElementById('export-sbom-btn').addEventListener('click', () => {
+        const sbom = currentResult?.cyclonedx_sbom;
+        if (!sbom) return;
+
+        const blob = new Blob([JSON.stringify(sbom, null, 2)], {
+          type: 'application/vnd.cyclonedx+json',
+        });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'qyverixai-sbom.cdx.json';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 0);
+      });
+
+      document.addEventListener('click', async (event) => {
+        const target = event.target instanceof Element ? event.target : null;
+        const button = target?.closest('#dependencyAuditBtn');
+        if (!button || !Array.isArray(currentResult?.dependencies)) return;
+
+        const dependencies = currentResult.dependencies.map(({ name, version, ecosystem }) => ({
+          name,
+          version,
+          ecosystem,
+        }));
+        const resultsElement = document.getElementById('dependencyAuditResults');
+        if (dependencies.length > 500) {
+          resultsElement.textContent = 'This on-demand check supports up to 500 packages. Export the SBOM to check a larger inventory with another tool.';
+          return;
+        }
+
+        button.disabled = true;
+        button.textContent = 'Checking OSV.dev...';
+        resultsElement.textContent = 'Checking exact package versions with OSV.dev...';
+        try {
+          const { response } = await fetchWithApiFallback(
+            getApiBase(),
+            '/analyze/dependencies/audit',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ dependencies }),
+              timeoutMs: 20000,
+            },
+          );
+          if (!response.ok) {
+            const apiError = await parseResponseError(response, 'The OSV.dev check failed.');
+            throw new Error(apiError.message || 'The OSV.dev check failed.');
+          }
+
+          const audit = await response.json();
+          if (
+            !Number.isInteger(audit?.audited_count) ||
+            audit.audited_count !== dependencies.length ||
+            !Number.isInteger(audit.findings_count) ||
+            !Array.isArray(audit.results) ||
+            !audit.results.every(result =>
+              result &&
+              typeof result.name === 'string' &&
+              typeof result.version === 'string' &&
+              typeof result.ecosystem === 'string' &&
+              Array.isArray(result.advisories) &&
+              result.advisories.every(advisory =>
+                advisory && typeof advisory.id === 'string' && typeof advisory.summary === 'string',
+              ),
+            )
+          ) {
+            throw new Error('OSV.dev returned an invalid audit result.');
+          }
+          const findings = audit.results.flatMap(result =>
+            result.advisories.map(advisory => `
+              <div class="zip-issue warning">
+                <strong>${escHtml(advisory.id)}</strong>
+                <span>${escHtml(result.name)}@${escHtml(result.version)} · ${escHtml(result.ecosystem)}${advisory.severity ? ` · ${escHtml(advisory.severity)}` : ''}</span>
+                <p>${escHtml(advisory.summary || 'No summary provided.')}</p>
+                <a href="https://osv.dev/vulnerability/${encodeURIComponent(String(advisory.id))}" target="_blank" rel="noopener noreferrer">View advisory on OSV.dev</a>
+              </div>
+            `),
+          );
+          if (findings.length !== audit.findings_count) {
+            throw new Error('OSV.dev returned inconsistent advisory counts.');
+          }
+          if (!findings.length) {
+            resultsElement.textContent = `OSV.dev returned no matching advisories for ${audit.audited_count} exact package version(s).`;
+          } else {
+            resultsElement.innerHTML = `
+              <p>${findings.length} advisory/advisories returned for ${audit.audited_count} exact package version(s).</p>
+              ${findings.join('')}
+            `;
+          }
+        } catch (error) {
+          console.error('[QyverixAI] OSV dependency check failed:', error);
+          resultsElement.textContent = `OSV.dev check failed: ${error.message || 'The service did not return a valid result.'}`;
+        } finally {
+          button.disabled = false;
+          button.textContent = 'Check known vulnerabilities';
         }
       });
 
@@ -6221,7 +7736,10 @@ document.getElementById('clearFavsBtn').addEventListener('click', () => {
         const el = document.createElement('div');
         el.className = 'toast ' + type;
         const icons = { success: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20,6 9,17 4,12"/></svg>', error: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>', info: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>' };
-        el.innerHTML = '<span class="toast-icon">' + (icons[type] || icons.info) + '</span><span>' + msg + '</span>';
+        el.innerHTML = '<span class="toast-icon">' + (icons[type] || icons.info) + '</span>';
+        const message = document.createElement('span');
+        message.textContent = String(msg ?? '');
+        el.appendChild(message);
         container.appendChild(el);
         setTimeout(() => {
           el.classList.add('fadeout');
@@ -6351,6 +7869,70 @@ int main() {
 }`
       };
 
+      const HERO_DEMO_CODE = `def divide(total, count):
+    return total / count`;
+      let heroDemoRequestActive = false;
+
+      function setHeroDemoFeedback(state, headline, message) {
+        const feedback = document.getElementById('heroDemoFeedback');
+        const headlineElement = document.getElementById('heroDemoHeadline');
+        const messageElement = document.getElementById('heroDemoMessage');
+        if (!feedback || !headlineElement || !messageElement) return;
+
+        feedback.dataset.state = state;
+        headlineElement.textContent = headline;
+        messageElement.textContent = message;
+        const isRunning = state === 'running';
+        ['heroDemoButton', 'heroDemoRun'].forEach(id => {
+          const button = document.getElementById(id);
+          if (button) {
+            button.disabled = isRunning;
+            button.setAttribute('aria-busy', String(isRunning));
+          }
+        });
+      }
+
+      function renderHeroDemoResult(result) {
+        heroDemoRequestActive = false;
+        const issues = Array.isArray(result?.debugging?.issues) ? result.debugging.issues : [];
+        const firstIssue = issues[0];
+        if (firstIssue) {
+          const severity = String(firstIssue.severity || 'info').toLowerCase();
+          const title = firstIssue.type || 'Code finding';
+          setHeroDemoFeedback(
+            severity === 'error' ? 'finding-error' : 'finding',
+            `${severity} finding · ${title}`,
+            firstIssue.description || 'Review the complete finding and suggested fix in Debug.',
+          );
+          return;
+        }
+        setHeroDemoFeedback(
+          'complete',
+          'Analysis complete',
+          result?.explanation?.summary || 'The API returned no findings for this sample.',
+        );
+      }
+
+      function runHeroDemo() {
+        selectedZipFile = null;
+        setLanguage('python');
+        setMode('analyze');
+        editor.value = HERO_DEMO_CODE;
+        updateEditor();
+        heroDemoRequestActive = true;
+        setHeroDemoFeedback(
+          'running',
+          'Analyzing sample code…',
+          'Sending this sample to the configured analysis API. Results are not simulated.',
+        );
+        document.getElementById('workspace').scrollIntoView({
+          behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+        });
+        analyzeBtn.click();
+      }
+
+      window.runHeroDemo = runHeroDemo;
+
       function loadSample() {
         const sample = SAMPLES[selectedLang] || SAMPLES.python;
         editor.value = sample;
@@ -6425,13 +8007,15 @@ int main() {
           const { response: res, baseUsed, fallbackUsed } = await fetchWithApiFallback(
             base,
             `/share/${encodeURIComponent(token)}`,
-            { method: 'GET', signal: AbortSignal.timeout(15000) },
+            { method: 'GET', timeoutMs: 15000 },
           );
           if (fallbackUsed) persistApiBase(baseUsed);
 
           if (!res.ok) {
-            const err = await res.json().catch(() => ({}));
-            throw new Error(err.detail || `Shared link unavailable (HTTP ${res.status}).`);
+            const errInfo = await parseResponseError(res, 'Shared link unavailable');
+            const apiErr = new Error(errInfo.message);
+            apiErr.kind = errInfo.kind;
+            throw apiErr;
           }
 
           const record = await res.json();
@@ -6439,9 +8023,11 @@ int main() {
           renderSharedSummary(record);
           setShareStatus('Shared analysis summary loaded. Review details or open the full report.', false);
         } catch (err) {
+          const classified = formatUiError(err, 'Unable to load shared analysis link.');
+          console.warn(`[QyverixAI share] Inspection (${classified.kind}) failed:`, err?.message || err);
           loadedShareRecord = null;
           if (shareSummaryBody) shareSummaryBody.hidden = true;
-          setShareStatus(err.message || 'Unable to load shared analysis link.', true);
+          setShareStatus(classified.message, true);
         } finally {
           if (shareInspectBtn) shareInspectBtn.disabled = false;
         }
@@ -6468,6 +8054,7 @@ int main() {
         engineInfo.textContent = [result.provider || 'rule-based', result.model || ''].filter(Boolean).join(' · ');
         timeInfo.textContent = result.analysis_time_ms ? `${result.analysis_time_ms}ms` : '';
         resultActions.style.display = 'flex';
+        setResultSuccessStatus(result, { mode: 'analyze' });
         toast('Loaded shared analysis report.', 'success');
       }
 
@@ -6534,7 +8121,6 @@ int main() {
       setLanguage(selectedLang);
       setMode(selectedMode);
 
-      loadTheme();
       fetchHistory();
       renderFavorites();
       renderAnalytics();
@@ -6550,9 +8136,9 @@ int main() {
       // Save API URL
       if (apiUrlInput) {
         apiUrlInput.addEventListener('change', () => {
-          localStorage.setItem('qyx_apiUrl', apiUrlInput.value);
+          writeStorageValue('qyx_apiUrl', apiUrlInput.value);
         });
-        const savedUrl = localStorage.getItem('qyx_apiUrl');
+        const savedUrl = readStorageValue('qyx_apiUrl');
         if (savedUrl) apiUrlInput.value = savedUrl;
       }
 
@@ -6571,16 +8157,21 @@ int main() {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ email }),
+            signal: AbortSignal.timeout(10000),
           });
-          const data = await r.json();
           if (r.ok) {
-            toast(data.message, 'success');
+            const data = await r.json().catch(() => ({}));
+            toast(data.message || 'Subscribed successfully.', 'success');
             document.getElementById('digestEmail').value = '';
           } else {
-            toast(data.detail || 'Subscription failed', 'error');
+            const errInfo = await parseResponseError(r, 'Subscription failed');
+            console.warn('[QyverixAI subscribe] Request failed:', errInfo);
+            toast(errInfo.message, 'error');
           }
-        } catch {
-          toast('Could not reach the server.', 'error');
+        } catch (err) {
+          const classified = formatUiError(err, 'Could not reach the server.');
+          console.warn(`[QyverixAI subscribe] Request (${classified.kind}) failed:`, err?.message || err);
+          toast(classified.message, 'error');
         } finally {
           btn.disabled = false;
           btn.textContent = 'Subscribe';
@@ -6970,7 +8561,7 @@ int main() {
 
       const position = Math.min(user.cursor.selectionEnd, editor.value.length);
       const coordinates = getTextareaCaretCoordinates(editor, position);
-      const color = user.color || '#5b9cf6';
+      const color = user.color || getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
 
       const cursor = document.createElement('div');
       cursor.className = 'remote-cursor';
@@ -7340,8 +8931,397 @@ int main() {
   }, 25000);
 })();
 </script>
+<script>
+(() => {
+  const dialog = document.getElementById('accountDialog');
+  const openButton = document.getElementById('accountOpen');
+  const closeButton = document.getElementById('accountClose');
+  const loginTab = document.getElementById('accountLoginTab');
+  const signupTab = document.getElementById('accountSignupTab');
+  const loginForm = document.getElementById('accountLoginForm');
+  const signupForm = document.getElementById('accountSignupForm');
+  const signedOut = document.getElementById('accountSignedOut');
+  const signedIn = document.getElementById('accountSignedIn');
+  const status = document.getElementById('accountStatus');
+  const emailLabel = document.getElementById('accountEmail');
+  const userIdLabel = document.getElementById('accountUserId');
+  const historyCount = document.getElementById('accountHistoryCount');
+  const favoriteCount = document.getElementById('accountFavoriteCount');
+  const logoutButton = document.getElementById('accountLogout');
+  const refreshButton = document.getElementById('accountRefresh');
+  if (!dialog || !openButton) return;
+
+  function getApiBase() {
+    const saved = localStorage.getItem('qyx_apiUrl');
+    if (saved) return saved.replace(/\/$/, '');
+    return window.location.pathname.startsWith('/app') ? window.location.origin : 'http://localhost:8000';
+  }
+
+  function getToken() {
+    return localStorage.getItem('qyx_auth_token') || '';
+  }
+
+  function setStatus(message, state = 'info') {
+    status.textContent = message;
+    status.dataset.state = state;
+  }
+
+  function setMode(mode) {
+    const loggingIn = mode === 'login';
+    loginTab.setAttribute('aria-selected', String(loggingIn));
+    signupTab.setAttribute('aria-selected', String(!loggingIn));
+    loginForm.hidden = !loggingIn;
+    signupForm.hidden = loggingIn;
+  }
+
+  loginTab.addEventListener('click', () => setMode('login'));
+  signupTab.addEventListener('click', () => setMode('signup'));
+  openButton.addEventListener('click', () => {
+    dialog.showModal();
+    void refreshAccount();
+  });
+  closeButton.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+
+  async function readJson(response) {
+    let payload = null;
+    try {
+      payload = await response.json();
+    } catch {
+      payload = null;
+    }
+    if (!response.ok) {
+      const detail = typeof payload?.detail === 'string' ? payload.detail : `Request failed (${response.status}).`;
+      throw new Error(detail);
+    }
+    return payload;
+  }
+
+  async function authenticate(endpoint, email, password) {
+    setStatus('Connecting…');
+    const response = await fetch(`${getApiBase()}${endpoint}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+      signal: AbortSignal.timeout(12000),
+    });
+    const payload = await readJson(response);
+    localStorage.setItem('qyx_auth_token', payload.access_token);
+    localStorage.setItem('qyx_auth_email', payload.email);
+    setStatus('Signed in successfully.');
+    await refreshAccount();
+  }
+
+  loginForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const submit = loginForm.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    try {
+      await authenticate(
+        '/auth/login',
+        document.getElementById('accountLoginEmail').value,
+        document.getElementById('accountLoginPassword').value,
+      );
+    } catch (error) {
+      setStatus(error.message || 'Sign-in failed.', 'error');
+    } finally {
+      submit.disabled = false;
+    }
+  });
+
+  signupForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const submit = signupForm.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    try {
+      await authenticate(
+        '/auth/signup',
+        document.getElementById('accountSignupEmail').value,
+        document.getElementById('accountSignupPassword').value,
+      );
+    } catch (error) {
+      setStatus(error.message || 'Account creation failed.', 'error');
+    } finally {
+      submit.disabled = false;
+    }
+  });
+
+  async function refreshAccount() {
+    const token = getToken();
+    if (!token) {
+      signedOut.hidden = false;
+      signedIn.hidden = true;
+      openButton.setAttribute('aria-label', 'Open account and dashboard');
+      return;
+    }
+
+    try {
+      const headers = { Authorization: `Bearer ${token}` };
+      const [meResponse, historyResponse, favoritesResponse] = await Promise.all([
+        fetch(`${getApiBase()}/auth/me`, { headers, signal: AbortSignal.timeout(12000) }),
+        fetch(`${getApiBase()}/user/history?limit=100`, { headers, signal: AbortSignal.timeout(12000) }),
+        fetch(`${getApiBase()}/user/favorites?limit=100`, { headers, signal: AbortSignal.timeout(12000) }),
+      ]);
+      if (meResponse.status === 401) throw new Error('Your session has expired.');
+      const me = await readJson(meResponse);
+      const history = await readJson(historyResponse);
+      const favorites = await readJson(favoritesResponse);
+      signedOut.hidden = true;
+      signedIn.hidden = false;
+      emailLabel.textContent = me.email;
+      userIdLabel.textContent = `User ID ${me.user_id}`;
+      historyCount.textContent = String(history.length);
+      favoriteCount.textContent = String(favorites.length);
+      openButton.setAttribute('aria-label', `Open dashboard for ${me.email}`);
+      setStatus('Account data loaded.');
+    } catch (error) {
+      if (String(error.message).toLowerCase().includes('expired')) {
+        localStorage.removeItem('qyx_auth_token');
+        localStorage.removeItem('qyx_auth_email');
+      }
+      signedOut.hidden = false;
+      signedIn.hidden = true;
+      setStatus(error.message || 'Unable to load account data.', 'error');
+    }
+  }
+
+  logoutButton.addEventListener('click', async () => {
+    const token = getToken();
+    logoutButton.disabled = true;
+    try {
+      if (token) {
+        await fetch(`${getApiBase()}/auth/logout`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(12000),
+        }).then(readJson).catch(() => null);
+      }
+      localStorage.removeItem('qyx_auth_token');
+      localStorage.removeItem('qyx_auth_email');
+      signedOut.hidden = false;
+      signedIn.hidden = true;
+      openButton.setAttribute('aria-label', 'Open account and dashboard');
+      setStatus('Signed out.');
+    } finally {
+      logoutButton.disabled = false;
+    }
+  });
+
+  refreshButton.addEventListener('click', refreshAccount);
+  setMode('login');
+  void refreshAccount();
+})();
+</script>
+<script>
+(() => {
+  const repository = 'imDarshanGK/AI-dev-assistant';
+  const repositoryApi = `https://api.github.com/repos/${repository}`;
+  const cacheTtlMs = 5 * 60 * 1000;
+  const contributorsList = document.getElementById('communityContributorsList');
+  const contributorsClone = document.getElementById('communityContributorsClone');
+  const contributorsMarquee = contributorsClone.closest('.community-marquee');
+  const contributorsTrack = document.getElementById('communityContributorsTrack');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const contributorsStatus = document.getElementById('communityContributorsStatus');
+  let communityLoadStarted = false;
+  let communityMotionPaused = reducedMotion.matches;
+  let marqueeResizeTimer;
+
+  function updateCommunityMotion() {
+    document.documentElement.dataset.communityMotion = communityMotionPaused ? 'paused' : 'playing';
+  }
+
+  function syncCommunityMarquee(source, clone, marquee, track) {
+    source.querySelectorAll(':scope > .community-marquee-repeat').forEach((item) => item.remove());
+    const originalItems = Array.from(source.children);
+    let attempts = 0;
+    while (source.scrollWidth < marquee.clientWidth && originalItems.length && attempts < 24) {
+      originalItems.forEach((item) => {
+        const repeated = item.cloneNode(true);
+        repeated.classList.add('community-marquee-repeat');
+        repeated.setAttribute('aria-hidden', 'true');
+        repeated.inert = true;
+        source.append(repeated);
+      });
+      attempts += 1;
+    }
+
+    clone.replaceChildren(...Array.from(source.children, (item) => item.cloneNode(true)));
+    clone.setAttribute('aria-hidden', 'true');
+    clone.inert = true;
+    const groupWidth = source.scrollWidth;
+    track.style.setProperty('--community-marquee-duration', `${Math.max(64, groupWidth / 90)}s`);
+    track.dataset.ready = String(originalItems.length > 0);
+  }
+
+  function syncCommunityMarquees() {
+    syncCommunityMarquee(contributorsList, contributorsClone, contributorsMarquee, contributorsTrack);
+  }
+
+  function setCommunityStatus(element, message, state = 'info') {
+    element.textContent = message;
+    element.dataset.state = state;
+  }
+
+  function readCommunityCache(key) {
+    try {
+      const cached = JSON.parse(sessionStorage.getItem(key) || 'null');
+      if (cached && Date.now() - cached.savedAt < cacheTtlMs) return cached.value;
+    } catch (error) {
+      console.warn('[QyverixAI community] Unable to read cached public GitHub data:', error);
+    }
+    return null;
+  }
+
+  function writeCommunityCache(key, value) {
+    try {
+      sessionStorage.setItem(key, JSON.stringify({ savedAt: Date.now(), value }));
+    } catch (error) {
+      console.warn('[QyverixAI community] Unable to cache public GitHub data:', error);
+    }
+  }
+
+  async function fetchCommunityJson(url) {
+    const response = await fetch(url, {
+      headers: { Accept: 'application/vnd.github+json' },
+      signal: AbortSignal.timeout(12000),
+    });
+    if (!response.ok) {
+      const error = new Error(`GitHub returned HTTP ${response.status}`);
+      error.status = response.status;
+      throw error;
+    }
+    return response.json();
+  }
+
+  async function fetchAllCommunityContributors() {
+    const apiBase = window.location.pathname.startsWith('/app')
+      ? window.location.origin
+      : 'http://localhost:8000';
+    const pageContributors = await fetchCommunityJson(`${apiBase}/github/contributors`);
+    if (!Array.isArray(pageContributors)) {
+      throw new Error('GitHub returned an unexpected contributors response.');
+    }
+    return pageContributors;
+  }
+
+  function makeExternalLink(href, text, className = '') {
+    const link = document.createElement('a');
+    link.href = href;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = text;
+    if (className) link.className = className;
+    return link;
+  }
+
+  updateCommunityMotion();
+  reducedMotion.addEventListener('change', (event) => {
+    communityMotionPaused = event.matches;
+    updateCommunityMotion();
+  });
+
+  window.addEventListener('resize', () => {
+    window.clearTimeout(marqueeResizeTimer);
+    marqueeResizeTimer = window.setTimeout(syncCommunityMarquees, 120);
+  }, { passive: true });
+
+  function validGitHubLogin(value) {
+    return typeof value === 'string' && /^[A-Za-z0-9-]{1,39}$/.test(value);
+  }
+
+  function renderCommunityContributors(contributors) {
+    contributorsList.replaceChildren();
+    const validContributors = contributors
+      .filter((person) => validGitHubLogin(person?.login))
+      .sort((left, right) => left.login.localeCompare(right.login));
+
+    if (validContributors.length === 0) {
+      syncCommunityMarquee(contributorsList, contributorsClone, contributorsMarquee, contributorsTrack);
+      setCommunityStatus(contributorsStatus, 'No public contributor profiles were returned.');
+      return;
+    }
+
+    validContributors.forEach((person) => {
+      const profile = document.createElement('a');
+      profile.className = 'community-contributor';
+      profile.href = `https://github.com/${encodeURIComponent(person.login)}`;
+      profile.target = '_blank';
+      profile.rel = 'noopener noreferrer';
+      profile.setAttribute('aria-label', `View ${person.login} on GitHub`);
+
+      const fallback = document.createElement('span');
+      fallback.className = 'community-avatar-fallback';
+      fallback.setAttribute('aria-hidden', 'true');
+      fallback.textContent = person.login.slice(0, 1).toUpperCase();
+
+      let avatar = null;
+      try {
+        const avatarUrl = new URL(person.avatar_url);
+        if (avatarUrl.protocol === 'https:' && avatarUrl.hostname === 'avatars.githubusercontent.com') {
+          avatar = document.createElement('img');
+          avatar.className = 'community-avatar';
+          avatar.src = avatarUrl.href;
+          avatar.alt = '';
+          avatar.loading = 'lazy';
+          avatar.addEventListener('error', () => {
+            avatar.replaceWith(fallback);
+          }, { once: true });
+        }
+      } catch {
+        // A text fallback is used when GitHub does not provide a valid avatar URL.
+      }
+
+      profile.append(avatar || fallback);
+      const name = document.createElement('span');
+      name.className = 'community-contributor-name';
+      name.textContent = person.login;
+      profile.append(name);
+      contributorsList.append(profile);
+    });
+
+    syncCommunityMarquee(contributorsList, contributorsClone, contributorsMarquee, contributorsTrack);
+    setCommunityStatus(contributorsStatus, 'Public contributor profiles loaded from GitHub.');
+  }
+
+  async function loadCommunityContributors() {
+    contributorsList.setAttribute('aria-busy', 'true');
+    const cached = readCommunityCache('qyx_community_contributors');
+    if (Array.isArray(cached)) {
+      renderCommunityContributors(cached);
+      contributorsList.setAttribute('aria-busy', 'false');
+      return;
+    }
+
+    setCommunityStatus(contributorsStatus, 'Loading public contributor profiles from GitHub…');
+    try {
+      const contributors = await fetchAllCommunityContributors();
+      writeCommunityCache('qyx_community_contributors', contributors);
+      renderCommunityContributors(contributors);
+    } catch (error) {
+      console.error('[QyverixAI community] Could not load GitHub contributors:', error);
+      setCommunityStatus(contributorsStatus, 'Could not load contributor profiles. Try again later or visit the repository.', 'error');
+      contributorsList.append(makeExternalLink(`https://github.com/${repository}/graphs/contributors`, 'View contributors on GitHub'));
+      syncCommunityMarquee(contributorsList, contributorsClone, contributorsMarquee, contributorsTrack);
+    } finally {
+      contributorsList.setAttribute('aria-busy', 'false');
+    }
+  }
+
+  const communitySection = document.getElementById('community');
+  communityLoadStarted = true;
+  void loadCommunityContributors();
+})();
+</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
 <script src="js/syntax-highlighting.js"></script>
+<script src="js/onboarding.js"></script>
+<script src="js/command-palette.js"></script>
+<script src="js/secret-shield.js"></script>
+<script src="js/trace-translator.js"></script>
+<script src="js/fix-diff.js"></script>
 </body>
 
 </html>

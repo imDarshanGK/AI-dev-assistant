@@ -223,7 +223,7 @@ async def test_ai_provider_unexpected_error_records_malformed_payload(
     resp.raise_for_status = MagicMock()
     resp.json.return_value = {"choices": []}
 
-    before_err = _request_count("openai", "unexpected_error")
+    before_err = _request_count("openai", "invalid_response")
     before_success = _request_count("openai", "success")
     before_dur = _duration_count("openai")
     patcher, _ = _patch_client_sequence([resp])
@@ -233,7 +233,7 @@ async def test_ai_provider_unexpected_error_records_malformed_payload(
         patcher.stop()
 
     assert result is None
-    assert _request_count("openai", "unexpected_error") == before_err + 1
+    assert _request_count("openai", "invalid_response") == before_err + 1
     assert _request_count("openai", "success") == before_success
     assert _duration_count("openai") == before_dur + 1
 

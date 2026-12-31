@@ -47,8 +47,14 @@ test('stored history language cannot inject markup or event handlers', async ({ 
   await expect(loadButtons.nth(0)).not.toHaveAttribute('onmouseover');
   await expect(loadButtons.nth(1)).not.toHaveAttribute('onmouseover');
 
-  await loadButtons.nth(1).hover();
-  await page.waitForTimeout(200);
+  const target = loadButtons.nth(1);
+  await target.evaluate((button) => {
+    button.addEventListener('mouseover', () => {
+      button.dataset.mouseoverSeen = 'true';
+    }, { once: true });
+  });
+  await target.hover();
+  await expect(target).toHaveAttribute('data-mouseover-seen', 'true');
 
   const state = await page.evaluate(() => ({
     markup: window.__historyXss,
