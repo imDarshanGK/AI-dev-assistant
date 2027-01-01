@@ -3,6 +3,7 @@ Tests for the /history/ endpoints.
 """
 
 import asyncio
+import json
 import os
 import sys
 import tempfile
@@ -244,3 +245,43 @@ def test_history_accepts_score_boundaries_and_preserves_source(score: int) -> No
     assert detail.status_code == 200
     for field, value in payload.items():
         assert detail.json()[field] == value
+
+
+@pytest.mark.parametrize("field", ["code", "language", "result_json"])
+def test_save_history_rejects_text_that_is_not_valid_unicode(field):
+    # "\ud800" is valid JSON but cannot be encoded as UTF-8 for SQLite.
+    payload = {"code": "x = 1", "language": "Python", "result_json": "{}"}
+    payload[field] = "bad \ud800"
+    before = client.get("/history/").json()["meta"]["total"]
+
+    r = client.post(
+        "/history/",
+        content=json.dumps(payload),
+        headers={"Content-Type": "application/json"},
+    )
+
+    assert r.status_code == 422
+    assert r.json()["detail"][0]["loc"] == ["body", field]
+    assert client.get("/history/").json()["meta"]["total"] == before
+
+
+@pytest.mark.parametrize("score", ["NaN", "Infinity", "-Infinity"])
+def test_save_history_returns_valid_json_for_non_finite_score(score):
+    r = client.post(
+        "/history/",
+        content=f'{{"code": "x = 1", "language": "Python", "score": {score}}}',
+        headers={"Content-Type": "application/json"},
+    )
+
+    assert r.status_code == 422
+    # Python's parser accepts NaN and Infinity, but they are not valid JSON.
+    detail = json.loads(r.text, parse_constant=pytest.fail)["detail"]
+    assert detail[0]["loc"] == ["body", "score"]
+    assert detail[0]["input"] == score
+
+
+def test_save_history_accepts_non_ascii_text():
+    code = "name = 'नमस्ते 😀'"
+    r = client.post("/history/", json={"code": code, "language": "Python"})
+    assert r.status_code == 201
+    assert client.get(f"/history/{r.json()['id']}").json()["code"] == code

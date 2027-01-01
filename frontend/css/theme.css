@@ -1,0 +1,25 @@
+/* Ink and amber theme, loaded last. rem sizes scale from the root size. */
+html { font-size: 17.5px; }
+:root { --bg:#101321; --border:#2d3350; --text:#f2f3fa; --accent-blue:#ffb454; --accent-purple:#8ea2ff; --accent-green:#5fd39a; --accent-red:#ff7b8a; --accent-yellow:#ffd479; }
+:root[data-theme="light"], [data-theme="light"], body.light { --bg:#f6f7fc; --border:#d6d9ea; --text:#171a2e; --accent-blue:#8a4b00; --accent-purple:#4053c4; --accent-green:#146c46; --accent-red:#a8233a; --accent-yellow:#7a5300; }
+.hero h1, .hero h1 * { background: none; -webkit-text-fill-color: currentColor; color: var(--text); letter-spacing: -0.02em; }
+#codeEditor { font-size: 15px; }
+.secret-shield { display:flex; gap:12px; flex-wrap:wrap; align-items:center; justify-content:space-between; margin:8px; padding:12px 16px; border:2px solid var(--accent-yellow); border-radius:8px; color:var(--text); animation: shield-in .2s ease-out; }
+.secret-shield[hidden] { display:none; }
+.secret-shield p { margin:0; flex:1 1 240px; }
+.secret-shield button { padding:8px 14px; border:0; border-radius:6px; background:var(--accent-yellow); color:var(--bg); font-weight:700; cursor:pointer; }
+@keyframes shield-in { from { opacity:0; transform:translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .secret-shield { animation:none; } }
+.btn-analyze, .btn-primary { background: var(--accent-blue) !important; color: var(--bg) !important; }
+
+/* The page's real tokens */
+html:root, html:root[data-theme] { --accent:var(--accent-blue); --accent2:var(--accent-purple); --on-accent:var(--bg); }
+html:root:not([data-theme="light"]) { --bg2:#171b2e; --bg3:#1d2238; --bg4:#252b45; --border2:#3b4266; --card-bg:#171b2e; --text2:#c3c7dc; --text3:#989db8; }
+/* Less filler, workspace higher */
+.features-row, .hero-float-note, .hero-capabilities { display:none !important; }
+.hero { min-height:0 !important; padding-block:40px !important; }
+.workspace-intro { padding-top:24px !important; }
+
+.hero h1 em { background:none !important; color:var(--accent) !important; -webkit-text-fill-color:currentColor !important; }
+.hero h1 { font-size:clamp(2.2rem, 4vw, 3.4rem) !important; }
+.community-marquee[hidden], .community-marquee-toolbar[hidden] { display:none !important; }
