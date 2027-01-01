@@ -23,7 +23,7 @@ router = APIRouter()
     response_model=DebuggingResponse,
     summary="Detect bugs and code issues",
     description=(
-        "Runs **40+ static-analysis pattern checks** across Python, JavaScript, TypeScript, Java, and C++.\n\n"
+        "Runs rule-based static-analysis checks across supported languages.\n\n"
         "Each detected issue includes:\n"
         "- The **bug pattern name** (e.g. `ZeroDivisionError`, `bare except`, `innerHTML XSS`)\n"
         "- The **exact line number** where it occurs\n"
