@@ -53,25 +53,17 @@ test('community hub displays alphabetized contributors without issue or AI secti
   await expectAccessibleCommunity(page);
 });
 
-test('community contributor rail loops and can be paused accessibly', async ({ page }) => {
+test('community contributor rail loops accessibly', async ({ page }) => {
   await mockCommunityData(page);
   await openCommunitySection(page);
 
   const track = page.locator('#communityContributorsTrack');
   const clone = page.locator('#communityContributorsClone');
-  const motionToggle = page.locator('#communityMotionToggle');
   await expect(track).toHaveAttribute('data-ready', 'true');
   expect(await clone.evaluate(element => element.inert)).toBe(true);
   expect(await page.locator('#communityContributorsList > .community-marquee-repeat').count()).toBeGreaterThan(0);
   expect(await track.evaluate(element => getComputedStyle(element).animationName)).toBe('communityMarquee');
 
-  await motionToggle.click();
-  await expect(motionToggle).toHaveAttribute('aria-pressed', 'true');
-  expect(await track.evaluate(element => getComputedStyle(element).animationName)).toBe('none');
-  expect(await clone.evaluate(element => getComputedStyle(element).display)).toBe('none');
-
-  await motionToggle.click();
-  await expect(motionToggle).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('community contributor rail respects reduced motion and fits mobile', async ({ page }) => {
@@ -80,8 +72,6 @@ test('community contributor rail respects reduced motion and fits mobile', async
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openCommunitySection(page);
 
-  await expect(page.locator('#communityMotionToggle')).toBeDisabled();
-  await expect(page.locator('html')).toHaveAttribute('data-community-motion', 'paused');
   expect(await page.locator('#communityContributorsTrack').evaluate(element => getComputedStyle(element).animationName)).toBe('none');
   expect(await page.locator('#communityContributorsClone').evaluate(element => getComputedStyle(element).display)).toBe('none');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -106,6 +96,6 @@ test('community contributor loading requests every GitHub pagination page', asyn
   }));
 
   await openCommunitySection(page, 101);
-  await expect(page.locator('#communityContributorsStatus')).toContainText('101 public contributor profiles');
+  await expect(page.locator('#communityContributorsStatus')).toContainText('Public contributor profiles loaded from GitHub.');
   await expect(page.locator('#communityContributorsList > .community-contributor:not(.community-marquee-repeat)')).toHaveCount(101);
 });

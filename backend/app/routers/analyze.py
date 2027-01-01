@@ -42,6 +42,7 @@ from ..services.code_assistant import (
 )
 from ..services.llm_analysis import llm_analysis_client
 from ..services.osv import OSVLookupError, query_osv_dependencies
+from ..services.repository_compass import build_repository_compass
 from ..services.sbom import (
     build_cyclonedx_sbom,
     is_dependency_manifest,
@@ -561,6 +562,7 @@ async def _execute_zip_analysis(request: Request, file: UploadFile) -> dict:
                     "size_bytes": len(raw),
                     "analysis": analysis,
                     "_deps": analysis.get("suggestions", {}).get("dependencies", []),
+                    "_source": code,
                 }
             )
 
@@ -572,6 +574,9 @@ async def _execute_zip_analysis(request: Request, file: UploadFile) -> dict:
 
     # Correlate once for the union of dependencies across the whole archive,
     # instead of once per file, to avoid redundant NVD calls.
+    source_by_path = {
+        str(item["filename"]): str(item.pop("_source")) for item in results
+    }
     all_deps = sorted({dep for item in results for dep in item["_deps"]})
     all_vulns = (
         await asyncio.to_thread(correlate_vulnerabilities, all_deps) if all_deps else []
@@ -586,6 +591,7 @@ async def _execute_zip_analysis(request: Request, file: UploadFile) -> dict:
             vuln for dep in file_deps for vuln in vulns_by_package.get(dep, [])
         ]
 
+    repository_compass = build_repository_compass(results, source_by_path)
     scores = [item["analysis"]["suggestions"]["overall_score"] for item in results]
 
     overall_score = round(sum(scores) / len(scores))
@@ -618,6 +624,7 @@ async def _execute_zip_analysis(request: Request, file: UploadFile) -> dict:
         "grade": _project_grade(overall_score),
         "summary": summary,
         "files": results,
+        "repository_compass": repository_compass,
         "skipped_files": skipped_files,
         "dependencies": dependency_inventory,
         "cyclonedx_sbom": build_cyclonedx_sbom(dependency_inventory),
