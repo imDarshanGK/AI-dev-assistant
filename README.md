@@ -1,56 +1,130 @@
 <div align="center">
 
-<img src="./assets/logo-dark.svg" alt="QyverixAI" width="280">
+<img src="./assets/logo-dark.svg" alt="QyverixAI logo" width="300">
 
-# QyverixAI
+### Understand code. Find the bug. Keep your secrets.
 
-**Understand code. Find the bug. Keep your secrets.**
+An open-source developer assistant that explains, debugs and improves your code.<br>
+**No AI key needed.** Connect an LLM only if you want to.
 
+![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688?logo=fastapi&logoColor=white)
+![JavaScript](https://img.shields.io/badge/Frontend-JavaScript-F7DF1E?logo=javascript&logoColor=black)
+![TypeScript](https://img.shields.io/badge/Extension-TypeScript-3178C6?logo=typescript&logoColor=white)
+![SQLAlchemy](https://img.shields.io/badge/ORM-SQLAlchemy-D71F00?logo=sqlalchemy&logoColor=white)
+![Docker](https://img.shields.io/badge/Deploy-Docker-2496ED?logo=docker&logoColor=white)
+![pytest](https://img.shields.io/badge/Tests-pytest-0A9EDC?logo=pytest&logoColor=white)
+![Playwright](https://img.shields.io/badge/E2E-Playwright-2EAD33)
+![Architecture](https://img.shields.io/badge/Architecture-REST_%2B_WebSocket-E66A00)
+![SBOM](https://img.shields.io/badge/SBOM-CycloneDX-6f42c1)
+<br>
 [![CI](https://github.com/imDarshanGK/AI-dev-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/imDarshanGK/AI-dev-assistant/actions/workflows/ci.yml)
 [![Frontend checks](https://github.com/imDarshanGK/AI-dev-assistant/actions/workflows/frontend-checks.yml/badge.svg)](https://github.com/imDarshanGK/AI-dev-assistant/actions/workflows/frontend-checks.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/imDarshanGK/AI-dev-assistant/blob/main/LICENSE)
-[![GitHub stars](https://img.shields.io/github/stars/imDarshanGK/AI-dev-assistant?style=flat)](https://github.com/imDarshanGK/AI-dev-assistant/stargazers)
-[![GitHub forks](https://img.shields.io/github/forks/imDarshanGK/AI-dev-assistant?style=flat)](https://github.com/imDarshanGK/AI-dev-assistant/network/members)
-[![Open issues](https://img.shields.io/github/issues/imDarshanGK/AI-dev-assistant)](https://github.com/imDarshanGK/AI-dev-assistant/issues)
-[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](https://github.com/imDarshanGK/AI-dev-assistant/blob/main/CONTRIBUTING.md)
-[![Discord](https://img.shields.io/badge/Discord-join%20community-5865F2?logo=discord&logoColor=white)](https://discord.gg/jKft6jyAP)
+[![License](https://img.shields.io/github/license/imDarshanGK/AI-dev-assistant)](LICENSE)
+<br>
+[![GitHub stars](https://img.shields.io/github/stars/imDarshanGK/AI-dev-assistant?style=social)](https://github.com/imDarshanGK/AI-dev-assistant/stargazers)
+[![Forks](https://img.shields.io/github/forks/imDarshanGK/AI-dev-assistant?style=flat)](https://github.com/imDarshanGK/AI-dev-assistant/network/members)
+[![Contributors](https://img.shields.io/github/contributors/imDarshanGK/AI-dev-assistant)](https://github.com/imDarshanGK/AI-dev-assistant/graphs/contributors)
+[![Issues](https://img.shields.io/github/issues/imDarshanGK/AI-dev-assistant)](https://github.com/imDarshanGK/AI-dev-assistant/issues)
+[![Last commit](https://img.shields.io/github/last-commit/imDarshanGK/AI-dev-assistant)](https://github.com/imDarshanGK/AI-dev-assistant/commits/main)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](CONTRIBUTING.md)
+[![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/jKft6jyAP)
 
-[Live demo](https://qyverixai.onrender.com) ·
-[API docs](https://qyverixai.onrender.com/docs) ·
-[Contributing](https://github.com/imDarshanGK/AI-dev-assistant/blob/main/CONTRIBUTING.md) ·
-[Discord](https://discord.gg/jKft6jyAP)
+<a href="https://qyverixai.onrender.com"><img src="https://img.shields.io/badge/Live%20Demo-5b2eea?style=for-the-badge" alt="Live Demo"></a>
+<a href="#quick-start"><img src="https://img.shields.io/badge/Quick%20Start-146c46?style=for-the-badge" alt="Quick Start"></a>
+<a href="https://qyverixai.onrender.com/docs"><img src="https://img.shields.io/badge/API%20Docs-1f6f8b?style=for-the-badge" alt="API Docs"></a>
+<a href="https://github.com/imDarshanGK/AI-dev-assistant/issues/new?template=bug_report.yml"><img src="https://img.shields.io/badge/Report%20a%20Bug-c4264b?style=for-the-badge" alt="Report a Bug"></a>
+<a href="https://github.com/imDarshanGK/AI-dev-assistant/issues/new?template=feature_request.yml"><img src="https://img.shields.io/badge/Request%20a%20Feature-8f5b00?style=for-the-badge" alt="Request a Feature"></a>
+<a href="#contributing"><img src="https://img.shields.io/badge/Contribute-333a56?style=for-the-badge" alt="Contribute"></a>
 
 </div>
 
-## What is QyverixAI?
+---
 
-QyverixAI is an open-source AI developer assistant for understanding, debugging,
-and improving code. It combines a fast rule-based engine with optional LLM
-analysis, and runs as a FastAPI backend with a dependency-free browser frontend.
+- [Useful links](#useful-links)
+- [See it work](#see-it-work)
+- [Features](#features)
+- [How it works](#how-it-works)
+- [Quick start](#quick-start)
+- [Configuration](#configuration)
+- [Testing](#testing)
+- [Contributing](#contributing)
 
-The project is designed to be useful without sending code to a third-party
-service: rule-based analysis works locally, and optional integrations are
-explicitly configured.
+## Useful links
+
+| I want to | Go to |
+| --- | --- |
+| 🚀 **Try it** | [Live demo](https://qyverixai.onrender.com) · [API playground](https://qyverixai.onrender.com/docs) · [VS Code extension](vscode-extension/README.md) |
+| 🌱 **Start contributing** | [Good first issues](https://github.com/imDarshanGK/AI-dev-assistant/labels/good%20first%20issue) · [Help wanted](https://github.com/imDarshanGK/AI-dev-assistant/labels/help%20wanted) · [Contributing guide](CONTRIBUTING.md) · [Learning guide](LEARN.md) |
+| 🧭 **Follow the project** | [Roadmap](ROADMAP.md) · [Changelog](docs/CHANGELOG.md) · [Pull requests](https://github.com/imDarshanGK/AI-dev-assistant/pulls) · [Build status](https://github.com/imDarshanGK/AI-dev-assistant/actions) |
+| 💬 **Get help** | [Discord](https://discord.gg/jKft6jyAP) · [Support](SUPPORT.md) · [Open an issue](https://github.com/imDarshanGK/AI-dev-assistant/issues/new/choose) |
+| 🛡️ **Stay safe** | [Security policy](SECURITY.md) · [Manual security checklist](docs/SECURITY_MANUAL_TEST_CHECKLIST.md) · [Delete user data](docs/USER_DATA_DELETION.md) |
+
+<details>
+<summary><b>📚 Technical guides</b></summary>
+
+- [Architecture](docs/ARCHITECTURE.md)
+- [CORS integration](docs/CORS_INTEGRATION_GUIDE.md)
+- [Subscriptions](docs/SUBSCRIPTION_GUIDE.md)
+- [Admin](docs/admin.md)
+- [Frontend security utilities](docs/FRONTEND_SECURITY_UTILS.md)
+- [Style tokens](docs/FRONTEND_STYLE_TOKENS.md)
+
+</details>
+
+## Why QyverixAI?
+
+| 🔍 Find it | 💡 Understand it | 🔒 Keep it safe |
+| :---: | :---: | :---: |
+| Bugs reported with the line number | Explained in plain English, with a fix | Warns about secrets in the editor before you analyze |
+
+## See it work
+
+You paste this:
+
+```python
+def divide(total, count):
+    return total / count
+```
+
+QyverixAI reports:
+
+```text
+Line 2  error  ZeroDivisionError
+Potential division by zero: divisor may be 0 at runtime.
+Fix: guard the divisor before dividing, or raise ValueError.
+```
 
 ## Features
 
-- **Code analysis** — detect bugs and anti-patterns across supported languages
-- **Plain-English explanations** — understand findings and next steps
-- **Secret Shield** — identify and redact possible credentials before analysis
-- **Project review** — inspect ZIP uploads, dependencies, and export CycloneDX SBOMs
-- **AI chat** — optional provider-backed assistance
-- **History and sharing** — save, revisit, and share analysis results
-- **Live collaboration** — sync code and presence through WebSockets
-- **VS Code extension** — use the assistant from your editor
+| Feature | What you get |
+| --- | --- |
+| **Explain** | A plain-English summary and key points |
+| **Debug** | Likely bugs with line numbers and suggested fixes |
+| **Improve** | Suggestions for readability and quality |
+| **Secret Shield** | A warning for likely keys and passwords in the editor, with redaction |
+| **Project review** | ZIP analysis, dependency checks and CycloneDX SBOM export |
+| **Teamwork** | Live collaboration and shareable results |
+| **History** | Saved queries and favorites |
+| **AI chat** | Optional, with your own provider key |
+| **VS Code** | [Extension](vscode-extension/) for your editor |
 
-> Secret Shield is pattern-based and can miss secrets. It does not inspect
-> uploaded files or replace dedicated secret-scanning tools.
+> The default engine is rule-based and can miss bugs. Secret Shield is pattern-based, does not check uploaded files, and is no substitute for a dedicated secret scanner.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Browser or VS Code] --> B[FastAPI]
+    B --> C[Rule-based engine]
+    B -. optional .-> D[LLM provider]
+    C --> E[Findings and fixes]
+    D -.-> E
+```
 
 ## Quick start
 
-### Docker
-
-Docker is the quickest reproducible setup:
+**Docker**
 
 ```bash
 git clone https://github.com/imDarshanGK/AI-dev-assistant.git
@@ -59,123 +133,92 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Open <http://localhost:8000/app/>. The API documentation is available at
-<http://localhost:8000/docs>.
-
-### Run locally
-
-Requirements:
-
-- Python 3.11 or newer
-- Node.js 22 only for frontend checks and end-to-end tests
-- `libmagic` for file-type validation
-
-Create and activate a virtual environment, install dependencies, and start
-the API:
+**Without Docker** (Python 3.11 or newer, and `libmagic`)
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate
+cd AI-dev-assistant
+python -m venv .venv && source .venv/bin/activate
 pip install -r backend/requirements.txt
 cp .env.example .env
 cd backend
-uvicorn app.main:app --reload
+python -m uvicorn app.main:app --reload
 ```
 
-Then open <http://localhost:8000/app/>.
+Then open <http://localhost:8000/app/>. In GitHub Codespaces, open port 8000 from the **Ports** tab and add `/app/` to the address.
 
-On Debian or Ubuntu, install `libmagic` before starting the backend:
+**Use the API**
 
 ```bash
-sudo apt-get update
-sudo apt-get install -y libmagic1 libmagic-dev
+curl -X POST http://localhost:8000/analyze/ \
+  -H "Content-Type: application/json" \
+  -d '{"code": "def divide(a, b):\n    return a / b", "language": "python"}'
 ```
 
 ## Configuration
 
-Copy `.env.example` to `.env` and adjust settings as needed. The defaults run
-the rule-based engine without requiring an external LLM.
-
-Important options include:
+Edit `.env`. The full list is in [`.env.example`](.env.example).
 
 | Variable | Purpose |
-|---|---|
-| `AI_PROVIDER` | Analysis provider selection |
-| `LLM_ENABLED` | Enable optional LLM-backed analysis |
-| `LLM_API_KEY` | Provider API key; keep this secret |
-| `DATABASE_URL` | SQLAlchemy database URL |
-| `JWT_SECRET` | Secret used to sign authentication tokens |
-| `RATE_LIMIT_PER_MINUTE` | API request rate limit |
+| --- | --- |
+| `LLM_ENABLED` | Turn on optional LLM analysis |
+| `LLM_API_KEY` | Your provider key |
+| `JWT_SECRET` | Signs login tokens. Set your own in production |
+| `RATE_LIMIT_PER_MINUTE` | API request limit |
 
-Never commit `.env`, API keys, passwords, or tokens. See
-[`.env.example`](.env.example) for the complete configuration.
+Never commit `.env`, keys or passwords.
 
-## Project structure
-
-| Path | Purpose |
-|---|---|
-| [`backend/app/`](backend/app/) | FastAPI application, routers, services, and security |
-| [`backend/tests/`](backend/tests/) | Backend unit and integration tests |
-| [`frontend/`](frontend/) | Browser application and frontend tests |
-| [`vscode-extension/`](vscode-extension/) | VS Code extension |
-| [`deploy/`](deploy/) | Deployment and monitoring examples |
-| [`docs/`](docs/) | Architecture and feature documentation |
-
-## Development
-
-Run backend checks:
+## Testing
 
 ```bash
 python -m pytest backend/tests -q
-python -m ruff check backend/app --select E,F,W --ignore E501
-python -m flake8 backend/app
-black --check backend/
-isort --check-only backend/
-```
-
-Run frontend checks:
-
-```bash
-cd frontend
-npm ci
+cd frontend && npm ci
 npm run lint
 npm run test:static
 npx playwright install --with-deps chromium
 npm run test:e2e
 ```
 
-The frontend is served directly by FastAPI in development and Docker. It does
-not require a separate frontend build step.
+## Project layout
+
+| Path | Contents |
+| --- | --- |
+| [`backend/`](backend/) | FastAPI app and tests |
+| [`frontend/`](frontend/) | Web app, no build step |
+| [`vscode-extension/`](vscode-extension/) | Editor extension |
+| [`deploy/`](deploy/) | Deployment and monitoring examples |
+| [`docs/`](docs/) | [Architecture](docs/ARCHITECTURE.md) and guides |
 
 ## Contributing
 
-Contributions are welcome at every level. Please:
+New contributors are welcome.
 
-1. Read [CONTRIBUTING.md](CONTRIBUTING.md).
-2. Search existing issues and discussion before starting.
-3. Create a focused branch for your change.
-4. Add or update tests for behavior changes.
-5. Run the relevant checks before opening a pull request.
-6. Keep the PR description clear about what changed and why.
+1. Find an [open issue](https://github.com/imDarshanGK/AI-dev-assistant/issues) and comment `/assign` (up to 3 at a time; `/unassign` releases one).
+2. Fork the repository and create a branch.
+3. Make your change and run the tests.
+4. Open a pull request explaining what changed and why.
 
-Good first contributions include documentation fixes, test coverage,
-accessibility improvements, and small analysis patterns.
+Read the [contributing guide](CONTRIBUTING.md), [code of conduct](CODE_OF_CONDUCT.md) and [learning guide](LEARN.md).
 
-## Open-source governance
+## Community
 
-- [Code of Conduct](CODE_OF_CONDUCT.md)
-- [Security policy](SECURITY.md)
-- [Support](SUPPORT.md)
-- [Roadmap](ROADMAP.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Changelog](docs/CHANGELOG.md)
+[Roadmap](ROADMAP.md) · [Changelog](docs/CHANGELOG.md) · [Support](SUPPORT.md) · [Security policy](SECURITY.md)
+
+Please report security problems privately, as the security policy describes.
+
+## Contributors
+
+Thanks to everyone who has helped build QyverixAI.
 
 ## License
 
-QyverixAI is available under the [MIT License](LICENSE).
+[MIT](LICENSE)
+
+---
 
 <div align="center">
 
-Made openly with contributors around the world.
+**If QyverixAI helps you, [give it a ⭐](https://github.com/imDarshanGK/AI-dev-assistant). It helps others find it.**
+
+[See the features](#features)
 
 </div>
