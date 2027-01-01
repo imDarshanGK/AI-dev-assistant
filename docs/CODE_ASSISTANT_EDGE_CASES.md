@@ -109,8 +109,8 @@ The language name that flows between functions is a title-cased key (`"Python"`,
 
 ### Dependency Extraction (`_extract_dependencies`)
 
-- **Python captures one name per statement.**
-  - *Behavior:* `^\s*(?:import|from)\s+([\w]+)` (`1072`) takes the first identifier: `import a, b` → `a`; `import pkg.sub` → `pkg`; `from .x import y` → no match; `import __future__` is reported because `__future__` is not in `_STDLIB_BY_LANG` (`1087-1112`).
+- **Python imports are matched line by line.**
+  - *Behavior:* every module in `import a, b as c` is reported by its top-level name (`import pkg.sub` → `pkg`). Names in `sys.stdlib_module_names` are skipped, so the result follows the Python version running the server. `from .x import y` gives no match, and an import continued with `\` onto another line is not read.
 
 - **JS/TS path handling.**
   - *Behavior:* specifiers starting with `.` or `/` are excluded; subpaths are reduced to the package root by `_npm_package_name` (`1149-1157`): `dotenv/config` → `dotenv`, `@scope/pkg/sub` → `@scope/pkg`. `node:fs` is **not** filtered because the stdlib set contains `fs`, not `node:fs`.
