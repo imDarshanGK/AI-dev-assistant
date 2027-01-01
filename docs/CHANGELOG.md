@@ -54,6 +54,10 @@ All notable changes to QyverixAI are documented in this file.
   (`DELETE /admin/users/{id}`).
 
 ### Changed
+- Included both the observed file size and the configured size limit in
+  human-readable units across `POST /upload/validate` and `POST /analyze/zip/`
+  validation errors via shared helpers in `backend/app/utils/upload_config.py`
+  (#1368).
 - Changed the visual palette to an accessible ink-and-teal identity, refined
   display typography and focus/theme tokens, and added consistent responsive
   Community Hub components with reduced-motion support.

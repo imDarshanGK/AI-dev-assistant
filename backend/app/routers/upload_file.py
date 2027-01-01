@@ -12,7 +12,7 @@ from ..observability import (
 )
 from ..utils.file_validator import validate_file
 from ..utils.upload_config import (
-    format_max_file_size_mb,
+    build_size_limit_error,
     get_public_upload_config,
     max_file_size,
 )
@@ -108,9 +108,10 @@ async def upload_file(file: UploadFile):
                 outcome = "oversized"
                 raise HTTPException(
                     status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-                    detail=(
-                        f"File size should not exceed "
-                        f"{format_max_file_size_mb(max_file_size, precision=None)}"
+                    detail=build_size_limit_error(
+                        "File exceeds size limit",
+                        filesize,
+                        max_file_size,
                     ),
                 )
 

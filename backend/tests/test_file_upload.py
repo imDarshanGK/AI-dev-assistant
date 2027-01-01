@@ -2,6 +2,11 @@ from io import BytesIO
 
 import pytest
 from app.main import app
+from app.utils.upload_config import (
+    build_size_limit_error,
+    format_file_size,
+    max_file_size,
+)
 from fastapi.testclient import TestClient
 
 client = TestClient(app)
@@ -149,6 +154,46 @@ def test_large_file():
     )
 
     assert response.status_code == 413
+    detail = response.json()["detail"]
+    assert detail == build_size_limit_error(
+        "File exceeds size limit",
+        len(large_content),
+        max_file_size,
+    )
+    assert "6 MB" in detail
+    assert "5 MB" in detail
+    assert "Traceback" not in detail
+
+
+def test_file_one_byte_over_limit_shows_distinct_sizes():
+    oversized_length = max_file_size + 1
+    large_content = b"a" * oversized_length
+
+    response = client.post(
+        "/upload/validate",
+        files={"file": ("slightly-large.txt", BytesIO(large_content), "text/plain")},
+    )
+
+    assert response.status_code == 413
+    detail = response.json()["detail"]
+    assert f"{oversized_length:,} bytes" in detail
+    assert "max 5 MB" in detail
+    assert "5.00 MB" not in detail
+
+
+@pytest.mark.parametrize(
+    "size_bytes,expected",
+    [
+        (0, "0 B"),
+        (512, "512 B"),
+        (1024, "1 KB"),
+        (1536, "1.50 KB"),
+        (5 * 1024 * 1024, "5 MB"),
+        (10 * 1024 * 1024, "10 MB"),
+    ],
+)
+def test_format_file_size(size_bytes, expected):
+    assert format_file_size(size_bytes) == expected
 
 
 # ========================================================
