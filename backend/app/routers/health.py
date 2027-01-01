@@ -101,7 +101,9 @@ def _sanitize_db_error(exc: Exception) -> str:
     raw = str(exc).strip()
     first_line = raw.splitlines()[0] if raw else "no detail"
     sanitized = re.sub(r"://[^/\s:@]+:[^@\s]+@", "://***:***@", first_line)
-    sanitized = re.sub(r"(?i)(password|passwd|pwd|secret|token)=[^\s&;]+", r"\1=***", sanitized)
+    sanitized = re.sub(
+        r"(?i)(password|passwd|pwd|secret|token)=[^\s&;]+", r"\1=***", sanitized
+    )
     summary = f"{type(exc).__name__}: {sanitized}"
     if len(summary) > _MAX_DB_ERROR_LENGTH:
         summary = summary[: _MAX_DB_ERROR_LENGTH - 1] + "..."
