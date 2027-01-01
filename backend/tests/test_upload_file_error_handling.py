@@ -13,9 +13,9 @@ from starlette.datastructures import UploadFile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
-from app import main as app_main  # noqa: E402
-from app.routers import upload_file as upload_router  # noqa: E402
-from app.utils import file_validator  # noqa: E402
+from app import main as app_main
+from app.routers import upload_file as upload_router
+from app.utils import file_validator
 
 client = TestClient(app_main.app, raise_server_exceptions=False)
 
@@ -136,3 +136,36 @@ def test_upload_magic_exception_from_real_validator_returns_clean_500(
         "upload_validation_failed error_type=MagicException" in r.message
         for r in caplog.records
     )
+
+
+@pytest.mark.parametrize(
+    "size,expected_status",
+    [
+        (1023, 200),
+        (1024, 200),
+        (1025, 413),
+    ],
+)
+def test_upload_read_respects_size_limit(
+    monkeypatch: pytest.MonkeyPatch,
+    size: int,
+    expected_status: int,
+) -> None:
+    """Verify bounded reads and exact upload size boundaries."""
+    monkeypatch.setattr(upload_router, "max_file_size", 1024)
+    original_read = UploadFile.read
+    read_sizes = []
+
+    async def tracked_read(self, size: int = -1) -> bytes:
+        read_sizes.append(size)
+        return await original_read(self, size)
+
+    monkeypatch.setattr(UploadFile, "read", tracked_read)
+
+    response = client.post(
+        "/upload/validate",
+        files={"file": ("sample.txt", b"a" * size, "text/plain")},
+    )
+
+    assert response.status_code == expected_status
+    assert read_sizes == [1025]
