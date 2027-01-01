@@ -111,7 +111,7 @@
     `;
 
     dialog.querySelector('.onboarding-skip')
-      .addEventListener('click', () => closeTour());
+      .addEventListener('click', () => closeTour(true));
 
     dialog.querySelector('.onboarding-next')
       .addEventListener('click', () => {
