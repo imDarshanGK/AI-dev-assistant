@@ -112,6 +112,111 @@ Important options include:
 Never commit `.env`, API keys, passwords, or tokens. See
 [`.env.example`](.env.example) for the complete configuration.
 
+## Health Probes
+
+The API exposes liveness and readiness endpoints under `/healthz/` for
+container orchestration and monitoring.
+
+### 1. Liveness — `/healthz/live`
+
+Checks whether the application process can respond to HTTP requests.
+
+- Returns `200 OK` when the process is responding.
+- Does not check database connectivity or other external dependencies.
+- A database outage does not affect the liveness result.
+
+Example:
+
+```bash
+curl -i http://localhost:8000/healthz/live
+```
+
+Expected response:
+
+```json
+{
+  "status": "ok"
+}
+```
+
+Use this endpoint for Kubernetes liveness probes. It should not be used
+to determine whether the application is ready to serve user traffic.
+
+### 2. Readiness — `/healthz/ready`
+
+Checks whether critical application dependencies are available.
+Currently, the database is checked by executing `SELECT 1`.
+
+Example:
+
+```bash
+curl -i http://localhost:8000/healthz/ready
+```
+
+When the database is reachable, the endpoint returns `200 OK`:
+
+```json
+{
+  "status": "ok",
+  "checks": {
+    "database": {
+      "ok": true,
+      "elapsed_ms": 2.45
+    }
+  }
+}
+```
+
+When the database check fails, it returns `503 Service Unavailable`:
+
+```json
+{
+  "status": "degraded",
+  "checks": {
+    "database": {
+      "ok": false,
+      "elapsed_ms": 2003.41,
+      "error": "OperationalError: connection refused"
+    }
+  }
+}
+```
+
+### 3. Important Edge Cases and Caveats
+
+- **Database unavailable:** Readiness returns `503`, while liveness can
+  continue returning `200` if the application process is responsive.
+- **Database errors:** The readiness response includes a sanitised error
+  summary containing the exception type and first line of its message.
+- **Error length:** Database error summaries are limited to 200 characters.
+- **Empty error messages:** An exception without a message is represented
+  using `no detail`.
+- **Multiline errors:** Only the first line of the exception message is
+  included in the response.
+- **Timing:** The `elapsed_ms` field reports the database check duration
+  in milliseconds. It is not a guaranteed timeout value.
+- **Metrics:** Health probe metrics are emitted only when metrics are
+  enabled through the application's metrics configuration.
+- **Dependency scope:** Readiness currently checks the database. Other
+  dependencies are not automatically checked.
+
+**Note:** The database check relies on the SQLAlchemy engine connection
+and pool configuration. The `timeout_seconds` argument in the helper
+does not currently enforce a separate timeout.
+
+### 4. Logging Diagnostics — `/healthz/log-levels`
+
+An additional diagnostic endpoint returns the effective logging levels
+for backend components.
+
+```bash
+curl http://localhost:8000/healthz/log-levels
+```
+
+This endpoint is excluded from the public OpenAPI schema. Logging levels
+are configured at application startup, so changing their environment
+variables requires a process restart.
+
 ## Project structure
 
 | Path | Purpose |
