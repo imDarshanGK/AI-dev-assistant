@@ -38,6 +38,7 @@ test('surfaces idle, in-progress, completed, and failed analysis states clearly'
   await expect(banner).toHaveAttribute('data-status', 'running');
   await expect(badge).toHaveText('Analyzing');
   await expect(text).toContainText('Running Full analysis');
+  await expect(meta).toHaveText('Waiting for analysis provider');
   await expect(analyzeBtn).toHaveAttribute('aria-busy', 'true');
   await expect(analyzeBtn.locator('.btn-text')).toHaveText('Analyzing...');
 

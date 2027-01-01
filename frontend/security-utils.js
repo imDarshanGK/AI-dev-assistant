@@ -653,6 +653,7 @@
     state = 'idle',
     mode = 'analyze',
     filename = '',
+    isSlow = false,
     elapsedMs = null,
     issueCount = null,
     fileCount = null,
@@ -680,11 +681,14 @@
       const messageText = fileLabel
         ? t('status_running_zip', 'Analyzing project archive ({name})...').replace('{name}', fileLabel)
         : t('status_running_mode', 'Running {mode} analysis...').replace('{mode}', modeLabel);
+      const metaText = isSlow
+        ? t('status_running_meta_slow', 'Still processing — provider is taking longer than expected')
+        : t('status_running_meta', 'Waiting for analysis provider');
       return {
         state: 'running',
         badgeText: t('status_running_badge', 'Analyzing'),
         messageText,
-        metaText: t('status_running_meta', 'Please wait'),
+        metaText,
       };
     }
 

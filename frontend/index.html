@@ -4398,7 +4398,8 @@ cursor:pointer;
       ═══════════════════════════════════════════════════════════════ */
       const TRANSLATIONS = {
         en: {
-          loading_results: "Analyzing your code…",
+          loading_results: "Waiting for the analysis provider…",
+          loading_results_slow: "Still working on your analysis — the provider is taking longer than expected.",
           loading_history: "Loading history…",
           empty_history_filtered: "No entries match your search or filters.",
           lang_select_label: "Select language",
@@ -4460,7 +4461,8 @@ cursor:pointer;
           status_running_badge: "Analyzing",
           status_running_mode: "Running {mode} analysis...",
           status_running_zip: "Analyzing project archive ({name})...",
-          status_running_meta: "Please wait",
+          status_running_meta: "Waiting for analysis provider",
+          status_running_meta_slow: "Still processing — provider is taking longer than expected",
           status_done_badge: "Completed",
           status_done_mode: "{mode} analysis complete",
           status_done_zip: "ZIP analysis complete ({name})",
@@ -4924,6 +4926,7 @@ cursor:pointer;
       const DEFAULT_API_TIMEOUT_MS = 8000;
       const ANALYZE_TIMEOUT_MS = 30000;
       const ZIP_ANALYZE_TIMEOUT_MS = 60000;
+      const ANALYZE_SLOW_HINT_MS = 5000;
 
       function readStorageValue(key, fallback = '') {
         try {
@@ -5806,12 +5809,30 @@ cursor:pointer;
         const endpoint = endpointMap[selectedMode] || '/analyze/';
 
         // Loading state
+        const requestMode = selectedMode;
+        const requestFilename = selectedZipFile?.name;
+        let isRequestActive = true;
+        let slowHintTimer = null;
+
         analyzeBtn.classList.add('loading');
         analyzeBtn.disabled = true;
         analyzeBtn.setAttribute('aria-busy', 'true');
         if (analyzeBtnText) analyzeBtnText.textContent = getTranslation('btn_analyzing');
-        setAnalysisStatus('running', { mode: selectedMode, filename: selectedZipFile?.name });
+        setAnalysisStatus('running', { mode: requestMode, filename: requestFilename });
         showShimmers();
+
+        slowHintTimer = window.setTimeout(() => {
+          if (!isRequestActive) return;
+          setAnalysisStatus('running', { mode: requestMode, filename: requestFilename, isSlow: true });
+          const slowLabel = getTranslation('loading_results_slow');
+          ['explainResult', 'debugResult', 'suggestResult'].forEach(id => {
+            const label = document.getElementById(id)?.querySelector('.loading-label');
+            if (label) {
+              label.setAttribute('data-i18n', 'loading_results_slow');
+              label.textContent = slowLabel;
+            }
+          });
+        }, ANALYZE_SLOW_HINT_MS);
 
         try {
           if (selectedZipFile) {
@@ -5911,6 +5932,11 @@ cursor:pointer;
             errorMessage: classified.message,
           });
         } finally {
+          isRequestActive = false;
+          if (slowHintTimer !== null) {
+            clearTimeout(slowHintTimer);
+            slowHintTimer = null;
+          }
           analyzeBtn.classList.remove('loading');
           analyzeBtn.disabled = false;
           analyzeBtn.setAttribute('aria-busy', 'false');

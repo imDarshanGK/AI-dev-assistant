@@ -43,7 +43,7 @@ describe('buildAnalysisStatusState', () => {
         state: 'running',
         badgeText: 'Analyzing',
         messageText: 'Running Debug analysis...',
-        metaText: 'Please wait',
+        metaText: 'Waiting for analysis provider',
       },
     );
 
@@ -58,7 +58,41 @@ describe('buildAnalysisStatusState', () => {
         state: 'running',
         badgeText: 'Analyzing',
         messageText: 'Analyzing project archive (project.zip)...',
-        metaText: 'Please wait',
+        metaText: 'Waiting for analysis provider',
+      },
+    );
+  });
+
+  // Delayed running states reassure users without claiming fake progress.
+  it('formats delayed running state when provider response is slow', () => {
+    const slowRun = SEC.buildAnalysisStatusState({
+      state: 'running',
+      mode: 'explain',
+      isSlow: true,
+    });
+    assert.deepEqual(
+      { ...slowRun },
+      {
+        state: 'running',
+        badgeText: 'Analyzing',
+        messageText: 'Running Explain analysis...',
+        metaText: 'Still processing — provider is taking longer than expected',
+      },
+    );
+
+    const slowZipRun = SEC.buildAnalysisStatusState({
+      state: 'running',
+      mode: 'analyze',
+      filename: 'project.zip',
+      isSlow: true,
+    });
+    assert.deepEqual(
+      { ...slowZipRun },
+      {
+        state: 'running',
+        badgeText: 'Analyzing',
+        messageText: 'Analyzing project archive (project.zip)...',
+        metaText: 'Still processing — provider is taking longer than expected',
       },
     );
   });
@@ -125,5 +159,12 @@ describe('buildAnalysisStatusState', () => {
     });
     assert.equal(custom.state, 'idle');
     assert.equal(custom.badgeText, 'Waiting');
+
+    const slowTranslated = SEC.buildAnalysisStatusState({
+      state: 'running',
+      isSlow: true,
+      translate: (key) => (key === 'status_running_meta_slow' ? 'Still waiting...' : key),
+    });
+    assert.equal(slowTranslated.metaText, 'Still waiting...');
   });
 });

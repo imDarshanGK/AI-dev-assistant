@@ -26,5 +26,20 @@ assert.match(
   /buildAnalysisStatusState/,
   'Frontend script should delegate status formatting to QyverixSecurity.buildAnalysisStatusState',
 );
+assert.match(
+  indexHtml,
+  /const ANALYZE_SLOW_HINT_MS\s*=/,
+  'Frontend script should define ANALYZE_SLOW_HINT_MS for delayed provider responses',
+);
+assert.match(
+  indexHtml,
+  /status_running_meta_slow/,
+  'Frontend translations should define status_running_meta_slow copy',
+);
+assert.match(
+  indexHtml,
+  /clearTimeout\(slowHintTimer\)/,
+  'Frontend script should clear slowHintTimer in finally to prevent stale UI updates',
+);
 
 console.log('analysis-status static checks passed');

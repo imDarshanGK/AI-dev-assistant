@@ -597,7 +597,7 @@ function renderResult(data, mode) {
 function showLoading() {
   outputBox.innerHTML = `<div class="output-placeholder">
     <div class="placeholder-icon" style="animation:pulse 1s infinite">⬡</div>
-    <p>Analyzing your code...</p>
+    <p>Waiting for the analysis provider...</p>
   </div>`;
 }
 
