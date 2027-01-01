@@ -8,6 +8,22 @@ All notable changes to QyverixAI are documented in this file.
 - Chat router now returns consistent HTTP status codes on AI failures: timeout → 504, rate limit or connection error → 503, invalid input → 422, bad AI response → 502, unexpected error → 500. Error replies no longer leak internal details (#1201).
 
 ### Added
+- Added a responsive Community Hub with server-proxied, cached GitHub
+  contributor profiles displayed alphabetically in a continuous horizontal rail.
+- Added structured GitHub issue forms and least-privilege contributor
+  greetings for first-time issues/PRs and merged PRs, with duplicate-comment
+  markers and no execution of pull-request code.
+- Added a persistent System theme preference that follows operating-system
+  color-scheme changes alongside explicit Light and Dark modes.
+- Added a visible API connection panel with a configurable endpoint, quiet
+  startup status check, and manual readiness diagnostics including API and
+  database response times.
+- Added dependency inventory and CycloneDX 1.5 SBOM export to ZIP project
+  analysis. The inventory reads resolved packages from `package-lock.json`
+  and exact `==` pins from `requirements.txt`; it does not resolve ranges.
+- Added an explicit, bounded OSV.dev audit for exact npm and PyPI dependency
+  versions. It sends only package coordinates after the user clicks, displays
+  returned advisories safely, and reports service errors instead of a clean result.
 - Added a responsive, accessible analysis status banner (`#analysisStatusBanner`,
   plus active button label and `aria-busy` state) in `frontend/index.html`
   backed by `QyverixSecurity.buildAnalysisStatusState` in
@@ -41,12 +57,20 @@ All notable changes to QyverixAI are documented in this file.
   (`DELETE /admin/users/{id}`).
 
 ### Changed
+- Changed the visual palette to an accessible ink-and-teal identity, refined
+  display typography and focus/theme tokens, and added consistent responsive
+  Community Hub components with reduced-motion support.
+- Changed stale-work automation to label inactive issues and PRs for review
+  without automatically closing either based on age.
 - Linked the changelog from `README.md` for faster discoverability.
 - Hardened LLM structured JSON parsing in `llm_analysis.py` with safer
   markdown-fence stripping, schema checks, and retries with backoff on
   parse failures.
 
 ### Fixed
+- LLM analysis now respects the configured `MAX_CODE_CHARS` limit and
+  rejects malformed message roles with a consistent, non-retryable
+  input validation error instead of raising `TypeError` (#1224).
 - `Promise Not Awaited` no longer reports a `fetch()` or `new Promise()` that is
   awaited, returned or followed by `.catch()`, including chains split over
   several lines and calls inside `await Promise.all([...])`.
