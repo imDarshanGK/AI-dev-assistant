@@ -113,6 +113,20 @@ SOURCE_EXTENSIONS = {
 }
 
 
+def _validate_analysis_unicode(code: str, language: str | None) -> None:
+    """Reject input that cannot be encoded as valid UTF-8."""
+    for field, value in (("code", code), ("language", language)):
+        if value is None:
+            continue
+        try:
+            value.encode("utf-8")
+        except UnicodeEncodeError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail=f"{field} must contain valid Unicode",
+            ) from exc
+
+
 async def _stream_analysis(code: str, language_hint: str | None):
     """Yield SSE analysis events while observing full stream duration."""
     # Default outcome to error so aborted streams never look like clean runs.
@@ -220,6 +234,7 @@ def _read_member(archive: zipfile.ZipFile, info: zipfile.ZipInfo, limit: int) ->
     response_class=StreamingResponse,
 )
 async def analyze_stream(req: CodeRequest):
+    _validate_analysis_unicode(req.code, req.language)
     code = sanitize_code_input(req.code)
     if not code.strip():
         raise HTTPException(
@@ -242,6 +257,7 @@ async def analyze_stream_get(
     code: str = Query(..., description="Source code to analyze"),
     language: str | None = Query(None, description="Optional language hint"),
 ):
+    _validate_analysis_unicode(code, language)
     sanitized_code = sanitize_code_input(code)
     if not sanitized_code.strip():
         raise HTTPException(
@@ -282,6 +298,7 @@ def _record_analyze_metrics(
 )
 async def analyze(req: CodeRequest, response: Response):
     """Run hybrid or rule-based analysis and export per-request latency."""
+    _validate_analysis_unicode(req.code, req.language)
     code = sanitize_code_input(req.code)
     if not code.strip():
         raise HTTPException(
