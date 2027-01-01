@@ -35,10 +35,8 @@ explicitly configured.
 ## Features
 
 - **Code analysis** — detect bugs and anti-patterns across supported languages
-- **Fix Lab** — run Python or JavaScript in the browser and compare fixes
 - **Plain-English explanations** — understand findings and next steps
 - **Secret Shield** — identify and redact possible credentials before analysis
-- **Trace Translator** — turn stack traces into actionable guidance
 - **Project review** — inspect ZIP uploads, dependencies, and export CycloneDX SBOMs
 - **AI chat** — optional provider-backed assistance
 - **History and sharing** — save, revisit, and share analysis results
