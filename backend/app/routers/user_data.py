@@ -1,5 +1,8 @@
 import json
 import logging
+import time
+from contextlib import contextmanager
+from dataclasses import dataclass
 from http import HTTPStatus
 from typing import cast
 
@@ -13,7 +16,9 @@ from ..models import FavoriteResult, QueryHistory, User
 from ..observability import (
     USER_DATA_FAVORITE_OPERATIONS_TOTAL,
     USER_DATA_HISTORY_OPERATIONS_TOTAL,
+    USER_DATA_OPERATION_DURATION_SECONDS,
     USER_DATA_PURGE_ATTEMPTS_TOTAL,
+    metrics_enabled,
 )
 from ..schemas import (
     FavoriteCreateRequest,
@@ -37,6 +42,81 @@ _MAX_TITLE_LEN = 200
 _MAX_CODE_LEN = 200_000
 _MAX_RESULT_JSON_BYTES = 512_000
 _MAX_CONFIRMATION_LEN = 128
+
+_USER_DATA_HTTP_RESULTS = {
+    status.HTTP_404_NOT_FOUND: "not_found",
+    status.HTTP_503_SERVICE_UNAVAILABLE: "db_error",
+}
+
+
+@dataclass
+class _OperationContext:
+    """Mutable state for tracking outcome and elapsed time of a user-data operation."""
+
+    start: float
+    result: str = "success"
+
+    def set_result(self, value: str) -> None:
+        self.result = value
+
+    def elapsed_ms(self) -> float:
+        return (time.perf_counter() - self.start) * 1000
+
+
+@contextmanager
+def _observe_user_data_op(
+    *,
+    resource: str,
+    operation: str,
+    user_id: int,
+    counter=None,
+    use_operation_label: bool = True,
+    bad_request_result: str = "validation_error",
+):
+    """Record duration, outcome counter, and structured failure/rejection logs."""
+    ctx = _OperationContext(start=time.perf_counter())
+    try:
+        yield ctx
+    except HTTPException as exc:
+        if exc.status_code in (
+            status.HTTP_400_BAD_REQUEST,
+            HTTPStatus.UNPROCESSABLE_ENTITY,
+        ):
+            ctx.result = bad_request_result
+        else:
+            ctx.result = _USER_DATA_HTTP_RESULTS.get(exc.status_code, "error")
+        raise
+    except Exception as exc:
+        ctx.result = "error"
+        logger.error(
+            "user_data_operation_failed resource=%s operation=%s user_id=%s error_type=%s duration_ms=%.2f",
+            resource,
+            operation,
+            user_id,
+            type(exc).__name__,
+            ctx.elapsed_ms(),
+        )
+        raise
+    finally:
+        elapsed = time.perf_counter() - ctx.start
+        if ctx.result in {"not_found", "validation_error", "invalid_confirmation"}:
+            logger.warning(
+                "user_data_operation_rejected resource=%s operation=%s user_id=%s result=%s duration_ms=%.2f",
+                resource,
+                operation,
+                user_id,
+                ctx.result,
+                elapsed * 1000,
+            )
+        if metrics_enabled():
+            USER_DATA_OPERATION_DURATION_SECONDS.labels(
+                resource=resource, operation=operation
+            ).observe(elapsed)
+            if counter is not None:
+                if use_operation_label:
+                    counter.labels(operation=operation, result=ctx.result).inc()
+                else:
+                    counter.labels(result=ctx.result).inc()
 
 
 def _client_ip(request: Request) -> str | None:
@@ -139,9 +219,9 @@ def _create_owned_record(
     *,
     user_id: int,
     operation: str,
-    counter,
     log_event: str,
     id_field: str,
+    ctx: _OperationContext,
     **fields,
 ):
     record = model(user_id=user_id, **fields)
@@ -153,13 +233,13 @@ def _create_owned_record(
         db.rollback()
         raise _db_unavailable(operation, user_id, exc) from exc
 
-    counter.labels(operation="create", result="success").inc()
     logger.info(
-        "%s user_id=%s %s=%s",
+        "%s user_id=%s %s=%s duration_ms=%.2f",
         log_event,
         user_id,
         id_field,
         record.id,
+        ctx.elapsed_ms(),
     )
     return record
 
@@ -171,10 +251,10 @@ def _delete_owned_record(
     record_id: int,
     user_id: int,
     operation: str,
-    counter,
     not_found_detail: str,
     log_event: str,
     id_field: str,
+    ctx: _OperationContext,
 ) -> None:
     try:
         record = db.execute(
@@ -184,7 +264,6 @@ def _delete_owned_record(
         raise _db_unavailable(operation, user_id, exc) from exc
 
     if record is None:
-        counter.labels(operation="delete", result="not_found").inc()
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=not_found_detail
         )
@@ -196,13 +275,13 @@ def _delete_owned_record(
         db.rollback()
         raise _db_unavailable(operation, user_id, exc) from exc
 
-    counter.labels(operation="delete", result="success").inc()
     logger.info(
-        "%s user_id=%s %s=%s",
+        "%s user_id=%s %s=%s duration_ms=%.2f",
         log_event,
         user_id,
         id_field,
         record_id,
+        ctx.elapsed_ms(),
     )
 
 
@@ -232,17 +311,29 @@ def preview_data_purge(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    preview = preview_user_data_purge(db, current_user)
-    return UserDataPurgePreviewResponse(
-        user_id=preview.user_id,
-        history_records=preview.history_records,
-        favorite_records=preview.favorite_records,
-        account_will_be_deleted=preview.account_will_be_deleted,
-        confirmation_phrase=preview.confirmation_phrase,
-        deletion_status=preview.deletion_status,
-        retention_days=preview.retention_days,
-        deletion_scheduled_for=preview.deletion_scheduled_for,
-    )
+    with _observe_user_data_op(
+        resource="purge",
+        operation="preview",
+        user_id=current_user.id,
+    ) as ctx:
+        preview = preview_user_data_purge(db, current_user)
+        logger.info(
+            "user_data_purge_previewed user_id=%s history_records=%s favorite_records=%s duration_ms=%.2f",
+            current_user.id,
+            preview.history_records,
+            preview.favorite_records,
+            ctx.elapsed_ms(),
+        )
+        return UserDataPurgePreviewResponse(
+            user_id=preview.user_id,
+            history_records=preview.history_records,
+            favorite_records=preview.favorite_records,
+            account_will_be_deleted=preview.account_will_be_deleted,
+            confirmation_phrase=preview.confirmation_phrase,
+            deletion_status=preview.deletion_status,
+            retention_days=preview.retention_days,
+            deletion_scheduled_for=preview.deletion_scheduled_for,
+        )
 
 
 @router.post("/data-purge", response_model=UserDataPurgeResponse)
@@ -252,63 +343,65 @@ def purge_data(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    confirmation = _require_non_empty_text(
-        payload.confirmation, "confirmation", _MAX_CONFIRMATION_LEN
-    )
-    try:
+    with _observe_user_data_op(
+        resource="purge",
+        operation="purge",
+        user_id=current_user.id,
+        counter=USER_DATA_PURGE_ATTEMPTS_TOTAL,
+        use_operation_label=False,
+        bad_request_result="invalid_confirmation",
+    ) as ctx:
+        confirmation = _require_non_empty_text(
+            payload.confirmation, "confirmation", _MAX_CONFIRMATION_LEN
+        )
         result = purge_user_data(db, current_user, confirmation)
-    except HTTPException:
-        USER_DATA_PURGE_ATTEMPTS_TOTAL.labels(result="invalid_confirmation").inc()
-        logger.warning(
-            "user_data_purge_failed user_id=%s reason=invalid_confirmation",
-            current_user.id,
-        )
-        raise
 
-    if result.status == "deletion_already_scheduled":
-        USER_DATA_PURGE_ATTEMPTS_TOTAL.labels(result="already_scheduled").inc()
-        logger.info(
-            "user_data_purge_already_scheduled user_id=%s scheduled_for=%s",
-            current_user.id,
-            result.deletion_scheduled_for,
-        )
-    else:
-        USER_DATA_PURGE_ATTEMPTS_TOTAL.labels(result="scheduled").inc()
-        try:
-            record_audit(
-                db,
-                actor=current_user,
-                action="user.self_delete",
-                target_type="user",
-                target_id=current_user.id,
-                details={
-                    "scheduled_for": (
-                        result.deletion_scheduled_for.isoformat()
-                        if result.deletion_scheduled_for
-                        else None
-                    )
-                },
-                ip_address=_client_ip(request),
+        if result.status == "deletion_already_scheduled":
+            ctx.set_result("already_scheduled")
+            logger.info(
+                "user_data_purge_already_scheduled user_id=%s scheduled_for=%s duration_ms=%.2f",
+                current_user.id,
+                result.deletion_scheduled_for,
+                ctx.elapsed_ms(),
             )
-            db.commit()
-        except SQLAlchemyError as exc:
-            db.rollback()
-            raise _db_unavailable("purge_audit", current_user.id, exc) from exc
-        logger.info(
-            "user_data_purge_scheduled user_id=%s scheduled_for=%s",
-            current_user.id,
-            result.deletion_scheduled_for,
-        )
+        else:
+            ctx.set_result("scheduled")
+            try:
+                record_audit(
+                    db,
+                    actor=current_user,
+                    action="user.self_delete",
+                    target_type="user",
+                    target_id=current_user.id,
+                    details={
+                        "scheduled_for": (
+                            result.deletion_scheduled_for.isoformat()
+                            if result.deletion_scheduled_for
+                            else None
+                        )
+                    },
+                    ip_address=_client_ip(request),
+                )
+                db.commit()
+            except SQLAlchemyError as exc:
+                db.rollback()
+                raise _db_unavailable("purge_audit", current_user.id, exc) from exc
+            logger.info(
+                "user_data_purge_scheduled user_id=%s scheduled_for=%s duration_ms=%.2f",
+                current_user.id,
+                result.deletion_scheduled_for,
+                ctx.elapsed_ms(),
+            )
 
-    return UserDataPurgeResponse(
-        status=result.status,
-        history_deleted=result.history_deleted,
-        favorites_deleted=result.favorites_deleted,
-        account_deleted=result.account_deleted,
-        audit_recorded=result.audit_recorded,
-        deletion_scheduled_for=result.deletion_scheduled_for,
-        retention_days=result.retention_days,
-    )
+        return UserDataPurgeResponse(
+            status=result.status,
+            history_deleted=result.history_deleted,
+            favorites_deleted=result.favorites_deleted,
+            account_deleted=result.account_deleted,
+            audit_recorded=result.audit_recorded,
+            deletion_scheduled_for=result.deletion_scheduled_for,
+            retention_days=result.retention_days,
+        )
 
 
 @router.get("/history", response_model=list[HistoryRecord])
@@ -318,8 +411,22 @@ def list_history(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    records = _list_owned_records(db, QueryHistory, current_user.id, limit, offset)
-    return [_to_history_record(record) for record in records]
+    with _observe_user_data_op(
+        resource="history",
+        operation="list",
+        user_id=current_user.id,
+        counter=USER_DATA_HISTORY_OPERATIONS_TOTAL,
+    ) as ctx:
+        records = _list_owned_records(db, QueryHistory, current_user.id, limit, offset)
+        logger.info(
+            "user_history_listed user_id=%s count=%s limit=%s offset=%s duration_ms=%.2f",
+            current_user.id,
+            len(records),
+            limit,
+            offset,
+            ctx.elapsed_ms(),
+        )
+        return [_to_history_record(record) for record in records]
 
 
 @router.post("/history", response_model=HistoryRecord)
@@ -328,23 +435,29 @@ def create_history(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    action = _require_non_empty_text(payload.action, "action", _MAX_ACTION_LEN)
-    code = _require_non_empty_text(payload.code, "code", _MAX_CODE_LEN)
-    result_json = _validate_result_json(payload.result_json)
-
-    record = _create_owned_record(
-        db,
-        QueryHistory,
+    with _observe_user_data_op(
+        resource="history",
+        operation="create",
         user_id=current_user.id,
-        operation="create_history",
         counter=USER_DATA_HISTORY_OPERATIONS_TOTAL,
-        log_event="user_history_created",
-        id_field="history_id",
-        action=action,
-        code=code,
-        result_json=result_json,
-    )
-    return _to_history_record(record)
+    ) as ctx:
+        action = _require_non_empty_text(payload.action, "action", _MAX_ACTION_LEN)
+        code = _require_non_empty_text(payload.code, "code", _MAX_CODE_LEN)
+        result_json = _validate_result_json(payload.result_json)
+
+        record = _create_owned_record(
+            db,
+            QueryHistory,
+            user_id=current_user.id,
+            operation="create_history",
+            log_event="user_history_created",
+            id_field="history_id",
+            ctx=ctx,
+            action=action,
+            code=code,
+            result_json=result_json,
+        )
+        return _to_history_record(record)
 
 
 @router.delete(
@@ -368,18 +481,24 @@ def delete_history(
     - If the history_id does not exist, returns a 404 Not Found.
     - If the database is unreachable, returns a 503 Service Unavailable.
     """
-    _delete_owned_record(
-        db,
-        QueryHistory,
-        record_id=history_id,
+    with _observe_user_data_op(
+        resource="history",
+        operation="delete",
         user_id=current_user.id,
-        operation="delete_history",
         counter=USER_DATA_HISTORY_OPERATIONS_TOTAL,
-        not_found_detail="History record not found",
-        log_event="user_history_deleted",
-        id_field="history_id",
-    )
-    return {"status": "deleted", "history_id": history_id}
+    ) as ctx:
+        _delete_owned_record(
+            db,
+            QueryHistory,
+            record_id=history_id,
+            user_id=current_user.id,
+            operation="delete_history",
+            not_found_detail="History record not found",
+            log_event="user_history_deleted",
+            id_field="history_id",
+            ctx=ctx,
+        )
+        return {"status": "deleted", "history_id": history_id}
 
 
 @router.delete("/history")
@@ -387,16 +506,22 @@ def clear_history(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    deleted = _clear_owned_records(db, QueryHistory, current_user.id)
+    with _observe_user_data_op(
+        resource="history",
+        operation="clear",
+        user_id=current_user.id,
+        counter=USER_DATA_HISTORY_OPERATIONS_TOTAL,
+    ) as ctx:
+        deleted = _clear_owned_records(db, QueryHistory, current_user.id)
 
-    USER_DATA_HISTORY_OPERATIONS_TOTAL.labels(operation="clear", result="success").inc()
-    logger.info(
-        "user_history_cleared user_id=%s deleted=%s",
-        current_user.id,
-        deleted,
-    )
+        logger.info(
+            "user_history_cleared user_id=%s deleted=%s duration_ms=%.2f",
+            current_user.id,
+            deleted,
+            ctx.elapsed_ms(),
+        )
 
-    return {"status": "cleared", "deleted": deleted}
+        return {"status": "cleared", "deleted": deleted}
 
 
 @router.get("/favorites", response_model=list[FavoriteRecord])
@@ -406,8 +531,24 @@ def list_favorites(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    records = _list_owned_records(db, FavoriteResult, current_user.id, limit, offset)
-    return [_to_favorite_record(record) for record in records]
+    with _observe_user_data_op(
+        resource="favorites",
+        operation="list",
+        user_id=current_user.id,
+        counter=USER_DATA_FAVORITE_OPERATIONS_TOTAL,
+    ) as ctx:
+        records = _list_owned_records(
+            db, FavoriteResult, current_user.id, limit, offset
+        )
+        logger.info(
+            "user_favorites_listed user_id=%s count=%s limit=%s offset=%s duration_ms=%.2f",
+            current_user.id,
+            len(records),
+            limit,
+            offset,
+            ctx.elapsed_ms(),
+        )
+        return [_to_favorite_record(record) for record in records]
 
 
 @router.post("/favorites", response_model=FavoriteRecord)
@@ -416,25 +557,31 @@ def create_favorite(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    title = _require_non_empty_text(payload.title, "title", _MAX_TITLE_LEN)
-    action = _require_non_empty_text(payload.action, "action", _MAX_ACTION_LEN)
-    code = _require_non_empty_text(payload.code, "code", _MAX_CODE_LEN)
-    result_json = _validate_result_json(payload.result_json)
-
-    record = _create_owned_record(
-        db,
-        FavoriteResult,
+    with _observe_user_data_op(
+        resource="favorites",
+        operation="create",
         user_id=current_user.id,
-        operation="create_favorite",
         counter=USER_DATA_FAVORITE_OPERATIONS_TOTAL,
-        log_event="user_favorite_created",
-        id_field="favorite_id",
-        title=title,
-        action=action,
-        code=code,
-        result_json=result_json,
-    )
-    return _to_favorite_record(record)
+    ) as ctx:
+        title = _require_non_empty_text(payload.title, "title", _MAX_TITLE_LEN)
+        action = _require_non_empty_text(payload.action, "action", _MAX_ACTION_LEN)
+        code = _require_non_empty_text(payload.code, "code", _MAX_CODE_LEN)
+        result_json = _validate_result_json(payload.result_json)
+
+        record = _create_owned_record(
+            db,
+            FavoriteResult,
+            user_id=current_user.id,
+            operation="create_favorite",
+            log_event="user_favorite_created",
+            id_field="favorite_id",
+            ctx=ctx,
+            title=title,
+            action=action,
+            code=code,
+            result_json=result_json,
+        )
+        return _to_favorite_record(record)
 
 
 @router.delete("/favorites/{favorite_id}")
@@ -443,18 +590,24 @@ def delete_favorite(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    _delete_owned_record(
-        db,
-        FavoriteResult,
-        record_id=favorite_id,
+    with _observe_user_data_op(
+        resource="favorites",
+        operation="delete",
         user_id=current_user.id,
-        operation="delete_favorite",
         counter=USER_DATA_FAVORITE_OPERATIONS_TOTAL,
-        not_found_detail="Favorite not found",
-        log_event="user_favorite_deleted",
-        id_field="favorite_id",
-    )
-    return {"status": "deleted", "favorite_id": favorite_id}
+    ) as ctx:
+        _delete_owned_record(
+            db,
+            FavoriteResult,
+            record_id=favorite_id,
+            user_id=current_user.id,
+            operation="delete_favorite",
+            not_found_detail="Favorite not found",
+            log_event="user_favorite_deleted",
+            id_field="favorite_id",
+            ctx=ctx,
+        )
+        return {"status": "deleted", "favorite_id": favorite_id}
 
 
 @router.delete("/favorites")
@@ -462,15 +615,19 @@ def clear_favorites(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    deleted = _clear_owned_records(db, FavoriteResult, current_user.id)
+    with _observe_user_data_op(
+        resource="favorites",
+        operation="clear",
+        user_id=current_user.id,
+        counter=USER_DATA_FAVORITE_OPERATIONS_TOTAL,
+    ) as ctx:
+        deleted = _clear_owned_records(db, FavoriteResult, current_user.id)
 
-    USER_DATA_FAVORITE_OPERATIONS_TOTAL.labels(
-        operation="clear", result="success"
-    ).inc()
-    logger.info(
-        "user_favorites_cleared user_id=%s deleted=%s",
-        current_user.id,
-        deleted,
-    )
+        logger.info(
+            "user_favorites_cleared user_id=%s deleted=%s duration_ms=%.2f",
+            current_user.id,
+            deleted,
+            ctx.elapsed_ms(),
+        )
 
-    return {"status": "cleared", "deleted": deleted}
+        return {"status": "cleared", "deleted": deleted}

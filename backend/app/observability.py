@@ -341,6 +341,13 @@ USER_DATA_FAVORITE_OPERATIONS_TOTAL = Counter(
     labelnames=("operation", "result"),
 )
 
+USER_DATA_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_user_data_operation_duration_seconds",
+    "Latency of user data router operations in seconds, labelled by resource and operation.",
+    labelnames=("resource", "operation"),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+
 AUTH_OPERATIONS_TOTAL = Counter(
     "qyverixai_auth_operations_total",
     "Total number of authentication operations executed, labelled by operation and result.",
