@@ -167,6 +167,103 @@ Edit `.env`. The full list is in [`.env.example`](.env.example).
 
 Never commit `.env`, keys or passwords.
 
+## Audit Service
+
+The audit service (`backend/app/services/audit.py`) records privileged administrative actions as append-only `AuditLog` entries. It validates audit fields, redacts sensitive values from details, and exposes operation metrics when metrics are enabled.
+
+### Recording an audit entry
+
+Use `record_audit()` to create an audit entry:
+
+```python
+entry = record_audit(
+    db,
+    actor=admin_user,
+    action="user.role_update",
+    target_type="user",
+    target_id=42,
+    details={
+        "old_role": "user",
+        "new_role": "admin",
+        "api_key": "sensitive-value",
+    },
+    ip_address="203.0.113.10",
+)
+db.commit()
+```
+
+`record_audit()` calls `db.add()` and `db.flush()`, but does not commit the transaction. The caller is responsible for committing or rolling back the surrounding transaction.
+
+### Input validation and limits
+
+| Field | Requirement |
+|---|---|
+| `db` | Required database session |
+| `actor` | Required; must have a non-boolean ID and a non-empty email |
+| `actor.email` | Maximum 320 characters |
+| `action` | Required, non-empty string; maximum 100 characters |
+| `target_type` | Optional, non-empty string when provided; maximum 64 characters |
+| `target_id` | Optional string or integer; maximum 128 characters after conversion |
+| `details` | Optional dictionary; maximum 16,384 bytes after JSON serialization |
+| `ip_address` | Optional valid IPv4 or IPv6 address; `testclient` is also accepted |
+
+String fields are stripped of surrounding whitespace. Empty or whitespace-only values are rejected.
+
+Additional validation behaviour:
+
+- Boolean values are rejected for `target_id`, even though Python treats booleans as integers.
+- Invalid IP addresses and non-string IP values are rejected.
+- `details` must be a dictionary when supplied.
+- Details must be JSON-serializable. Unsupported objects, `NaN`, and infinity values are rejected.
+- The details size limit is measured in serialized UTF-8 bytes, not the original Python object's size.
+
+### Sensitive data redaction
+
+Before serialization, sensitive values in dictionaries and lists are recursively replaced with `***REDACTED***`.
+
+Keys are matched case-insensitively when they contain any of these substrings:
+
+- `password` or `passwd`
+- `secret`
+- `token`
+- `api_key` or `apikey`
+- `authorization`
+- `credential`
+
+For example, an `api_key` field is redacted before the details are stored.
+
+Avoid placing secrets in audit field names or values outside the `details` payload. The redaction helper specifically processes dictionary keys within `details`.
+
+### Failure handling
+
+The service classifies audit-recording failures using stable reason labels:
+
+| Exception | Reason label |
+|---|---|
+| `TimeoutError` | `timeout` |
+| `IntegrityError` | `integrity_error` |
+| `OperationalError` | `persistence_unavailable` |
+| Other `SQLAlchemyError` | `persistence_error` |
+| `TypeError` or `ValueError` | `serialization_error` |
+| Other exceptions | `unexpected_error` |
+
+Failures are logged with the reason, action, actor ID, target type, and exception class. Raw exception messages are not included in the failure log. The original exception is re-raised to the caller.
+
+Because the service only flushes the database session, a later transaction rollback can still prevent the audit entry from being committed.
+
+### Observability and metrics
+
+When `METRICS_ENABLED=true`, the service records:
+
+- `qyverixai_audit_operations_total`: operation count, labelled by operation and status (`success` or `error`).
+- `qyverixai_audit_operation_duration_seconds`: operation duration.
+
+The operation label for this service is `record_audit`.
+
+When `METRICS_ENABLED=false`, these metrics are skipped, but audit recording continues normally.
+
+The metrics configuration also controls the `/metrics` endpoint. See `.env.example` for the default setting.
+
 ## Testing
 
 ```bash
