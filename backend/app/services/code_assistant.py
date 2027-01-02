@@ -1,6 +1,6 @@
 """
 QyverixAI — Rule-Based Code Analysis Engine
-Covers 40+ patterns across Python, JavaScript, TypeScript, Java, C++, PHP and Rust.
+Rule-based checks are defined for the supported languages.
 """
 
 from __future__ import annotations
@@ -162,6 +162,21 @@ _LANGUAGE_ALIASES: dict[str, str] = {
 }
 
 
+def _require_code(code: object) -> str:
+    if not isinstance(code, str):
+        raise ValueError("code must be a string.")
+    return code
+
+
+def _require_language(language: object) -> str:
+    if not isinstance(language, str):
+        raise ValueError("language must be a string.")
+    cleaned = language.strip()
+    if not cleaned:
+        raise ValueError("language must not be empty.")
+    return cleaned
+
+
 def _normalize_language_hint(hint: object) -> str | None:
     if hint is None:
         return None
@@ -192,8 +207,7 @@ def detect_language(code: str, hint: str | None = None) -> str:
     A recognized language hint is the user's explicit selection. Code that
     appears to use another language is reported separately during analysis.
     """
-    if not isinstance(code, str):
-        raise ValueError("code must be a string.")
+    code = _require_code(code)
     hint = _normalize_language_hint(hint)
 
     scores = _language_scores(code)
@@ -240,6 +254,8 @@ def calculate_cyclomatic_complexity(code: str, language: str) -> tuple[int, str]
         A tuple of (score, risk) where risk is one of "Simple", "Moderate",
         "High", or "Very High".
     """
+    code = _require_code(code)
+    _require_language(language)
     score = len(_DECISION_RE.findall(code)) + 1
     for threshold, label in _RISK_THRESHOLDS:
         if score <= threshold:
@@ -257,6 +273,7 @@ def estimate_complexity(code: str) -> str:
     Returns:
         Complexity level as a string from Beginner to Expert.
     """
+    code = _require_code(code)
     lines = [
         line
         for line in code.splitlines()
@@ -284,8 +301,20 @@ def chat_fallback_reply(
     level: str,
 ) -> str:
     """Return a simple fallback chat response when the LLM is unavailable."""
-    message_text = (message or "").strip()
+    if not isinstance(message, str):
+        raise ValueError("message must be a string.")
+    if code is not None and not isinstance(code, str):
+        raise ValueError("code must be a string or None.")
+    if not isinstance(history, list) or not all(
+        isinstance(item, str) for item in history
+    ):
+        raise ValueError("history must be a list of strings.")
+    if not isinstance(level, str) or not level.strip():
+        raise ValueError("level must be a non-empty string.")
+
+    message_text = message.strip()
     code_text = code or ""
+    level = level.strip()
     recent_history = " ".join(history[-3:]) if history else ""
 
     if not code_text:
@@ -1362,33 +1391,61 @@ def _run_python_analyzer(analyzer, code: str) -> list[dict]:
     on is expected input. Anything else is a bug in the analyzer: it is logged,
     and the request still returns the regex findings instead of a 500.
     """
+    if not callable(analyzer):
+        logger.warning("python_ast_analysis_failed analyzer=invalid")
+        return []
+    analyzer_name = getattr(analyzer, "__name__", type(analyzer).__name__)
     try:
-        return analyzer(code)
+        result = analyzer(code)
     except (SyntaxError, RecursionError, MemoryError, ValueError):
         return []
     except Exception:
-        logger.exception("python_ast_analysis_failed analyzer=%s", analyzer.__name__)
+        logger.exception("python_ast_analysis_failed analyzer=%s", analyzer_name)
         return []
+    if not isinstance(result, list):
+        logger.warning(
+            "python_ast_analysis_invalid_result analyzer=%s result_type=%s",
+            analyzer_name,
+            type(result).__name__,
+        )
+        return []
+    return result
 
 
 def _source_syntax_issue(code: str, language: str) -> dict | None:
     """Return a syntax issue for a supported language when its parser reports one."""
-    if language == "JavaScript":
-        grammar = tree_sitter_javascript.language()
-    elif language == "TypeScript":
-        grammar = tree_sitter_typescript.language_typescript()
-    elif language == "Java":
-        import tree_sitter_java
+    try:
+        if language == "JavaScript":
+            grammar = tree_sitter_javascript.language()
+        elif language == "TypeScript":
+            grammar = tree_sitter_typescript.language_typescript()
+        elif language == "Java":
+            import tree_sitter_java
 
-        grammar = tree_sitter_java.language()
-    elif language == "C++":
-        import tree_sitter_cpp
+            grammar = tree_sitter_java.language()
+        elif language == "C++":
+            import tree_sitter_cpp
 
-        grammar = tree_sitter_cpp.language()
-    else:
+            grammar = tree_sitter_cpp.language()
+        else:
+            return None
+
+        root = Parser(Language(grammar)).parse(code.encode("utf-8")).root_node
+    except (
+        ImportError,
+        OSError,
+        RuntimeError,
+        ValueError,
+        TypeError,
+        MemoryError,
+        UnicodeEncodeError,
+    ) as exc:
+        logger.warning(
+            "tree_sitter_syntax_check_failed language=%s error_type=%s",
+            language,
+            type(exc).__name__,
+        )
         return None
-
-    root = Parser(Language(grammar)).parse(code.encode("utf-8")).root_node
     if not root.has_error:
         return None
 
@@ -1421,6 +1478,8 @@ def run_bug_detection(code: str, language: str) -> list[dict]:
     """
     from .ast_analyzer import analyze_python_ast
 
+    code = _require_code(code)
+    language = _require_language(language)
     lines = code.splitlines()
     found: list[dict] = []
     seen: set[str] = set()
@@ -1468,7 +1527,16 @@ def run_bug_detection(code: str, language: str) -> list[dict]:
         if bp.detector:
             detector = _BUG_DETECTORS.get(bp.detector)
             if detector is not None:
-                for line_no in detector(code):
+                try:
+                    detected_lines = detector(code)
+                except Exception as exc:
+                    logger.warning(
+                        "bug_detector_failed detector=%s error_type=%s",
+                        bp.detector,
+                        type(exc).__name__,
+                    )
+                    detected_lines = ()
+                for line_no in detected_lines:
                     _record_issue(found, seen, _build_issue(bp, line_no, lines, code))
                 continue
 
@@ -1667,6 +1735,8 @@ def run_suggestions(code: str, language: str) -> dict:
     Returns:
         Suggestion results including score, grade, and recommendations.
     """
+    code = _require_code(code)
+    language = _require_language(language)
     suggestions: list[dict] = []
     lines = code.splitlines()
     non_blank = [line for line in lines if line.strip()]
@@ -1877,6 +1947,8 @@ def run_explanation(code: str, language: str) -> dict:
     Returns:
         A structured explanation summary with key insights.
     """
+    code = _require_code(code)
+    language = _require_language(language)
     lines = code.splitlines()
     non_blank = [line for line in lines if line.strip()]
     complexity = estimate_complexity(code)
@@ -1969,6 +2041,8 @@ def debug_code(code: str, language: str = "Python") -> DebugResult:
     Produces `Issue` objects for syntax errors, division by zero, out-of-range
     constant indexes and simple type-mismatch additions.
     """
+    code = _require_code(code)
+    _require_language(language)
     issues: list[Issue] = []
 
     try:
@@ -1983,6 +2057,12 @@ def debug_code(code: str, language: str = "Python") -> DebugResult:
             )
         )
         return DebugResult(issues=issues, summary="Syntax error detected")
+    except (RecursionError, MemoryError, ValueError) as exc:
+        logger.warning(
+            "debug_code_parse_failed error_type=%s",
+            type(exc).__name__,
+        )
+        return DebugResult(issues=issues, summary="Unable to parse source AST cleanly")
 
     # Track simple assignments to infer literal container lengths
     container_lengths: dict[str, int] = {}
@@ -2092,11 +2172,11 @@ def debug_code(code: str, language: str = "Python") -> DebugResult:
 
 
 # ── Combined ───────────────────────────────────────────────────────────────────
-def _build_debugging_report(code: str, raw_issues: list[dict]) -> dict:
+def build_debugging_report(code: str, raw_issues: list[dict]) -> dict:
     """Summarize raw issue findings into the standard debugging response block."""
-    errors = sum(1 for i in raw_issues if i["severity"] == "error")
-    warnings = sum(1 for i in raw_issues if i["severity"] == "warning")
-    infos = sum(1 for i in raw_issues if i["severity"] == "info")
+    errors = sum(1 for i in raw_issues if i.get("severity") == "error")
+    warnings = sum(1 for i in raw_issues if i.get("severity") == "warning")
+    infos = sum(1 for i in raw_issues if i.get("severity") == "info")
     summary = (
         f"Found {len(raw_issues)} issue(s): {errors} error(s), {warnings} warning(s), {infos} info."
         if raw_issues
@@ -2124,13 +2204,12 @@ def full_analysis(code: str, language_hint: str | None = None) -> dict:
     Returns:
         Combined explanation, debugging, and suggestion analysis results.
     """
-    if not isinstance(code, str):
-        raise ValueError("code must be a string.")
+    code = _require_code(code)
     language_hint = _normalize_language_hint(language_hint)
     t0 = time.perf_counter()
     language = detect_language(code, language_hint)
     explanation = run_explanation(code, language)
-    debugging = _build_debugging_report(code, run_bug_detection(code, language))
+    debugging = build_debugging_report(code, run_bug_detection(code, language))
     sugg = run_suggestions(code, language)
     elapsed_ms = (time.perf_counter() - t0) * 1000
 
@@ -2256,7 +2335,10 @@ async def hybrid_analysis(code: str, language_hint: str | None = None) -> dict:
         base["mode"] = "degraded"
         return base
     except Exception as exc:  # noqa: BLE001 — never crash /analyze on LLM errors
-        logger.warning("hybrid_analysis_unexpected_error detail=%s", str(exc))
+        logger.warning(
+            "hybrid_analysis_unexpected_error error_type=%s",
+            type(exc).__name__,
+        )
         base["mode"] = "degraded"
         return base
     if not isinstance(llm_result, dict):

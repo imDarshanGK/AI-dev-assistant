@@ -98,6 +98,10 @@ jobs:
         working-directory: frontend
         run: npm run lint
 
+      - name: Run static tests
+        working-directory: frontend
+        run: npm run test:static
+
   secret-scan:
     name: Secret Scan
     runs-on: ubuntu-latest

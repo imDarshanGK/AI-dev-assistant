@@ -1,0 +1,37 @@
+name: Feature request
+description: Suggest a user-focused improvement or capability.
+title: "[Feature] "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: "Please describe the user problem first. Do not include secrets or private user data."
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem should this solve?
+      description: Who is affected, and what are they trying to accomplish?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe a focused approach. Alternatives are welcome.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: What other approaches might address the problem?
+    validations:
+      required: false
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Examples, links, or mockups that help explain the request.
+    validations:
+      required: false

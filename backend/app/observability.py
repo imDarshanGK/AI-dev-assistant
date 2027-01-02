@@ -85,6 +85,12 @@ _LATENCY_BUCKETS_SECONDS: tuple[float, ...] = (
     10.0,
     30.0,
 )
+SUBSCRIBE_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_subscribe_operation_duration_seconds",
+    "it keeps track of the time taken by subscribe and unsubscribe operation",
+    labelnames=("operation", "result"),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
 
 REQUESTS_TOTAL = Counter(
     "qyverixai_http_requests_total",
@@ -279,6 +285,32 @@ PRESENCE_SEND_FAILURES_TOTAL = Counter(
     "Failed presence update deliveries to individual WebSockets.",
 )
 
+SHARE_OPERATIONS_TOTAL = Counter(
+    "qyverixai_share_operations_total",
+    "Total number of share router operations, labelled by operation and result.",
+    labelnames=("operation", "result"),
+)
+
+SHARE_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_share_operation_duration_seconds",
+    "Latency of share router operations in seconds, labelled by operation.",
+    labelnames=("operation",),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+
+AST_ANALYZER_OPERATIONS_TOTAL = Counter(
+    "qyverixai_ast_analyzer_operations_total",
+    "Total number of AST analyzer operations executed, labelled by operation and status.",
+    labelnames=("operation", "status"),
+)
+
+AST_ANALYZER_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_ast_analyzer_operation_duration_seconds",
+    "Latency of AST analyzer operations in seconds, labelled by operation.",
+    labelnames=("operation",),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+
 SUBSCRIBE_ATTEMPTS_TOTAL = Counter(
     "qyverixai_subscribe_attempts_total",
     "Total number of subscription attempts, labelled by result.",
@@ -341,6 +373,43 @@ AUTH_OPERATION_DURATION_SECONDS = Histogram(
     buckets=_LATENCY_BUCKETS_SECONDS,
 )
 
+AI_PROVIDER_REQUESTS_TOTAL = Counter(
+    "qyverixai_ai_provider_requests_total",
+    "Total number of AI provider LLM requests processed, labelled by provider and status.",
+    labelnames=("provider", "status"),
+)
+
+AI_PROVIDER_REQUEST_DURATION_SECONDS = Histogram(
+    "qyverixai_ai_provider_request_duration_seconds",
+    "Latency of AI provider LLM requests in seconds, labelled by provider.",
+    labelnames=("provider",),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+
+LLM_PROVIDER_REQUEST_DURATION_SECONDS = Histogram(
+    "qyverixai_llm_provider_request_duration_seconds",
+    "Duration of individual LLM provider HTTP attempts in seconds.",
+    labelnames=("provider",),
+    buckets=(0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 15.0, 20.0, 30.0, 60.0, 120.0),
+)
+
+
+@contextmanager
+def observe_llm_provider_latency(provider: str) -> Iterator[None]:
+    """Record provider request duration, including failed attempts."""
+    if not metrics_enabled():
+        yield
+        return
+
+    started = time.perf_counter()
+    try:
+        yield
+    finally:
+        LLM_PROVIDER_REQUEST_DURATION_SECONDS.labels(provider=provider).observe(
+            time.perf_counter() - started
+        )
+
+
 LLM_PROVIDER_RETRIES_TOTAL = Counter(
     "qyverixai_llm_provider_retries_total",
     "Total number of LLM provider call retries, labelled by provider and failure type.",
@@ -364,6 +433,19 @@ LLM_ANALYSIS_RETRIES_TOTAL = Counter(
     "qyverixai_llm_analysis_retries_total",
     "Total number of LLM structured analysis retries, labelled by operation.",
     labelnames=("operation",),
+)
+
+CHAT_OPERATIONS_TOTAL = Counter(
+    "qyverixai_chat_operations_total",
+    "Total number of chat router requests, labelled by endpoint, mode, and outcome.",
+    labelnames=("endpoint", "mode", "outcome"),
+)
+
+CHAT_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_chat_operation_duration_seconds",
+    "Latency of chat router operations in seconds, labelled by endpoint and mode.",
+    labelnames=("endpoint", "mode"),
+    buckets=_LATENCY_BUCKETS_SECONDS,
 )
 
 
@@ -633,4 +715,43 @@ UPLOAD_FILE_SIZE_BYTES = Histogram(
     "qyverixai_upload_file_size_bytes",
     "Size in bytes of uploaded files submitted for validation.",
     buckets=(1024, 10240, 102400, 524288, 1048576, 5242880, 10485760),
+)
+
+FILE_VALIDATOR_OPERATIONS_TOTAL = Counter(
+    "qyverixai_file_validator_operations_total",
+    "Total number of file validator service operations, labelled by operation and outcome.",
+    labelnames=("operation", "outcome"),
+)
+
+FILE_VALIDATOR_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_file_validator_operation_duration_seconds",
+    "Latency of file validator service operations in seconds, labelled by operation.",
+    labelnames=("operation",),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+
+HEALTH_CHECK_OPERATIONS_TOTAL = Counter(
+    "qyverixai_health_check_operations_total",
+    "Total number of health router probe checks, labelled by probe and status.",
+    labelnames=("probe", "status"),
+)
+
+HEALTH_CHECK_DURATION_SECONDS = Histogram(
+    "qyverixai_health_check_duration_seconds",
+    "Latency of health router probe checks in seconds, labelled by probe.",
+    labelnames=("probe",),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+
+LINE_UTILS_OPERATIONS_TOTAL = Counter(
+    "qyverixai_line_utils_operations_total",
+    "Total number of line utils service operations executed, labelled by operation and status.",
+    labelnames=("operation", "status"),
+)
+
+LINE_UTILS_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_line_utils_operation_duration_seconds",
+    "Latency of line utils service operations in seconds, labelled by operation.",
+    labelnames=("operation",),
+    buckets=_LATENCY_BUCKETS_SECONDS,
 )

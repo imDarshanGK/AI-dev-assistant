@@ -22,16 +22,63 @@ unchanged for backward compatibility with anything already pointing at them.
 
 from __future__ import annotations
 
+import logging
 import time
+from collections.abc import Callable
+from typing import TypeVar
 
 from fastapi import APIRouter, Response, status
 from sqlalchemy import text
 
 from ..database import engine
 from ..logging_config import get_effective_levels
+from ..observability import (
+    HEALTH_CHECK_DURATION_SECONDS,
+    HEALTH_CHECK_OPERATIONS_TOTAL,
+    metrics_enabled,
+)
 from ..schemas import LivenessResponse, ReadinessResponse
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/healthz", tags=["System"])
+_T = TypeVar("_T")
+
+
+def _record_health_probe(
+    probe: str,
+    probe_status: str,
+    duration_seconds: float,
+    *,
+    error_type: str | None = None,
+) -> None:
+    """Emit health probe metrics (respecting METRICS_ENABLED) and low-noise logs."""
+    duration_ms = duration_seconds * 1000.0
+    if probe_status == "degraded":
+        logger.warning(
+            "health_probe_degraded probe=%s dependency=database error_type=%s duration_ms=%.2f",
+            probe,
+            error_type or "unknown",
+            duration_ms,
+        )
+    else:
+        logger.debug(
+            "health_probe_completed probe=%s status=%s duration_ms=%.2f",
+            probe,
+            probe_status,
+            duration_ms,
+        )
+
+    if metrics_enabled():
+        HEALTH_CHECK_OPERATIONS_TOTAL.labels(probe=probe, status=probe_status).inc()
+        HEALTH_CHECK_DURATION_SECONDS.labels(probe=probe).observe(duration_seconds)
+
+
+def _observe_health_probe(probe: str, action: Callable[[], _T]) -> _T:
+    """Run a probe action, record timing/metrics/logs on return, and propagate errors."""
+    started = time.perf_counter()
+    result = action()
+    _record_health_probe(probe, "ok", time.perf_counter() - started)
+    return result
 
 
 # ── Liveness ──────────────────────────────────────────────────────────────────
@@ -45,7 +92,7 @@ router = APIRouter(prefix="/healthz", tags=["System"])
     ),
 )
 async def liveness() -> LivenessResponse:
-    return LivenessResponse(status="ok")
+    return _observe_health_probe("live", lambda: LivenessResponse(status="ok"))
 
 
 # ── Readiness ─────────────────────────────────────────────────────────────────
@@ -79,18 +126,17 @@ def _check_database(timeout_seconds: float = 2.0) -> tuple[bool, str | None, flo
     without itself 500'ing.
     """
     start = time.perf_counter()
+    ok = False
+    error: str | None = None
     try:
         # ``connect`` will respect the engine's pool timeout; we rely on that
         # plus the SELECT 1 to be the cheapest possible round-trip.
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))
-        return True, None, (time.perf_counter() - start) * 1000.0
+        ok = True
     except Exception as exc:  # noqa: BLE001 — we genuinely want every failure mode.
-        return (
-            False,
-            _sanitize_db_error(exc),
-            (time.perf_counter() - start) * 1000.0,
-        )
+        error = _sanitize_db_error(exc)
+    return ok, error, (time.perf_counter() - start) * 1000.0
 
 
 @router.get(
@@ -110,6 +156,7 @@ def _check_database(timeout_seconds: float = 2.0) -> tuple[bool, str | None, flo
     },
 )
 async def readiness(response: Response) -> ReadinessResponse:
+    started = time.perf_counter()
     db_ok, db_error, db_elapsed_ms = _check_database()
 
     checks = {
@@ -121,11 +168,25 @@ async def readiness(response: Response) -> ReadinessResponse:
     }
 
     overall_ok = all(check["ok"] for check in checks.values())
+    probe_status = "ok" if overall_ok else "degraded"
+    error_type: str | None = None
     if not overall_ok:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        error_type = (
+            db_error.split(":", 1)[0].strip()
+            if isinstance(db_error, str) and ":" in db_error
+            else "database_check_failed"
+        )
+
+    _record_health_probe(
+        "ready",
+        probe_status,
+        time.perf_counter() - started,
+        error_type=error_type,
+    )
 
     return ReadinessResponse(
-        status="ok" if overall_ok else "degraded",
+        status=probe_status,
         checks=checks,
     )
 
@@ -145,4 +206,4 @@ async def readiness(response: Response) -> ReadinessResponse:
     include_in_schema=False,
 )
 async def log_levels() -> dict[str, str]:
-    return get_effective_levels()
+    return _observe_health_probe("log_levels", get_effective_levels)
