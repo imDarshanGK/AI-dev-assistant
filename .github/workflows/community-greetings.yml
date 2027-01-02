@@ -19,7 +19,7 @@ jobs:
     steps:
       # This workflow intentionally does not check out or execute PR code.
       - name: Post a deduplicated community message
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const isIssue = context.eventName === 'issues';
