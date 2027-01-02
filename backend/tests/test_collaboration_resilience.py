@@ -13,6 +13,7 @@ from app.routers.collaboration import (
 )
 from fastapi import WebSocket, WebSocketDisconnect
 from fastapi.testclient import TestClient
+from prometheus_client import REGISTRY
 
 client = TestClient(app_main.app)
 
@@ -268,3 +269,61 @@ def test_reconnect_over_live_socket_keeps_both_until_one_dies():
         # Second one left, first gets the shrunken presence and keeps working.
         assert [u["name"] for u in first.receive_json()["users"]] == ["Sam"]
         _assert_still_usable(first)
+
+
+def _presence_metric(suffix):
+    value = REGISTRY.get_sample_value(f"qyverixai_collaboration_{suffix}")
+    assert value is not None
+    return value
+
+
+@pytest.mark.asyncio
+async def test_presence_metrics_follow_membership_and_failed_joins():
+    connections = _presence_metric("active_connections")
+    rooms = _presence_metric("active_rooms")
+    broadcasts = _presence_metric("presence_broadcast_duration_seconds_count")
+
+    with pytest.raises(OSError):
+        await manager.connect("broken", FakeSocket(OSError()), "Alice")
+    assert _presence_metric("active_connections") == connections
+    assert _presence_metric("active_rooms") == rooms
+
+    first = await manager.connect("one", FakeSocket(), "Alice")
+    second = await manager.connect("one", FakeSocket(), "Bob")
+    await manager.connect("two", FakeSocket(), "Carol")
+    assert _presence_metric("active_connections") == connections + 3
+    assert _presence_metric("active_rooms") == rooms + 2
+    assert (
+        _presence_metric("presence_broadcast_duration_seconds_count") == broadcasts + 3
+    )
+
+    await manager.disconnect("one", first)
+    assert (
+        _presence_metric("presence_broadcast_duration_seconds_count") == broadcasts + 4
+    )
+    await manager.disconnect("one", first)
+    assert _presence_metric("active_connections") == connections + 2
+    assert _presence_metric("active_rooms") == rooms + 2
+    await manager.disconnect("one", second)
+    assert _presence_metric("active_rooms") == rooms + 1
+    manager.reset()
+    assert _presence_metric("active_connections") == connections
+    assert _presence_metric("active_rooms") == rooms
+
+
+@pytest.mark.asyncio
+async def test_presence_failures_only_count_failed_presence_deliveries():
+    failures = _presence_metric("presence_send_failures_total")
+    connections = _presence_metric("active_connections")
+    dead = FakeSocket()
+    await manager.connect("room", dead, "Alice")
+    dead.error = OSError()
+    survivor = FakeSocket()
+    await manager.connect("room", survivor, "Bob")
+    assert _presence_metric("presence_send_failures_total") == failures + 1
+    assert _presence_metric("active_connections") == connections + 1
+
+    survivor.error = OSError()
+    await manager.broadcast("room", {"type": "code_update"})
+    assert _presence_metric("presence_send_failures_total") == failures + 1
+    assert _presence_metric("active_connections") == connections

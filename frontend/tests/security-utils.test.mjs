@@ -77,10 +77,117 @@ describe('safePriorityClass / safeSeverityClass / safeCssToken', () => {
   });
 });
 
+describe('safeHistoryId', () => {
+  it('accepts valid positive numeric IDs', () => {
+    assert.equal(SEC.safeHistoryId(42), 42);
+    assert.equal(SEC.safeHistoryId('42'), 42);
+    assert.equal(SEC.safeHistoryId(2.5), 2.5);
+  });
+
+  it('rejects invalid or non-positive IDs', () => {
+    assert.equal(SEC.safeHistoryId(0), null);
+    assert.equal(SEC.safeHistoryId(-5), null);
+    assert.equal(SEC.safeHistoryId('abc'), null);
+    assert.equal(SEC.safeHistoryId(Infinity), null);
+    assert.equal(SEC.safeHistoryId(NaN), null);
+  });
+});
+
+describe('createStoredEntry', () => {
+  it('creates an entry with sanitized code and normalized preview', () => {
+    const entry = SEC.createStoredEntry({
+      code: 'a\x00b\x1b[31mc',
+      result: null,
+      lang: 'JavaScript',
+      ts: '12:00',
+      preview: 'line one\nline two',
+    });
+
+    assert.equal(entry.code, 'abc');
+    assert.equal(entry.result, null);
+    assert.equal(entry.lang, 'JavaScript');
+    assert.equal(entry.ts, '12:00');
+    assert.equal(entry.preview, 'line one line two');
+    assert.equal(typeof entry.id, 'number');
+  });
+
+  it('enforces stored entry field length limits', () => {
+    const entry = SEC.createStoredEntry({
+      code: 'print("hello")',
+      lang: 'L'.repeat(100),
+      ts: 'T'.repeat(100),
+      preview: 'P'.repeat(150),
+    });
+
+    assert.equal(entry.lang.length, 64);
+    assert.equal(entry.ts.length, 64);
+    assert.equal(entry.preview.length, 120);
+  });
+});
+
 describe('stored history normalization', () => {
   it('rejects string id injection payload', () => {
     const normalized = SEC.normalizeStoredEntry(STORED_HISTORY_ATTACK);
     assert.equal(normalized, null);
+  });
+
+  it('saves stored entries as JSON using the supplied storage key', () => {
+    const storage = {
+      data: {},
+      setItem(key, value) {
+        this.data[key] = value;
+      },
+    };
+
+    const entries = [{ id: 42, code: 'print("hello")' }];
+
+    SEC.saveStoredHistory('qyx_history', entries, storage);
+
+    assert.equal(
+      storage.data.qyx_history,
+      JSON.stringify(entries)
+    );
+    assert.deepEqual(JSON.parse(storage.data.qyx_history), entries);
+  });
+
+  it('propagates storage write errors', () => {
+    const storage = {
+      setItem() {
+        throw new Error('Storage unavailable');
+      },
+    };
+
+    assert.throws(
+      () => SEC.saveStoredHistory('qyx_history', [], storage),
+      /Storage unavailable/
+    );
+  });
+
+  it('removes unexpected properties from stored entries', () => {
+    const normalized = SEC.normalizeStoredEntry({
+      id: 42,
+      code: 'print("hello")',
+      lang: 'Python',
+      ts: '12:00',
+      preview: 'print hello',
+      unexpected: '<script>alert(1)</script>',
+    });
+
+    assert.ok(normalized);
+    assert.equal('unexpected' in normalized, false);
+  });
+
+  it('enforces stored history field length limits', () => {
+    const normalized = SEC.normalizeStoredEntry({
+      id: 42,
+      lang: 'L'.repeat(100),
+      ts: 'T'.repeat(100),
+      preview: 'P'.repeat(150),
+    });
+
+    assert.equal(normalized.lang.length, 64);
+    assert.equal(normalized.ts.length, 64);
+    assert.equal(normalized.preview.length, 120);
   });
 
   it('accepts valid numeric id entry', () => {
@@ -115,6 +222,81 @@ describe('stored history normalization', () => {
   });
 });
 
+describe('stable failure handling', () => {
+  const quiet = () => {};
+
+  it('maps known failures to stable codes and one response shape', () => {
+    const cases = [
+      [{ name: 'TimeoutError' }, 'TIMEOUT'],
+      [{ name: 'AbortError' }, 'TIMEOUT'],
+      [{ status: 504 }, 'TIMEOUT'],
+      [new TypeError('Failed to fetch'), 'NETWORK'],
+      [{ status: 429 }, 'RATE_LIMITED'],
+      [{ status: 402 }, 'RATE_LIMITED'],
+      [{ status: 503 }, 'PROVIDER_UNAVAILABLE'],
+      [{ status: 401 }, 'UNAUTHORIZED'],
+      [{ status: 404 }, 'NOT_FOUND'],
+      [{ status: 422 }, 'INVALID_REQUEST'],
+      [{ name: 'QuotaExceededError' }, 'STORAGE_FULL'],
+      [{ name: 'SecurityError' }, 'STORAGE_UNAVAILABLE'],
+      [new SyntaxError('bad json'), 'INVALID_DATA'],
+      [new Error('boom'), 'UNKNOWN'],
+      [null, 'UNKNOWN'],
+    ];
+    for (const [err, code] of cases) {
+      const out = SEC.toStableFailure(err, { logger: quiet });
+      assert.equal(out.code, code);
+      assert.equal(out.ok, false);
+      assert.equal(
+        JSON.stringify(Object.keys(out).sort()),
+        JSON.stringify(['code', 'message', 'ok', 'retryable']),
+      );
+    }
+  });
+
+  it('never exposes internal error text in the user message', () => {
+    const out = SEC.toStableFailure(new Error('SQLITE_ERROR at /srv/app/db.py line 9'), { logger: quiet });
+    assert.ok(!/sqlite|srv|line 9/i.test(out.message));
+  });
+
+  it('logs actionable details and tolerates a throwing logger', () => {
+    let logged;
+    SEC.toStableFailure(
+      { name: 'TimeoutError', status: 504, message: 'x'.repeat(500) },
+      { operation: 'analyze', logger: (entry) => { logged = entry; } },
+    );
+    assert.equal(logged.operation, 'analyze');
+    assert.equal(logged.code, 'TIMEOUT');
+    assert.equal(logged.status, 504);
+    assert.ok(logged.detail.length <= 200);
+    const out = SEC.toStableFailure(new Error('x'), { logger: () => { throw new Error('log'); } });
+    assert.equal(out.code, 'UNKNOWN');
+  });
+
+  it('trySaveStoredHistory returns ok or a stable failure instead of throwing', () => {
+    assert.equal(JSON.stringify(SEC.trySaveStoredHistory('k', [], { setItem() {} })), '{"ok":true}');
+    const full = {
+      setItem() {
+        const err = new Error('quota');
+        err.name = 'QuotaExceededError';
+        throw err;
+      },
+    };
+    const out = SEC.trySaveStoredHistory('k', [], full, { logger: quiet });
+    assert.equal(out.ok, false);
+    assert.equal(out.code, 'STORAGE_FULL');
+  });
+
+  it('loadStoredHistory returns an empty list and logs for corrupt or non-array data', () => {
+    const logs = [];
+    const logger = (entry) => logs.push(entry);
+    assert.equal(SEC.loadStoredHistory('k', { getItem: () => '{not json' }, { logger }).length, 0);
+    assert.equal(SEC.loadStoredHistory('k', { getItem: () => '{"a":1}' }, { logger }).length, 0);
+    assert.equal(logs.length, 2);
+    assert.ok(logs.every((entry) => entry.code === 'INVALID_DATA'));
+  });
+});
+
 describe('renderMarkdown', () => {
   for (const payload of XSS_PAYLOADS) {
     it(`does not emit executable HTML for: ${payload.slice(0, 35)}`, () => {
@@ -139,6 +321,18 @@ describe('buildStoredListItemHtml', () => {
     assertEscapedPayload(html, STORED_HISTORY_ATTACK.preview);
   });
 
+  it('escapes malicious language and timestamp values', () => {
+    const html = SEC.buildStoredListItemHtml({
+      id: 42,
+      lang: '<img src=x onerror=alert(1)>',
+      ts: '" onmouseover="alert(1)',
+      preview: 'safe preview',
+    });
+    assert.ok(!html.includes('<img'));
+    assert.ok(html.includes('&lt;img'));
+    assert.ok(html.includes('&quot; onmouseover=&quot;'));
+  });
+
   for (const payload of ALL_PAYLOADS) {
     it(`history HTML safe for payload in preview: ${payload.slice(0, 28)}`, () => {
       const html = SEC.buildStoredListItemHtml({
@@ -150,6 +344,80 @@ describe('buildStoredListItemHtml', () => {
       assertPlainTextHtml(html, 'history preview');
     });
   }
+});
+
+describe('bindStoredListNavigation', () => {
+  function createListElement() {
+    const listeners = {};
+    const item = {
+      dataset: { entryId: '42' },
+    };
+
+    return {
+      item,
+      addEventListener(type, handler) {
+        listeners[type] = handler;
+      },
+      contains(target) {
+        return target === item;
+      },
+      dispatch(type, event) {
+        listeners[type]?.(event);
+      },
+    };
+  }
+
+  it('loads an entry when clicked', () => {
+    const list = createListElement();
+    const loadedIds = [];
+
+    SEC.bindStoredListNavigation(list, (id) => loadedIds.push(id));
+
+    list.dispatch('click', {
+      target: { closest: () => list.item },
+    });
+
+    assert.deepEqual(loadedIds, [42]);
+  });
+
+  it('ignores invalid history IDs', () => {
+    const list = createListElement();
+    const loadedIds = [];
+    list.item.dataset.entryId = '<script>';
+
+    SEC.bindStoredListNavigation(list, (id) => loadedIds.push(id));
+
+    list.dispatch('click', {
+      target: { closest: () => list.item },
+    });
+
+    assert.deepEqual(loadedIds, []);
+  });
+
+  it('loads entries with Enter and Space keys', () => {
+    const list = createListElement();
+    const loadedIds = [];
+    let prevented = false;
+
+    SEC.bindStoredListNavigation(list, (id) => loadedIds.push(id));
+
+    list.dispatch('keydown', {
+      key: 'Enter',
+      target: { closest: () => list.item },
+      preventDefault() {},
+    });
+
+    list.dispatch('keydown', {
+      key: ' ',
+      target: { closest: () => list.item },
+      preventDefault() {
+        prevented = true;
+      },
+    });
+
+    assert.deepEqual(loadedIds, [42, 42]);
+    assert.equal(prevented, true);
+  });
 });
 
 describe('keyboard shortcuts', () => {

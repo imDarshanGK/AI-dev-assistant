@@ -3,6 +3,50 @@
 from __future__ import annotations
 
 import ast
+import logging
+import time
+from collections.abc import Callable
+from functools import wraps
+
+from ..observability import (
+    AST_ANALYSES_TOTAL,
+    AST_ANALYSIS_DURATION_SECONDS,
+    AST_ANALYZER_OPERATION_DURATION_SECONDS,
+    AST_ANALYZER_OPERATIONS_TOTAL,
+    metrics_enabled,
+)
+
+logger = logging.getLogger(__name__)
+
+
+def _observe_operation(operation: str):
+    """Record Prometheus count and duration metrics for an AST analyzer operation."""
+
+    def decorator(func):
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            if not metrics_enabled():
+                return func(*args, **kwargs)
+            start_time = time.perf_counter()
+            status = "success"
+            try:
+                return func(*args, **kwargs)
+            except Exception:
+                status = "error"
+                raise
+            finally:
+                duration = time.perf_counter() - start_time
+                AST_ANALYZER_OPERATION_DURATION_SECONDS.labels(
+                    operation=operation
+                ).observe(duration)
+                AST_ANALYZER_OPERATIONS_TOTAL.labels(
+                    operation=operation, status=status
+                ).inc()
+
+        return wrapper
+
+    return decorator
+
 
 _PYTHON_BUILTINS = frozenset(
     {
@@ -86,15 +130,23 @@ _MUTABLE_TYPES = (ast.List, ast.Dict, ast.Set)
 
 
 def _issue(
-    type_: str, description: str, suggestion: str, severity: str, line: int
+    type_: str,
+    description: str,
+    suggestion: str,
+    severity: str,
+    line: int,
+    snippet: str | None = None,
 ) -> dict:
-    return {
+    issue = {
         "type": type_,
         "description": description,
         "suggestion": suggestion,
         "severity": severity,
         "line": line,
     }
+    if snippet is not None:
+        issue.update(snippet=snippet, code_context="")
+    return issue
 
 
 class PythonASTAnalyzer:
@@ -114,11 +166,11 @@ class PythonASTAnalyzer:
             handler = getattr(self, f"visit_{type(node).__name__}", None)
             if handler is not None:
                 handler(node)
+            self._check_unreachable(node)
             pending.extend(reversed(list(ast.iter_child_nodes(node))))
 
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
         self._check_mutable_defaults(node)
-        self._check_unreachable_code(node)
 
     visit_AsyncFunctionDef = visit_FunctionDef
 
@@ -176,26 +228,17 @@ class PythonASTAnalyzer:
                 )
                 break
 
-    def _check_unreachable_code(self, node: ast.FunctionDef) -> None:
-        for block in [node.body] + [h.body for h in getattr(node, "handlers", [])]:
-            self._check_block_for_unreachable(block)
-
-    def _check_block_for_unreachable(self, stmts: list[ast.stmt]) -> None:
-        for i, stmt in enumerate(stmts):
-            if isinstance(stmt, (ast.Return, ast.Raise)) and i + 1 < len(stmts):
-                next_stmt = stmts[i + 1]
-                if not isinstance(next_stmt, (ast.Return, ast.Raise)):
-                    self.issues.append(
-                        _issue(
-                            "Unreachable Code",
-                            f"Code after `{'return' if isinstance(stmt, ast.Return) else 'raise'}` "
-                            f"on line {stmt.lineno} is unreachable.",
-                            "Remove the dead code after the terminating statement.",
-                            "warning",
-                            next_stmt.lineno,
-                        )
-                    )
-                break
+    def _check_unreachable(self, node: ast.AST) -> None:
+        for term, dead in _unreachable_statements(node):
+            self.issues.append(
+                _issue(
+                    "Unreachable Code",
+                    f"Code after `{type(term).__name__.lower()}` on line {term.lineno} is unreachable.",
+                    "Remove the dead code after the terminating statement.",
+                    "warning",
+                    dead.lineno,
+                )
+            )
 
 
 def _split_top_level_statements(source: str) -> list[tuple[str, int]]:
@@ -263,6 +306,33 @@ def _split_top_level_statements(source: str) -> list[tuple[str, int]]:
     return chunks
 
 
+def _parse_source_with_mode(source: str) -> tuple[list[ast.AST], bool]:
+    """Parse source into ASTs, returning ``(trees, degraded)``."""
+    try:
+        return [ast.parse(source)], False
+    except (RecursionError, MemoryError, ValueError) as exc:
+        logger.warning(
+            "ast_parse_degraded error_type=%s source_chars=%d",
+            type(exc).__name__,
+            len(source),
+        )
+    trees: list[ast.AST] = []
+    skipped = 0
+    for chunk, start_line in _split_top_level_statements(source):
+        try:
+            tree = ast.parse(chunk)
+        except (SyntaxError, RecursionError, MemoryError, ValueError):
+            skipped += 1
+            continue
+        ast.increment_lineno(tree, start_line - 1)
+        trees.append(tree)
+    if skipped:
+        logger.debug(
+            "ast_parse_degraded_chunks parsed=%d skipped=%d", len(trees), skipped
+        )
+    return trees, True
+
+
 def _parse_source(source: str) -> list[ast.AST]:
     """Parse source into a list of ASTs, degrading gracefully.
 
@@ -273,44 +343,97 @@ def _parse_source(source: str) -> list[ast.AST]:
     the file are still reported. A SyntaxError is re-raised: invalid code
     is not something to degrade around.
     """
-    try:
-        return [ast.parse(source)]
-    except (RecursionError, MemoryError, ValueError):
-        pass
-    trees: list[ast.AST] = []
-    for chunk, start_line in _split_top_level_statements(source):
-        try:
-            tree = ast.parse(chunk)
-        except (SyntaxError, RecursionError, MemoryError, ValueError):
-            continue
-        ast.increment_lineno(tree, start_line - 1)
-        trees.append(tree)
+    trees, _ = _parse_source_with_mode(source)
     return trees
 
 
+def _run_ast_entrypoint(
+    entrypoint: str,
+    code: str,
+    runner: Callable[[list[ast.AST]], list[dict]],
+    *,
+    handle_syntax_error: bool,
+) -> list[dict]:
+    start = time.perf_counter()
+    outcome = "success"
+    issue_count = 0
+    try:
+        try:
+            trees, degraded = _parse_source_with_mode(code)
+        except SyntaxError as exc:
+            outcome = "syntax_error"
+            logger.debug(
+                "ast_analysis_syntax_error entrypoint=%s line=%s",
+                entrypoint,
+                exc.lineno or 1,
+            )
+            if not handle_syntax_error:
+                raise
+            issues = [
+                _issue(
+                    "Syntax Error",
+                    f"Python syntax error: {exc.msg}",
+                    "Fix the syntax error before running further analysis.",
+                    "error",
+                    exc.lineno or 1,
+                )
+            ]
+            issue_count = len(issues)
+            return issues
+
+        if degraded:
+            outcome = "degraded_parse"
+        issues = runner(trees)
+        issue_count = len(issues)
+        return issues
+    except SyntaxError:
+        raise
+    except Exception as exc:
+        outcome = "error"
+        logger.error(
+            "ast_analysis_failed entrypoint=%s error_type=%s duration_ms=%.2f",
+            entrypoint,
+            type(exc).__name__,
+            (time.perf_counter() - start) * 1000,
+        )
+        raise
+    finally:
+        elapsed = time.perf_counter() - start
+        if outcome != "error":
+            logger.debug(
+                "ast_analysis_completed entrypoint=%s outcome=%s issues=%d "
+                "duration_ms=%.2f source_chars=%d",
+                entrypoint,
+                outcome,
+                issue_count,
+                elapsed * 1000,
+                len(code),
+            )
+        if metrics_enabled():
+            AST_ANALYSES_TOTAL.labels(entrypoint=entrypoint, outcome=outcome).inc()
+            AST_ANALYSIS_DURATION_SECONDS.labels(entrypoint=entrypoint).observe(elapsed)
+
+
+@_observe_operation("analyze_python_ast")
 def analyze_python_ast(code: str) -> list[dict]:
     """Parse and analyze Python source code using the AST.
 
     Returns a list of issue dicts. If the code has a syntax error,
     returns a single issue describing it instead of crashing.
     """
-    try:
-        trees = _parse_source(code)
-    except SyntaxError as exc:
-        return [
-            _issue(
-                "Syntax Error",
-                f"Python syntax error: {exc.msg}",
-                "Fix the syntax error before running further analysis.",
-                "error",
-                exc.lineno or 1,
-            )
-        ]
 
-    analyzer = PythonASTAnalyzer()
-    for tree in trees:
-        analyzer.visit(tree)
-    return analyzer.issues
+    def _visit_trees(trees: list[ast.AST]) -> list[dict]:
+        analyzer = PythonASTAnalyzer()
+        for tree in trees:
+            analyzer.visit(tree)
+        return analyzer.issues
+
+    return _run_ast_entrypoint(
+        "analyze_python_ast",
+        code,
+        _visit_trees,
+        handle_syntax_error=True,
+    )
 
 
 def _get_snippet(code: str, line: int) -> str:
@@ -320,44 +443,35 @@ def _get_snippet(code: str, line: int) -> str:
     return ""
 
 
-def _make_issue(type, line, description, suggestion, severity, snippet):
-    return {
-        "type": type,
-        "line": line,
-        "description": description,
-        "suggestion": suggestion,
-        "severity": severity,
-        "snippet": snippet,
-        "code_context": "",
-    }
+def _unreachable_statements(node):
+    """Yield (terminal, dead) pairs from the statement lists directly on `node`."""
+    terminal = (ast.Return, ast.Raise, ast.Break, ast.Continue)
+    for _field, value in ast.iter_fields(node):
+        if not isinstance(value, list) or not all(
+            isinstance(v, ast.stmt) for v in value
+        ):
+            continue
+        term = None
+        for stmt in value:
+            if term is not None:
+                yield term, stmt
+            if isinstance(stmt, terminal):
+                term = stmt
 
 
 def detect_unreachable_code(tree, code):
-    issues = []
-    terminal = (ast.Return, ast.Raise, ast.Break, ast.Continue)
-
-    for node in ast.walk(tree):
-        for field, value in ast.iter_fields(node):
-            if not isinstance(value, list):
-                continue
-            if not all(isinstance(v, ast.stmt) for v in value):
-                continue
-            terminal_line = None
-            for stmt in value:
-                if terminal_line and hasattr(stmt, "lineno"):
-                    issues.append(
-                        _make_issue(
-                            "Unreachable Code",
-                            stmt.lineno,
-                            f"Code after terminal statement on line {terminal_line} can never run.",
-                            "Remove the unreachable code or fix the control flow.",
-                            "warning",
-                            _get_snippet(code, stmt.lineno),
-                        )
-                    )
-                if isinstance(stmt, terminal):
-                    terminal_line = getattr(stmt, "lineno", None)
-    return issues
+    return [
+        _issue(
+            "Unreachable Code",
+            f"Code after terminal statement on line {term.lineno} can never run.",
+            "Remove the unreachable code or fix the control flow.",
+            "warning",
+            dead.lineno,
+            snippet=_get_snippet(code, dead.lineno),
+        )
+        for node in ast.walk(tree)
+        for term, dead in _unreachable_statements(node)
+    ]
 
 
 def detect_unused_imports(tree, code):
@@ -390,13 +504,13 @@ def detect_unused_imports(tree, code):
     for name, line in imports:
         if name not in used:
             issues.append(
-                _make_issue(
+                _issue(
                     "Unused Import",
-                    line,
                     f"'{name}' is imported but never used.",
                     "Remove the unused import.",
                     "warning",
-                    _get_snippet(code, line),
+                    line,
+                    snippet=_get_snippet(code, line),
                 )
             )
     return issues
@@ -423,13 +537,13 @@ def detect_unused_arguments(tree, code):
         for param in params:
             if param not in body_names:
                 issues.append(
-                    _make_issue(
+                    _issue(
                         "Unused Argument",
-                        node.lineno,
                         f"Parameter '{param}' in '{node.name}' is never used.",
                         f"Remove '{param}' or prefix with '_' if intentionally unused.",
                         "info",
-                        _get_snippet(code, node.lineno),
+                        node.lineno,
+                        snippet=_get_snippet(code, node.lineno),
                     )
                 )
 
@@ -467,13 +581,13 @@ def detect_too_many_returns(tree, code):
 
         if count >= 4:
             issues.append(
-                _make_issue(
+                _issue(
                     "Too Many Returns",
-                    node.lineno,
                     f"'{node.name}' has {count} return statements — hard to follow. Ideally should have less than 4 return statements.",
                     "Refactor into smaller functions or use early returns consistently.",
                     "info",
-                    _get_snippet(code, node.lineno),
+                    node.lineno,
+                    snippet=_get_snippet(code, node.lineno),
                 )
             )
 
@@ -493,13 +607,13 @@ def detect_deep_nesting(tree, code):
             depth += 1
             if depth > 3:
                 issues.append(
-                    _make_issue(
+                    _issue(
                         "Deep Nesting",
-                        node.lineno,
                         f"Nesting depth {depth} exceeds the recommended maximum of 3.",
                         "Extract nested logic into separate functions.",
                         "warning",
-                        _get_snippet(code, node.lineno),
+                        node.lineno,
+                        snippet=_get_snippet(code, node.lineno),
                     )
                 )
         pending.extend(
@@ -508,14 +622,22 @@ def detect_deep_nesting(tree, code):
     return issues
 
 
+@_observe_operation("analyze")
 def analyze(source: str) -> list[dict]:
-    trees = _parse_source(source)
-    issues = []
-    for tree in trees:
-        issues += detect_unreachable_code(tree, source)
-        issues += detect_unused_imports(tree, source)
-        issues += detect_unused_arguments(tree, source)
-        issues += detect_too_many_returns(tree, source)
-        issues += detect_deep_nesting(tree, source)
-    issues.sort(key=lambda i: i["line"])
-    return issues
+    def _collect_issues(trees: list[ast.AST]) -> list[dict]:
+        issues = []
+        for tree in trees:
+            issues += detect_unreachable_code(tree, source)
+            issues += detect_unused_imports(tree, source)
+            issues += detect_unused_arguments(tree, source)
+            issues += detect_too_many_returns(tree, source)
+            issues += detect_deep_nesting(tree, source)
+        issues.sort(key=lambda i: i["line"])
+        return issues
+
+    return _run_ast_entrypoint(
+        "analyze",
+        source,
+        _collect_issues,
+        handle_syntax_error=False,
+    )

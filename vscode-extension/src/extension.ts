@@ -60,18 +60,193 @@ interface AnalyzeResponse {
 }
 
 // ---------------------------------------------------------------------------
+// Settings persistence (globalState & workspaceState)
+// ---------------------------------------------------------------------------
+
+export const DEFAULT_API_URL = 'https://qyverixai.onrender.com';
+export const DEFAULT_TIMEOUT_S = 30;
+
+export const STORAGE_KEYS = {
+  globalSettings: 'qyverixai.settings.global',
+  workspaceSettings: 'qyverixai.settings.workspace',
+} as const;
+
+export interface PersistedSettings {
+  apiUrl?: string;
+  timeout?: number;
+}
+
+export interface EffectiveSettings {
+  apiUrl: string;
+  timeout: number;
+}
+
+let cachedGlobalSettings: PersistedSettings = {};
+let cachedWorkspaceSettings: PersistedSettings = {};
+
+export function normalizeApiUrl(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim().replace(/\/+$/, '');
+  if (!trimmed) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return undefined;
+    }
+    return trimmed;
+  } catch {
+    return undefined;
+  }
+}
+
+export function normalizeTimeout(value: unknown): number | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+    return undefined;
+  }
+  return value;
+}
+
+export function sanitizePersistedSettings(raw: unknown): PersistedSettings {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return {};
+  }
+  const record = raw as Record<string, unknown>;
+  const settings: PersistedSettings = {};
+  const apiUrl = normalizeApiUrl(record.apiUrl);
+  const timeout = normalizeTimeout(record.timeout);
+  if (apiUrl !== undefined) settings.apiUrl = apiUrl;
+  if (timeout !== undefined) settings.timeout = timeout;
+  return settings;
+}
+
+function settingsEqual(a: PersistedSettings, b: PersistedSettings): boolean {
+  return a.apiUrl === b.apiUrl && a.timeout === b.timeout;
+}
+
+function readInspectValue<T>(
+  cfg: vscode.WorkspaceConfiguration,
+  key: 'apiUrl' | 'timeout',
+): { globalValue?: T; workspaceValue?: T; workspaceFolderValue?: T } {
+  const inspected = typeof cfg.inspect === 'function' ? cfg.inspect<T>(key) : undefined;
+  return {
+    globalValue: inspected?.globalValue,
+    workspaceValue: inspected?.workspaceValue,
+    workspaceFolderValue: inspected?.workspaceFolderValue,
+  };
+}
+
+export function restorePersistedSettings(context: vscode.ExtensionContext): EffectiveSettings {
+  cachedGlobalSettings = sanitizePersistedSettings(
+    context.globalState.get(STORAGE_KEYS.globalSettings),
+  );
+  cachedWorkspaceSettings = sanitizePersistedSettings(
+    context.workspaceState.get(STORAGE_KEYS.workspaceSettings),
+  );
+  return getEffectiveSettings();
+}
+
+export async function syncSettingsFromConfiguration(
+  context: vscode.ExtensionContext,
+  options?: { clearMissing?: boolean; outputChannel?: vscode.OutputChannel },
+): Promise<EffectiveSettings> {
+  const clearMissing = options?.clearMissing ?? false;
+  const outputChannel = options?.outputChannel;
+  const cfg = vscode.workspace.getConfiguration('qyverixai');
+
+  const apiUrlInspect = readInspectValue<string>(cfg, 'apiUrl');
+  const timeoutInspect = readInspectValue<number>(cfg, 'timeout');
+
+  const nextGlobal: PersistedSettings = { ...cachedGlobalSettings };
+  const nextWorkspace: PersistedSettings = { ...cachedWorkspaceSettings };
+
+  const globalApiUrl = normalizeApiUrl(apiUrlInspect.globalValue);
+  if (globalApiUrl !== undefined) {
+    nextGlobal.apiUrl = globalApiUrl;
+  } else if (clearMissing && apiUrlInspect.globalValue === undefined) {
+    delete nextGlobal.apiUrl;
+  }
+
+  const globalTimeout = normalizeTimeout(timeoutInspect.globalValue);
+  if (globalTimeout !== undefined) {
+    nextGlobal.timeout = globalTimeout;
+  } else if (clearMissing && timeoutInspect.globalValue === undefined) {
+    delete nextGlobal.timeout;
+  }
+
+  const rawWorkspaceApiUrl = apiUrlInspect.workspaceFolderValue ?? apiUrlInspect.workspaceValue;
+  const workspaceApiUrl = normalizeApiUrl(rawWorkspaceApiUrl);
+  if (workspaceApiUrl !== undefined) {
+    nextWorkspace.apiUrl = workspaceApiUrl;
+  } else if (clearMissing && rawWorkspaceApiUrl === undefined) {
+    delete nextWorkspace.apiUrl;
+  }
+
+  const rawWorkspaceTimeout = timeoutInspect.workspaceFolderValue ?? timeoutInspect.workspaceValue;
+  const workspaceTimeout = normalizeTimeout(rawWorkspaceTimeout);
+  if (workspaceTimeout !== undefined) {
+    nextWorkspace.timeout = workspaceTimeout;
+  } else if (clearMissing && rawWorkspaceTimeout === undefined) {
+    delete nextWorkspace.timeout;
+  }
+
+  const writes: PromiseLike<void>[] = [];
+  if (!settingsEqual(cachedGlobalSettings, nextGlobal)) {
+    cachedGlobalSettings = nextGlobal;
+    writes.push(context.globalState.update(STORAGE_KEYS.globalSettings, nextGlobal));
+  }
+  if (!settingsEqual(cachedWorkspaceSettings, nextWorkspace)) {
+    cachedWorkspaceSettings = nextWorkspace;
+    writes.push(context.workspaceState.update(STORAGE_KEYS.workspaceSettings, nextWorkspace));
+  }
+
+  if (writes.length > 0) {
+    try {
+      await Promise.all(writes);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      outputChannel?.appendLine(`Failed to persist settings: ${message}`);
+    }
+  }
+
+  return getEffectiveSettings();
+}
+
+export function getEffectiveSettings(): EffectiveSettings {
+  const cfg = vscode.workspace.getConfiguration('qyverixai');
+  const apiUrlInspect = readInspectValue<string>(cfg, 'apiUrl');
+  const timeoutInspect = readInspectValue<number>(cfg, 'timeout');
+
+  const apiUrl =
+    normalizeApiUrl(apiUrlInspect.workspaceFolderValue) ??
+    normalizeApiUrl(apiUrlInspect.workspaceValue) ??
+    cachedWorkspaceSettings.apiUrl ??
+    normalizeApiUrl(apiUrlInspect.globalValue) ??
+    cachedGlobalSettings.apiUrl ??
+    DEFAULT_API_URL;
+
+  const timeout =
+    normalizeTimeout(timeoutInspect.workspaceFolderValue) ??
+    normalizeTimeout(timeoutInspect.workspaceValue) ??
+    cachedWorkspaceSettings.timeout ??
+    normalizeTimeout(timeoutInspect.globalValue) ??
+    cachedGlobalSettings.timeout ??
+    DEFAULT_TIMEOUT_S;
+
+  return { apiUrl, timeout };
+}
+
+// ---------------------------------------------------------------------------
 // Diagnostics collection shared across commands
 // ---------------------------------------------------------------------------
 
-let diagnosticCollection: vscode.DiagnosticCollection;
+let diagnosticCollection!: vscode.DiagnosticCollection;
 
 // ---------------------------------------------------------------------------
 // HTTP helper
 // ---------------------------------------------------------------------------
 
 function postToApi<T>(endpoint: string, body: object, timeoutS: number): Promise<T> {
-  const cfg = vscode.workspace.getConfiguration('qyverixai');
-  const baseUrl = cfg.get<string>('apiUrl', 'https://qyverixai.onrender.com').replace(/\/+$/, '');
+  const baseUrl = getEffectiveSettings().apiUrl;
   const url = `${baseUrl}${endpoint}`;
 
   return new Promise<T>((resolve, reject) => {
@@ -382,7 +557,7 @@ async function handleAnalyze(): Promise<void> {
   panel.webview.html = loadingHtml('Analyzing code...');
 
   const lang = editor.document.languageId;
-  const timeout = vscode.workspace.getConfiguration('qyverixai').get<number>('timeout', 30);
+  const timeout = getEffectiveSettings().timeout;
 
   try {
     const res = await postToApi<AnalyzeResponse>('/analyze/', { code, language: lang }, timeout);
@@ -415,7 +590,7 @@ async function handleDebug(): Promise<void> {
   panel.webview.html = loadingHtml('Debugging code...');
 
   const lang = editor.document.languageId;
-  const timeout = vscode.workspace.getConfiguration('qyverixai').get<number>('timeout', 30);
+  const timeout = getEffectiveSettings().timeout;
 
   try {
     const res = await postToApi<DebuggingResponse>('/debugging/', { code, language: lang }, timeout);
@@ -452,7 +627,7 @@ async function handleExplain(): Promise<void> {
   panel.webview.html = loadingHtml('Generating explanation...');
 
   const lang = editor.document.languageId;
-  const timeout = vscode.workspace.getConfiguration('qyverixai').get<number>('timeout', 30);
+  const timeout = getEffectiveSettings().timeout;
 
   try {
     const res = await postToApi<ExplanationResponse>('/explanation/', { code, language: lang }, timeout);
@@ -480,7 +655,7 @@ async function handleSuggest(): Promise<void> {
   panel.webview.html = loadingHtml('Generating suggestions...');
 
   const lang = editor.document.languageId;
-  const timeout = vscode.workspace.getConfiguration('qyverixai').get<number>('timeout', 30);
+  const timeout = getEffectiveSettings().timeout;
 
   try {
     const res = await postToApi<SuggestionsResponse>('/suggestions/', { code, language: lang }, timeout);
@@ -578,22 +753,81 @@ function renderDebugHtml(res: DebuggingResponse): string {
 
 // ---------------------------------------------------------------------------
 // Activation
-// ---------------------------------------------------------------------------
+// VS Code activates this extension when one of its contributed commands is invoked.
+// Keep startup work lightweight: do not perform API requests or eager initialization here.
 
-export function activate(context: vscode.ExtensionContext) {
-  diagnosticCollection = vscode.languages.createDiagnosticCollection('qyverixai');
-  context.subscriptions.push(diagnosticCollection);
+export function activate(context: vscode.ExtensionContext): void {
+  const activationStartedAt = Date.now();
+  const outputChannel = vscode.window.createOutputChannel('QyverixAI');
 
-  context.subscriptions.push(
-    vscode.commands.registerCommand('qyverixai.analyze', handleAnalyze),
-    vscode.commands.registerCommand('qyverixai.debug', handleDebug),
-    vscode.commands.registerCommand('qyverixai.explain', handleExplain),
-    vscode.commands.registerCommand('qyverixai.suggest', handleSuggest),
-    vscode.commands.registerCommand('qyverixai.clearDiagnostics', handleClearDiagnostics),
-    vscode.commands.registerCommand('qyverixai.openSettings', handleOpenSettings),
-  );
-}
+  context.subscriptions.push(outputChannel);
+  outputChannel.appendLine('Activating QyverixAI extension...');
 
-export function deactivate() {
-  if (diagnosticCollection) diagnosticCollection.dispose();
+  const activationDisposables: vscode.Disposable[] = [];
+
+  try {
+    restorePersistedSettings(context);
+    void syncSettingsFromConfiguration(context, { clearMissing: false, outputChannel });
+
+    if (typeof vscode.workspace.onDidChangeConfiguration === 'function') {
+      activationDisposables.push(
+        vscode.workspace.onDidChangeConfiguration((event) => {
+          if (event.affectsConfiguration('qyverixai')) {
+            void syncSettingsFromConfiguration(context, { clearMissing: true, outputChannel });
+          }
+        }),
+      );
+    }
+
+    diagnosticCollection = vscode.languages.createDiagnosticCollection('qyverixai');
+    activationDisposables.push(diagnosticCollection);
+
+    activationDisposables.push(
+      vscode.commands.registerCommand('qyverixai.analyze', handleAnalyze),
+    );
+    activationDisposables.push(
+      vscode.commands.registerCommand('qyverixai.debug', handleDebug),
+    );
+    activationDisposables.push(
+      vscode.commands.registerCommand('qyverixai.explain', handleExplain),
+    );
+    activationDisposables.push(
+      vscode.commands.registerCommand('qyverixai.suggest', handleSuggest),
+    );
+    activationDisposables.push(
+      vscode.commands.registerCommand('qyverixai.clearDiagnostics', handleClearDiagnostics),
+    );
+    activationDisposables.push(
+      vscode.commands.registerCommand('qyverixai.openSettings', handleOpenSettings),
+    );
+
+    context.subscriptions.push(...activationDisposables);
+
+    const activationTime = Date.now() - activationStartedAt;
+    outputChannel.appendLine(
+      `QyverixAI extension activated successfully in ${activationTime} ms.`,
+    );
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+
+    for (const disposable of activationDisposables.reverse()) {
+      try {
+        disposable.dispose();
+      } catch (disposeError: unknown) {
+        outputChannel.appendLine(
+          `Cleanup failed: ${
+            disposeError instanceof Error ? disposeError.message : String(disposeError)
+          }`,
+        );
+      }
+    }
+
+    outputChannel.appendLine(`Extension activation failed: ${message}`);
+    outputChannel.show(true);
+    void vscode.window.showErrorMessage(
+      `QyverixAI failed to activate: ${message}. See the QyverixAI output channel for details.`,
+    );
+
+    throw error;
+  }
 }

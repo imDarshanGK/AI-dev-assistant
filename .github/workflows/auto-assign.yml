@@ -1,0 +1,35 @@
+
+name: Issue self-assign
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  issues: write
+
+jobs:
+  assign:
+    if: false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const { issue, comment } = context.payload;
+            const user = comment.user.login;
+            const base = { ...context.repo, issue_number: issue.number };
+            const say = (body) => github.rest.issues.createComment({ ...base, body });
+
+            if (comment.body === '/unassign') {
+              return github.rest.issues.removeAssignees({ ...base, assignees: [user] });
+            }
+
+            if (issue.assignees.length) return say(`@${user} this issue already has an assignee.`);
+
+            const open = await github.rest.issues.listForRepo({ ...context.repo, assignee: user, state: 'open' });
+
+            if (open.data.length >= 3) return say(`@${user} you already have 3 open issues. Finish one first.`);
+
+            await github.rest.issues.addAssignees({ ...base, assignees: [user] });
+            await say(`Assigned to @${user}. Comment /unassign to release it.`);

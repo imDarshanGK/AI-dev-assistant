@@ -56,6 +56,6 @@ assert.match(
 
 assert.match(
   indexHtml,
-  /id="favList"[\s\S]*?<div class="list-empty" data-i18n="empty_favorites">No favorites saved yet\.<\/div>/,
+  /id="favList"[\s\S]*?<div class="list-empty" data-i18n="empty_favorites">Analyze code, then select the star to save a favorite\.<\/div>/,
   'Favorites panel should surface its empty state'
 );

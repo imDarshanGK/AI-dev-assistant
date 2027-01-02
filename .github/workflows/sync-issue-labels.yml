@@ -1,0 +1,75 @@
+
+name: Sync Issue Labels to PR
+
+on:
+  pull_request_target:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: write
+
+jobs:
+  sync-labels:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Copy labels from referenced issues
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const pr = context.payload.pull_request;
+
+            const body = pr.body || '';
+
+            // Find issue references such as Fixes #365, Closes #365, Resolves #365
+            const regex = /\b(?:fix(?:es)?|close[sd]?|resolve[sd]?)\s+#(\d+)\b/gi;
+
+            const issueNumbers = [
+              ...new Set(
+                [...body.matchAll(regex)].map(match => Number(match[1]))
+              )
+            ];
+
+            if (!issueNumbers.length) {
+              core.info('No referenced issues found.');
+              return;
+            }
+
+            const labels = new Set();
+
+            for (const issueNumber of issueNumbers) {
+              const issue = await github.rest.issues.get({
+                owner,
+                repo,
+                issue_number: issueNumber,
+              });
+
+              // Ignore references that point to pull requests.
+              if (issue.data.pull_request) {
+                core.info(`#${issueNumber} is a pull request, not an issue.`);
+                continue;
+              }
+
+              for (const label of issue.data.labels) {
+                if (typeof label.name === 'string') {
+                  labels.add(label.name);
+                }
+              }
+            }
+
+            if (!labels.size) {
+              core.info('Referenced issues have no labels.');
+              return;
+            }
+
+            await github.rest.issues.addLabels({
+              owner,
+              repo,
+              issue_number: pr.number,
+              labels: [...labels],
+            });
+
+            core.info(`Added labels to PR #${pr.number}: ${[...labels].join(', ')}`);

@@ -15,16 +15,20 @@ to an LLM (like OpenAI or Groq) for deeper insights.
 
 ```mermaid
 flowchart TD
-    A[User - Browser] -->|Pastes code + clicks Analyze| B[Vanilla JS Frontend\nindex.html]
+    A[User - Browser] -->|Pastes code or uploads ZIP| B[Static Frontend\nindex.html + CSS/JS assets]
     B -->|HTTP POST /analyze/| C[FastAPI Backend\nPort 8000]
     C --> D{Analysis Mode}
-    D -->|Rule-based| E[Rule Engine\ncode_assistant.py\n65+ patterns · 7 languages]
+    D -->|Rule-based| E[Rule Engine\ncode_assistant.py]
     D -->|LLM mode| F[AI Provider Layer\nai_provider.py]
     F --> G[OpenAI / Groq / Ollama]
     E --> H[Response JSON]
+    E -->|Detected import names| K[NVD CVE lookup]
+    K --> H
+    B -->|Explicit click: package coordinates only| L[OSV.dev batch lookup]
+    L -->|Advisories or explicit service error| B
     G --> H
     H -->|Returns results| B
-    C <--> I[PostgreSQL Database\nAuth · Share links · History]
+    C <--> I[SQLAlchemy Database\nSQLite default · configurable URL]
     C --> J[Docker / Render\nDeployment]
 ```
 
@@ -42,10 +46,11 @@ flowchart TD
 ## Layers Explained
 
 ### 1. Frontend
-- **File:** `frontend/index.html`
-- Plain HTML + Vanilla JavaScript (no framework)
+- **Entry point:** `frontend/index.html`
+- Plain HTML + Vanilla JavaScript (no framework), with linked CSS and JavaScript assets
 - Sends code to backend via `fetch()` API
 - Renders results: Plain-English breakdown, suggestions, code fixes
+- The Community section requests profiles through the backend `/github/contributors` proxy, which paginates GitHub's commit-contributor endpoint, caches results server-side, and sorts profiles alphabetically without contribution ranking.
 
 ### 2. FastAPI Backend
 - **File:** `main.py`
@@ -55,8 +60,9 @@ flowchart TD
 
 ### 3. Rule-Based Engine
 - **File:** `code_assistant.py`
-- 65+ pattern rules across 7 languages (Python, JavaScript, TypeScript, Java, C++, PHP, Rust)
-- Fast, offline, no API key needed
+- Rule-based checks and Python AST analysis; no LLM API key is required
+- Best-effort CVE enrichment can send detected package names (not source code) to NVD; the lookup can return broad matches because imports do not identify installed versions
+- Dependency inventory also supports a separate, user-triggered OSV.dev lookup (`POST /analyze/dependencies/audit`) for exact npm/PyPI versions. It sends package name, version, and ecosystem only, and reports OSV failures as unavailable rather than a clean audit.
 - Detects common bugs, anti-patterns, and style issues
 
 ### 4. LLM Abstraction Layer
@@ -66,9 +72,8 @@ flowchart TD
 - Provides deeper analysis and natural language explanations
 
 ### 5. Database
-- **Technology:** PostgreSQL
+- **Technology:** SQLAlchemy, SQLite by default; PostgreSQL can be selected with `DATABASE_URL`
 - Stores user auth, share links, and analysis history
-- Used only when auth/sharing features are enabled
 
 ### 6. Deployment
 - Supports **Docker** (via `Dockerfile`)
@@ -89,6 +94,10 @@ flowchart TD
 - Manages WebSocket rooms, session state, live code sync, cursor presence, and comments
 - Enables real-time multi-user collaboration over `/ws/{session_id}`
 
+### 10. Community automation
+- `.github/workflows/community-greetings.yml` uses GitHub search to post a deduplicated welcome when no earlier issue/PR of that type is found for the author, and thanks contributors after merges. Search may be eventually consistent; the greeting does not claim complete contributor history. It does not check out or execute PR code.
+- `.github/workflows/stale.yml` applies a stale label and requests an update; it does not automatically close issues or PRs due to inactivity.
+
 ---
 
 ## Key Files for New Contributors
@@ -98,7 +107,7 @@ flowchart TD
 | `main.py` | FastAPI app entry point |
 | `code_assistant.py` | Rule-based analysis engine |
 | `ai_provider.py` | LLM provider abstraction |
-| `frontend/index.html` | Entire frontend UI |
+| `frontend/index.html` | Frontend entry point |
 | `requirements.txt` | Python dependencies |
 | `Dockerfile` | Container setup |
 | `ast_analyzer.py` | Deep Python AST analysis |
@@ -106,6 +115,7 @@ flowchart TD
 | `sanitize.py` | Input sanitization for code and language hints |
 | `token_denylist.py` | JWT logout revocation store |
 | `collaboration.py` | WebSocket room state and live collaboration |
+| `sbom.py` | Dependency manifest parsing and CycloneDX output |
 | `middleware.py` | Request middleware for auth, security, and observability |
 | `observability.py` | Metrics, logging, and health instrumentation |
 | `README.md` | Setup and usage guide |
@@ -118,7 +128,7 @@ flowchart TD
 |---|---|---|
 | Speed | Fast | Slower |
 | Requires API key | No | Yes |
-| Works offline | Yes | No |
+| Core rule-based results need an LLM provider | No | Yes |
 | Analysis depth | Pattern matching | Deep reasoning |
 | Languages supported | 7 | Any |
 

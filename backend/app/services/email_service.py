@@ -105,6 +105,11 @@ def _average_score(scores: list[int]) -> float | None:
     return round(sum(scores) / len(scores), 1) if scores else None
 
 
+def _average_score(scores: list[int]) -> float | None:
+    """Return the rounded mean score, or None when the list is empty."""
+    return round(sum(scores) / len(scores), 1) if scores else None
+
+
 def _most_common_bug(issues: list[dict]) -> str | None:
     """Return the most frequent bug type from a list of debug issues."""
     types = [

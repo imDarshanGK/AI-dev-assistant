@@ -1,0 +1,88 @@
+/* ── ONBOARDING TOUR ───────────────────────────── */
+
+.onboarding-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  background: rgba(0, 0, 0, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.onboarding-dialog {
+  width: 100%;
+  max-width: 420px;
+  padding: 24px;
+  border-radius: 14px;
+  background: var(--bg2);
+  border: 1px solid var(--border2);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-family: var(--font-ui);
+}
+
+.onboarding-dialog h2 {
+  font-size: 1.3rem;
+  margin-bottom: 12px;
+}
+
+.onboarding-dialog p {
+  color: var(--text2);
+  line-height: 1.6;
+  margin-bottom: 20px;
+}
+
+.onboarding-progress {
+  font-size: 0.8rem;
+  color: var(--text3);
+  margin-bottom: 12px;
+}
+
+.onboarding-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.onboarding-actions button {
+  padding: 9px 16px;
+  border-radius: 8px;
+  border: 1px solid var(--border2);
+  cursor: pointer;
+  font: inherit;
+}
+
+.onboarding-next {
+  background: var(--accent);
+  color: white;
+  border-color: transparent !important;
+}
+
+.onboarding-skip {
+  background: transparent;
+  color: var(--text2);
+}
+
+.onboarding-highlight {
+  outline: 3px solid var(--accent) !important;
+  outline-offset: 5px;
+  border-radius: 6px;
+}
+
+@media (max-width: 480px) {
+  .onboarding-dialog {
+    padding: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onboarding-overlay *,
+  .onboarding-overlay *::before,
+  .onboarding-overlay *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
