@@ -716,3 +716,16 @@ HEALTH_CHECK_DURATION_SECONDS = Histogram(
     labelnames=("probe",),
     buckets=_LATENCY_BUCKETS_SECONDS,
 )
+
+LINE_UTILS_OPERATIONS_TOTAL = Counter(
+    "qyverixai_line_utils_operations_total",
+    "Total number of line utils service operations executed, labelled by operation and status.",
+    labelnames=("operation", "status"),
+)
+
+LINE_UTILS_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_line_utils_operation_duration_seconds",
+    "Latency of line utils service operations in seconds, labelled by operation.",
+    labelnames=("operation",),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
