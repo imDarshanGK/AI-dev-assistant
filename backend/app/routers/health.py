@@ -22,7 +22,9 @@ unchanged for backward compatibility with anything already pointing at them.
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import sqlite3
 import time
 from collections.abc import Callable
 from typing import TypeVar
@@ -38,6 +40,7 @@ from ..observability import (
     metrics_enabled,
 )
 from ..schemas import LivenessResponse, ReadinessResponse
+from ..services import database as history_db
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/healthz", tags=["System"])
@@ -50,13 +53,15 @@ def _record_health_probe(
     duration_seconds: float,
     *,
     error_type: str | None = None,
+    dependency: str = "database",
 ) -> None:
     """Emit health probe metrics (respecting METRICS_ENABLED) and low-noise logs."""
     duration_ms = duration_seconds * 1000.0
     if probe_status == "degraded":
         logger.warning(
-            "health_probe_degraded probe=%s dependency=database error_type=%s duration_ms=%.2f",
+            "health_probe_degraded probe=%s dependency=%s error_type=%s duration_ms=%.2f",
             probe,
+            dependency,
             error_type or "unknown",
             duration_ms,
         )
@@ -139,6 +144,58 @@ def _check_database(timeout_seconds: float = 2.0) -> tuple[bool, str | None, flo
     return ok, error, (time.perf_counter() - start) * 1000.0
 
 
+def _check_history_db() -> tuple[bool, str | None, float]:
+    """Run SELECT 1 against the SQLite history store (HISTORY_DB_PATH).
+
+    History is kept in a separate SQLite file from the main database, so the
+    main check alone can report ready while history reads and writes fail.
+    Returns ``(ok, error_message, elapsed_ms)`` like ``_check_database``.
+    """
+    start = time.perf_counter()
+    try:
+        conn = sqlite3.connect(history_db.DB_PATH, timeout=2.0)
+        try:
+            conn.execute("SELECT 1")
+        finally:
+            conn.close()
+        return True, None, (time.perf_counter() - start) * 1000.0
+    except Exception as exc:  # noqa: BLE001 — report every failure mode.
+        return (
+            False,
+            _sanitize_db_error(exc),
+            (time.perf_counter() - start) * 1000.0,
+        )
+
+
+# Upper bound on how long a single dependency check may take before readiness
+# gives up on it. Probes run on a short interval, so a hung connection must fail
+# the check quickly rather than stall the probe.
+_CHECK_TIMEOUT_SECONDS = 2.0
+
+CheckResult = tuple[bool, str | None, float]
+
+
+async def _run_check(check: Callable[[], CheckResult]) -> CheckResult:
+    """Run a blocking check in a worker thread, bounded by a timeout.
+
+    The checks use blocking drivers (SQLAlchemy and sqlite3), so running them
+    directly in the async handler would block the event loop while they wait.
+    On timeout the worker thread is left to finish on its own; the probe reports
+    the check as failed straight away.
+    """
+    start = time.perf_counter()
+    try:
+        return await asyncio.wait_for(
+            asyncio.to_thread(check), timeout=_CHECK_TIMEOUT_SECONDS
+        )
+    except TimeoutError:
+        return (
+            False,
+            f"TimeoutError: check did not finish within {_CHECK_TIMEOUT_SECONDS:g}s",
+            (time.perf_counter() - start) * 1000.0,
+        )
+
+
 @router.get(
     "/ready",
     response_model=ReadinessResponse,
@@ -157,25 +214,40 @@ def _check_database(timeout_seconds: float = 2.0) -> tuple[bool, str | None, flo
 )
 async def readiness(response: Response) -> ReadinessResponse:
     started = time.perf_counter()
-    db_ok, db_error, db_elapsed_ms = _check_database()
+    # Run both checks concurrently so the probe takes as long as the slowest
+    # check rather than the sum of all of them.
+    (db_ok, db_error, db_elapsed_ms), (
+        history_ok,
+        history_error,
+        history_elapsed_ms,
+    ) = await asyncio.gather(_run_check(_check_database), _run_check(_check_history_db))
 
     checks = {
         "database": {
             "ok": db_ok,
             "elapsed_ms": round(db_elapsed_ms, 2),
             **({"error": db_error} if db_error else {}),
-        }
+        },
+        "history_db": {
+            "ok": history_ok,
+            "elapsed_ms": round(history_elapsed_ms, 2),
+            **({"error": history_error} if history_error else {}),
+        },
     }
 
     overall_ok = all(check["ok"] for check in checks.values())
     probe_status = "ok" if overall_ok else "degraded"
     error_type: str | None = None
+    failed = next(
+        (name for name, check in checks.items() if not check["ok"]), "database"
+    )
     if not overall_ok:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        failed_error = checks[failed].get("error")
         error_type = (
-            db_error.split(":", 1)[0].strip()
-            if isinstance(db_error, str) and ":" in db_error
-            else "database_check_failed"
+            failed_error.split(":", 1)[0].strip()
+            if isinstance(failed_error, str) and ":" in failed_error
+            else f"{failed}_check_failed"
         )
 
     _record_health_probe(
@@ -183,6 +255,7 @@ async def readiness(response: Response) -> ReadinessResponse:
         probe_status,
         time.perf_counter() - started,
         error_type=error_type,
+        dependency=failed,
     )
 
     return ReadinessResponse(
