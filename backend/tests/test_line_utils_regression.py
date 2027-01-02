@@ -190,6 +190,45 @@ class TestFindUndocumentedLines:
         code = '"""Docstring"""\n\n* bullet\nvalue = 42\n'
         assert find_undocumented_lines(code) == [4]
 
+    @pytest.mark.parametrize(
+        "language, line",
+        [
+            ("Python", "total = 1  # running total"),
+            ("Python", "url = 'http://a.b/#c'  # link"),
+            ("JavaScript", "let a = 1; // first"),
+            ("JavaScript", "let b = /\\//; // a slash"),
+            ("TypeScript", "let c = `#${d}`; /* colour */"),
+            ("Java", "int i = 0; // index"),
+            ("PHP", "$a = 1; # one"),
+        ],
+    )
+    def test_trailing_comment_documents_its_own_line_only(self, language, line):
+        assert find_undocumented_lines(f"{line}\nnext_line()", language) == [2]
+
+    @pytest.mark.parametrize(
+        "language, code",
+        [
+            ("Python", "color = '#fff'"),
+            ("Python", 'text = "it\\"s # not a comment"'),
+            ("Python", "half = 7 // 2"),
+            ("JavaScript", 'const url = "https://example.com";'),
+            ("JavaScript", "const url = `https://example.com/*`;"),
+            ("JavaScript", "const re = /https?:\\/\\//;"),
+            ("JavaScript", "this.#count = 1;"),
+        ],
+    )
+    def test_comment_marker_that_is_not_a_comment(self, language, code):
+        assert find_undocumented_lines(code, language) == [1]
+
+    def test_comment_marker_inside_multiline_string(self):
+        code = 'text = """\nvalue # still text\n"""\nx = 1  # comment\n'
+        assert 2 in find_undocumented_lines(code)
+        assert 4 not in find_undocumented_lines(code)
+
+    def test_code_after_block_comment_is_checked_again(self):
+        code = "run(); /* starts here\nends here */ stop();\nlet a = 1;"
+        assert find_undocumented_lines(code, "JavaScript") == [2, 3]
+
 
 class TestIsCodeLine:
     def test_identifies_code_vs_non_code_lines(self):

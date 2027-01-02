@@ -175,10 +175,72 @@ def find_function_lines(code: str, language: str = "Python") -> list[dict]:
     return functions
 
 
+def _find_trailing_comment_lines(lines: list[str], language: str) -> set[int]:
+    """Find lines where a comment follows code.
+
+    Comment markers inside string literals are ignored. Strings and block
+    comments that span several lines are tracked from one line to the next.
+    """
+    hash_comments = language in ("Python", "PHP")
+    slash_comments = language != "Python"
+    if language == "Python":
+        quotes = ('"""', "'''", '"', "'")
+    elif language in ("JavaScript", "TypeScript"):
+        quotes = ('"', "'", "`")
+    else:
+        quotes = ('"""', '"', "'")
+
+    found = set()
+    closing = None  # What ends the string or block comment we are inside
+
+    for line_num, line in enumerate(lines, start=1):
+        has_code = False
+        idx = 0
+        while idx < len(line):
+            if closing:
+                if closing != "*/" and line[idx] == "\\":
+                    idx += 2
+                elif line.startswith(closing, idx):
+                    idx += len(closing)
+                    closing = None
+                else:
+                    idx += 1
+                continue
+
+            is_line_comment = (hash_comments and line[idx] == "#") or (
+                slash_comments and line.startswith("//", idx)
+            )
+            is_block_comment = slash_comments and line.startswith("/*", idx)
+            if is_line_comment or is_block_comment:
+                if has_code:
+                    found.add(line_num)
+                if is_line_comment:
+                    break
+                closing = "*/"
+                idx += 2
+                continue
+
+            quote = next((q for q in quotes if line.startswith(q, idx)), None)
+            if quote:
+                closing = quote
+                idx += len(quote)
+            else:
+                # A backslash also hides the next character, as in the regex /\//
+                idx += 2 if line[idx] == "\\" else 1
+            has_code = has_code or quote is not None or not line[idx - 1].isspace()
+
+        # A string in single or double quotes ends with its line
+        if closing in ('"', "'"):
+            closing = None
+
+    return found
+
+
 @_observe_operation("find_undocumented_lines")
-def find_undocumented_lines(code: str) -> list[int]:
+def find_undocumented_lines(code: str, language: str = "Python") -> list[int]:
     """Find code lines that lack documentation/comments."""
     lines = code.splitlines()
+    trailing_comments = _find_trailing_comment_lines(lines, language)
     undocumented = []
 
     for idx, line in enumerate(lines, start=1):
@@ -186,6 +248,10 @@ def find_undocumented_lines(code: str) -> list[int]:
 
         # Skip blank lines and pure comment lines
         if not stripped or stripped.startswith(("#", "//", "/*", "*", '"""', "'''")):
+            continue
+
+        # A comment after the code documents that line
+        if idx in trailing_comments:
             continue
 
         # Check if there's a comment within last 2 lines
