@@ -157,6 +157,15 @@ All notable changes to QyverixAI are documented in this file.
   soft-fail invalid FTS search queries to an empty result, and structured
   logging before re-raising unexpected SQLite failures.
 
+- Cross-origin browsers now see rate-limit responses. The rate limiter ran
+  outside the CORS middleware, so its `429` had no
+  `Access-Control-Allow-Origin` header and the frontend reported a network
+  failure instead of "Rate limit exceeded"; each preflight `OPTIONS` request
+  also used up one unit of quota, halving the limit for browser clients. CORS
+  is now the outermost middleware, and `Retry-After`, `X-RateLimit-*`,
+  `X-Process-Time-Ms`, `X-Cache` and `X-QyverixAI-Version` are listed in
+  `Access-Control-Expose-Headers` so scripts can read them.
+
 ### Security
 - Hardened authentication against token replay: access tokens now carry a
   unique `jti`, and revoked tokens (e.g. after logout) are rejected via a
