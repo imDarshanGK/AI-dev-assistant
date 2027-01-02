@@ -80,13 +80,16 @@ def redact(value: Any) -> Any:
     return value
 
 
-def _validate_non_empty_str(value: Any, field: str, max_length: int) -> str:
+def _validate_non_empty_str(
+    value: Any, field: str, max_length: int | None = None
+) -> str:
+    """Strip a required string and enforce a length limit when provided."""
     if not isinstance(value, str):
         raise ValueError(f"{field} must be a string")
     cleaned = value.strip()
     if not cleaned:
         raise ValueError(f"{field} must not be empty")
-    if len(cleaned) > max_length:
+    if max_length is not None and len(cleaned) > max_length:
         raise ValueError(f"{field} must be at most {max_length} characters")
     return cleaned
 
@@ -102,22 +105,13 @@ def _validate_target_id(target_id: str | int | None) -> str | None:
         return None
     if isinstance(target_id, bool) or not isinstance(target_id, (str, int)):
         raise ValueError("target_id must be a string or integer")
-    cleaned = str(target_id).strip()
-    if not cleaned:
-        raise ValueError("target_id must not be empty")
-    if len(cleaned) > MAX_TARGET_ID_LENGTH:
-        raise ValueError(f"target_id must be at most {MAX_TARGET_ID_LENGTH} characters")
-    return cleaned
+    return _validate_non_empty_str(str(target_id), "target_id", MAX_TARGET_ID_LENGTH)
 
 
 def _validate_ip_address(ip_address: str | None) -> str | None:
     if ip_address is None:
         return None
-    if not isinstance(ip_address, str):
-        raise ValueError("ip_address must be a string")
-    cleaned = ip_address.strip()
-    if not cleaned:
-        raise ValueError("ip_address must not be empty")
+    cleaned = _validate_non_empty_str(ip_address, "ip_address")
     if cleaned == "testclient":
         return cleaned
     try:

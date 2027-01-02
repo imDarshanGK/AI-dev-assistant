@@ -1,6 +1,7 @@
 """Validation tests for the audit logging service (#1296)."""
 
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
@@ -137,3 +138,78 @@ class TestRecordAuditValidation:
                 action="test",
                 details={"blob": "a" * (MAX_DETAILS_JSON_BYTES + 1)},
             )
+
+
+@pytest.mark.parametrize(
+    ("target_id", "ip_address", "expected_id", "expected_ip"),
+    [
+        (None, None, None, None),
+        (0, "  testclient  ", "0", "testclient"),
+        (
+            "  " + "x" * MAX_TARGET_ID_LENGTH + "  ",
+            " 203.0.113.10 ",
+            "x" * MAX_TARGET_ID_LENGTH,
+            "203.0.113.10",
+        ),
+        ("  user-7  ", " 2001:0db8:0:0::1 ", "user-7", "2001:db8::1"),
+    ],
+)
+def test_record_audit_preserves_normalized_fields(
+    target_id: str | int | None,
+    ip_address: str | None,
+    expected_id: str | None,
+    expected_ip: str | None,
+) -> None:
+    """Characterize normalization and transaction ownership before refactoring."""
+    db = _make_db()
+    entry = record_audit(
+        db,
+        actor=_make_actor(email="  admin@example.com  "),
+        action="  user.update  ",
+        target_type="  user  ",
+        target_id=target_id,
+        ip_address=ip_address,
+    )
+    assert entry.actor_email == "admin@example.com"
+    assert entry.action == "user.update"
+    assert entry.target_type == "user"
+    assert entry.target_id == expected_id
+    assert entry.ip_address == expected_ip
+    db.add.assert_called_once_with(entry)
+    db.flush.assert_called_once_with()
+    db.commit.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [
+        ({"target_id": True}, "target_id must be a string or integer"),
+        ({"target_id": 1.5}, "target_id must be a string or integer"),
+        ({"target_id": "  "}, "target_id must not be empty"),
+        (
+            {"target_id": "x" * (MAX_TARGET_ID_LENGTH + 1)},
+            f"target_id must be at most {MAX_TARGET_ID_LENGTH} characters",
+        ),
+        ({"ip_address": 123}, "ip_address must be a string"),
+        ({"ip_address": "  "}, "ip_address must not be empty"),
+        (
+            {"ip_address": "not-an-ip"},
+            "ip_address must be a valid IPv4 or IPv6 address",
+        ),
+        (
+            {"target_id": True, "ip_address": "not-an-ip"},
+            "target_id must be a string or integer",
+        ),
+    ],
+)
+def test_record_audit_preserves_validation_errors(
+    options: dict[str, Any], message: str
+) -> None:
+    """Keep exact field messages, validation order and zero writes on failure."""
+    db = _make_db()
+    with pytest.raises(ValueError) as error:
+        record_audit(db, actor=_make_actor(), action="user.update", **options)
+    assert str(error.value) == message
+    db.add.assert_not_called()
+    db.flush.assert_not_called()
+    db.commit.assert_not_called()
