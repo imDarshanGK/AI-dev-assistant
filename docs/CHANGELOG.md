@@ -151,6 +151,14 @@ All notable changes to QyverixAI are documented in this file.
   the account, both by that job and by `DELETE /admin/users/{id}`: they used
   to stay publicly readable, and on a database that enforces foreign keys
   (PostgreSQL) the leftover rows made the deletion fail.
+- Weekly digest: a stored history record whose result is not shaped like a
+  full analysis (a list, `null` sections from a single-mode run, a non-numeric
+  score) no longer raises and ends the job for every subscriber; such records
+  are read tolerantly and a failure for one subscriber is logged while the
+  rest are still sent. Values taken from stored results are HTML-escaped in
+  the email, the "Open QyverixAI" link follows `DIGEST_BASE_URL` instead of
+  always pointing at the hosted demo, and `SMTP_PORT=465` now connects with
+  implicit TLS instead of hanging until the timeout.
 
 ### Fixed
 - Improved database service error handling: safer idempotent schema migrations,

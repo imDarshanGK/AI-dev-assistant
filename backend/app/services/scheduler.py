@@ -150,6 +150,7 @@ def _send_weekly_digests() -> DigestRunResult:
                     "event=digest_failed reason=stats_error subscriber_id=%s", sub_id
                 )
                 failures["stats_error"] = failures.get("stats_error", 0) + 1
+                DIGEST_EMAILS_FAILED_TOTAL.inc()
                 continue
             if not stats:
                 skipped += 1
