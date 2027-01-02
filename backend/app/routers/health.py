@@ -53,13 +53,15 @@ def _record_health_probe(
     duration_seconds: float,
     *,
     error_type: str | None = None,
+    dependency: str = "database",
 ) -> None:
     """Emit health probe metrics (respecting METRICS_ENABLED) and low-noise logs."""
     duration_ms = duration_seconds * 1000.0
     if probe_status == "degraded":
         logger.warning(
-            "health_probe_degraded probe=%s dependency=database error_type=%s duration_ms=%.2f",
+            "health_probe_degraded probe=%s dependency=%s error_type=%s duration_ms=%.2f",
             probe,
+            dependency,
             error_type or "unknown",
             duration_ms,
         )
@@ -236,12 +238,16 @@ async def readiness(response: Response) -> ReadinessResponse:
     overall_ok = all(check["ok"] for check in checks.values())
     probe_status = "ok" if overall_ok else "degraded"
     error_type: str | None = None
+    failed = next(
+        (name for name, check in checks.items() if not check["ok"]), "database"
+    )
     if not overall_ok:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        failed_error = checks[failed].get("error")
         error_type = (
-            db_error.split(":", 1)[0].strip()
-            if isinstance(db_error, str) and ":" in db_error
-            else "database_check_failed"
+            failed_error.split(":", 1)[0].strip()
+            if isinstance(failed_error, str) and ":" in failed_error
+            else f"{failed}_check_failed"
         )
 
     _record_health_probe(
@@ -249,6 +255,7 @@ async def readiness(response: Response) -> ReadinessResponse:
         probe_status,
         time.perf_counter() - started,
         error_type=error_type,
+        dependency=failed,
     )
 
     return ReadinessResponse(

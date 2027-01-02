@@ -106,3 +106,21 @@ def test_health_metrics_respect_metrics_disabled(monkeypatch):
     assert res.status_code == 200
     assert _counter_value("live", "ok") == before
     assert _duration_count("live") == before_hist
+
+
+def test_readiness_degraded_log_names_the_history_db_when_it_fails(caplog):
+    def _broken_history_check():
+        return False, "OperationalError: unable to open database file", 0.1
+
+    with (
+        caplog.at_level(logging.WARNING, logger="app.routers.health"),
+        patch.object(health_router, "_check_history_db", _broken_history_check),
+    ):
+        res = client.get("/healthz/ready")
+
+    assert res.status_code == 503
+    assert any(
+        "health_probe_degraded probe=ready dependency=history_db error_type=OperationalError"
+        in r.message
+        for r in caplog.records
+    )
