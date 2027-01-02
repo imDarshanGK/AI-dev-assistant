@@ -1,5 +1,6 @@
 import logging
 import time
+from typing import NoReturn
 
 import jwt
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -59,24 +60,63 @@ def _db_unavailable(operation: str, exc: Exception) -> HTTPException:
     )
 
 
+def _normalize_email(email: str) -> str:
+    """Normalize an email address for case-insensitive user lookups."""
+    return email.lower().strip()
+
+
+def _find_user_by_email(
+    db: Session,
+    email: str,
+    *,
+    operation: str,
+    lookup_name: str,
+    start_time: float,
+) -> User | None:
+    """Look up a user by normalized email, mapping SQL errors to HTTP 503 metrics/logs."""
+    try:
+        return db.execute(select(User).where(User.email == email)).scalar_one_or_none()
+    except SQLAlchemyError as exc:
+        _record_auth_event(operation, "db_error", start_time)
+        raise _db_unavailable(lookup_name, exc) from exc
+
+
+def _raise_email_conflict(start_time: float) -> NoReturn:
+    """Record signup conflict metric/log and raise HTTP 409."""
+    _record_auth_event("signup", "conflict", start_time)
+    logger.warning("auth_signup_conflict")
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT, detail="Email already exists"
+    )
+
+
+def _issue_auth_response(
+    user: User,
+    *,
+    operation: str,
+    start_time: float,
+) -> AuthResponse:
+    """Create a JWT, emit success telemetry/logs, and build the AuthResponse."""
+    token = create_access_token(user.id)
+    _record_auth_event(operation, "success", start_time)
+    logger.info("auth_%s_success user_id=%s", operation, user.id)
+    return AuthResponse(access_token=token, user_id=user.id, email=user.email)
+
+
 @router.post("/signup", response_model=AuthResponse)
 def signup(payload: SignupRequest, db: Session = Depends(get_db)):
     start_time = time.perf_counter()
-    email = payload.email.lower().strip()
-    try:
-        existing = db.execute(
-            select(User).where(User.email == email)
-        ).scalar_one_or_none()
-    except SQLAlchemyError as exc:
-        _record_auth_event("signup", "db_error", start_time)
-        raise _db_unavailable("signup_lookup", exc) from exc
+    email = _normalize_email(payload.email)
+    existing = _find_user_by_email(
+        db,
+        email,
+        operation="signup",
+        lookup_name="signup_lookup",
+        start_time=start_time,
+    )
 
     if existing is not None:
-        _record_auth_event("signup", "conflict", start_time)
-        logger.warning("auth_signup_conflict")
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail="Email already exists"
-        )
+        _raise_email_conflict(start_time)
 
     user = User(
         email=email,
@@ -88,31 +128,29 @@ def signup(payload: SignupRequest, db: Session = Depends(get_db)):
         db.refresh(user)
     except IntegrityError as exc:
         db.rollback()
-        _record_auth_event("signup", "conflict", start_time)
-        logger.warning("auth_signup_conflict")
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail="Email already exists"
-        ) from exc
+        try:
+            _raise_email_conflict(start_time)
+        except HTTPException as conflict_exc:
+            raise conflict_exc from exc
     except SQLAlchemyError as exc:
         db.rollback()
         _record_auth_event("signup", "db_error", start_time)
         raise _db_unavailable("signup", exc) from exc
 
-    token = create_access_token(user.id)
-    _record_auth_event("signup", "success", start_time)
-    logger.info("auth_signup_success user_id=%s", user.id)
-    return AuthResponse(access_token=token, user_id=user.id, email=user.email)
+    return _issue_auth_response(user, operation="signup", start_time=start_time)
 
 
 @router.post("/login", response_model=AuthResponse)
 def login(payload: LoginRequest, db: Session = Depends(get_db)):
     start_time = time.perf_counter()
-    email = payload.email.lower().strip()
-    try:
-        user = db.execute(select(User).where(User.email == email)).scalar_one_or_none()
-    except SQLAlchemyError as exc:
-        _record_auth_event("login", "db_error", start_time)
-        raise _db_unavailable("login", exc) from exc
+    email = _normalize_email(payload.email)
+    user = _find_user_by_email(
+        db,
+        email,
+        operation="login",
+        lookup_name="login",
+        start_time=start_time,
+    )
 
     if (
         user is None
@@ -133,10 +171,7 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
             detail="Account is pending deletion",
         )
 
-    token = create_access_token(user.id)
-    _record_auth_event("login", "success", start_time)
-    logger.info("auth_login_success user_id=%s", user.id)
-    return AuthResponse(access_token=token, user_id=user.id, email=user.email)
+    return _issue_auth_response(user, operation="login", start_time=start_time)
 
 
 @router.get("/me", response_model=UserProfileResponse)
