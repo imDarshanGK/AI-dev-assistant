@@ -18,6 +18,8 @@ import httpx
 from fastapi import HTTPException
 
 from ..observability import (
+    AI_PROVIDER_REQUEST_DURATION_SECONDS,
+    AI_PROVIDER_REQUESTS_TOTAL,
     LLM_PROVIDER_RETRIES_TOTAL,
     metrics_enabled,
     observe_llm_provider_latency,
@@ -60,8 +62,25 @@ LLM_ENABLED = os.getenv("LLM_ENABLED", "false").lower() == "true"
 LLM_API_KEY = os.getenv("LLM_API_KEY", "")
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://api.openai.com/v1")
 LLM_MODEL = os.getenv("LLM_MODEL", "gpt-4o-mini")
-LLM_TIMEOUT = int(
-    _safe_float_env("LLM_TIMEOUT_SECONDS", 30.0, minimum=0.0, strict_positive=True)
+_DEFAULT_LLM_TIMEOUT_SECONDS = 30.0
+
+
+def _parse_timeout_seconds(
+    raw_value: object, default: float = _DEFAULT_LLM_TIMEOUT_SECONDS
+) -> float:
+    if raw_value is None:
+        return default
+    try:
+        value = float(raw_value)
+        if value <= 0 or value != value:
+            return default
+        return value
+    except (TypeError, ValueError):
+        return default
+
+
+LLM_TIMEOUT = _parse_timeout_seconds(
+    os.getenv("LLM_TIMEOUT_SECONDS"), _DEFAULT_LLM_TIMEOUT_SECONDS
 )
 LLM_MAX_RETRIES = _safe_int_env("LLM_MAX_RETRIES", 3, minimum=0)
 LLM_RETRY_BACKOFF = _safe_float_env("LLM_RETRY_BACKOFF", 1.0, minimum=0.0)
@@ -220,6 +239,21 @@ def _record_retry_metric(provider_name: str, failure_type: str) -> None:
         ).inc()
 
 
+def _record_request_metrics(
+    provider_name: str,
+    status: str,
+    duration_seconds: float | None = None,
+) -> None:
+    """Record AI provider request count and optional latency when metrics are enabled."""
+    if not metrics_enabled():
+        return
+    AI_PROVIDER_REQUESTS_TOTAL.labels(provider=provider_name, status=status).inc()
+    if duration_seconds is not None:
+        AI_PROVIDER_REQUEST_DURATION_SECONDS.labels(provider=provider_name).observe(
+            duration_seconds
+        )
+
+
 def _extract_completion_text(data: object) -> str | None:
     """Safely extract and normalize assistant text without raising on bad shapes."""
     if not isinstance(data, dict):
@@ -239,7 +273,12 @@ def _extract_completion_text(data: object) -> str | None:
     return content.strip()
 
 
-async def call_llm_detailed(system: str, user: str) -> LLMProviderResponse:
+async def call_llm_detailed(
+    system: str,
+    user: str,
+    *,
+    timeout_seconds: float | None = None,
+) -> LLMProviderResponse:
     """Execute an LLM request and return a sanitized, consistent response shape."""
     for name, value in (("system", system), ("user", user)):
         if not isinstance(value, str) or not value.strip():
@@ -250,6 +289,7 @@ async def call_llm_detailed(system: str, user: str) -> LLMProviderResponse:
 
     provider_name = _get_provider_name(LLM_BASE_URL)
     if not is_enabled():
+        _record_request_metrics(provider_name, "disabled")
         return _map_failure_response(provider_name, "disabled")
 
     normalized_url = _validate_base_url(LLM_BASE_URL)
@@ -262,10 +302,17 @@ async def call_llm_detailed(system: str, user: str) -> LLMProviderResponse:
                 "retry_suggestion": _FAILURE_MESSAGES["configuration_error"][2],
             },
         )
+        _record_request_metrics(provider_name, "configuration_error")
         return _map_failure_response(provider_name, "configuration_error")
 
+    effective_timeout = (
+        _parse_timeout_seconds(timeout_seconds, LLM_TIMEOUT)
+        if timeout_seconds is not None
+        else _parse_timeout_seconds(LLM_TIMEOUT, _DEFAULT_LLM_TIMEOUT_SECONDS)
+    )
     headers = _build_request_headers()
     payload = _build_chat_payload(system, user)
+    request_start = time.perf_counter()
     max_retries = max(0, int(LLM_MAX_RETRIES))
     last_failure_type = "unexpected_error"
 
@@ -273,13 +320,19 @@ async def call_llm_detailed(system: str, user: str) -> LLMProviderResponse:
         start_time = time.time()
         failure_type = "unexpected_error"
         try:
-            async with httpx.AsyncClient(timeout=LLM_TIMEOUT) as client:
+            async with httpx.AsyncClient(timeout=effective_timeout) as client:
                 with observe_llm_provider_latency(provider_name):
-                    r = await client.post(
-                        f"{normalized_url}/chat/completions",
-                        headers=headers,
-                        json=payload,
-                    )
+                    try:
+                        r = await asyncio.wait_for(
+                            client.post(
+                                f"{normalized_url}/chat/completions",
+                                headers=headers,
+                                json=payload,
+                            ),
+                            timeout=effective_timeout,
+                        )
+                    except asyncio.TimeoutError as exc:
+                        raise httpx.TimeoutException("LLM request timed out") from exc
                 r.raise_for_status()
                 data = r.json()
 
@@ -294,11 +347,21 @@ async def call_llm_detailed(system: str, user: str) -> LLMProviderResponse:
                         failure_type="invalid_response",
                     ),
                 )
+                _record_request_metrics(
+                    provider_name,
+                    "invalid_response",
+                    time.perf_counter() - request_start,
+                )
                 return _map_failure_response(provider_name, "invalid_response")
 
             logger.info(
                 "LLM request successful",
                 extra=_build_log_extra(provider_name, attempt, start_time),
+            )
+            _record_request_metrics(
+                provider_name,
+                "success",
+                time.perf_counter() - request_start,
             )
             return {
                 "success": True,
@@ -340,6 +403,11 @@ async def call_llm_detailed(system: str, user: str) -> LLMProviderResponse:
                         retry_suggestion="Check API key and request format. Fallback available.",
                     ),
                 )
+                _record_request_metrics(
+                    provider_name,
+                    "client_error",
+                    time.perf_counter() - request_start,
+                )
                 return _map_failure_response(provider_name, "client_error")
 
         except (httpx.InvalidURL, httpx.UnsupportedProtocol) as e:
@@ -351,6 +419,11 @@ async def call_llm_detailed(system: str, user: str) -> LLMProviderResponse:
                     start_time,
                     failure_type="configuration_error",
                 ),
+            )
+            _record_request_metrics(
+                provider_name,
+                "configuration_error",
+                time.perf_counter() - request_start,
             )
             return _map_failure_response(provider_name, "configuration_error")
 
@@ -381,6 +454,11 @@ async def call_llm_detailed(system: str, user: str) -> LLMProviderResponse:
                     failure_type="invalid_response",
                 ),
             )
+            _record_request_metrics(
+                provider_name,
+                "invalid_response",
+                time.perf_counter() - request_start,
+            )
             return _map_failure_response(provider_name, "invalid_response")
 
         except Exception as e:
@@ -392,6 +470,11 @@ async def call_llm_detailed(system: str, user: str) -> LLMProviderResponse:
                     start_time,
                     failure_type="unexpected_error",
                 ),
+            )
+            _record_request_metrics(
+                provider_name,
+                "unexpected_error",
+                time.perf_counter() - request_start,
             )
             return _map_failure_response(provider_name, "unexpected_error")
 
@@ -413,6 +496,11 @@ async def call_llm_detailed(system: str, user: str) -> LLMProviderResponse:
             "fallback_available": True,
         },
     )
+    _record_request_metrics(
+        provider_name,
+        "retries_exhausted",
+        time.perf_counter() - request_start,
+    )
     return _map_failure_response(
         provider_name,
         last_failure_type,
@@ -420,9 +508,14 @@ async def call_llm_detailed(system: str, user: str) -> LLMProviderResponse:
     )
 
 
-async def call_llm(system: str, user: str) -> str | None:
+async def call_llm(
+    system: str,
+    user: str,
+    *,
+    timeout_seconds: float | None = None,
+) -> str | None:
     """Return LLM text response or None if disabled/error."""
-    result = await call_llm_detailed(system, user)
+    result = await call_llm_detailed(system, user, timeout_seconds=timeout_seconds)
     return result["content"] if result["success"] else None
 
 
