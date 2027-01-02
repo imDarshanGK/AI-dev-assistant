@@ -5,6 +5,9 @@ All notable changes to QyverixAI are documented in this file.
 ## [Unreleased]
 
 ### Added
+- Added structured observability logs (completion, rejection, timeout, failure) to
+  `POST /explanation/` with language, code length, duration, and exception type; 
+  submitted source code and secrets are never logged (#1186).
 - Added a responsive Community Hub with server-proxied, cached GitHub
   contributor profiles displayed alphabetically in a continuous horizontal rail.
 - Added structured GitHub issue forms and least-privilege contributor
@@ -52,6 +55,7 @@ All notable changes to QyverixAI are documented in this file.
   queryable `GET /admin/audit-logs` endpoint and admin-gated user role
   management (`PUT /admin/users/{id}/role`) and deletion
   (`DELETE /admin/users/{id}`).
+
 
 ### Changed
 - Changed the visual palette to an accessible ink-and-teal identity, refined
