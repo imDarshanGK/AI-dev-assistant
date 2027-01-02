@@ -18,10 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 from app.database import Base  # noqa: E402
 from app.models import FavoriteResult, QueryHistory, User  # noqa: E402
-from app.observability import (  # noqa: E402
-    USER_DATA_FAVORITE_OPERATIONS_TOTAL,
-    USER_DATA_HISTORY_OPERATIONS_TOTAL,
-)
+from app.observability import USER_DATA_HISTORY_OPERATIONS_TOTAL  # noqa: E402
 from app.routers import user_data as user_data_router  # noqa: E402
 
 TEST_ENGINE = create_engine(
@@ -57,18 +54,24 @@ def test_create_owned_record_persists_serializes_and_records_metrics(caplog):
         )._value.get()
 
         with caplog.at_level(logging.INFO, logger="app.routers.user_data"):
-            created = user_data_router._create_owned_record(
-                db,
-                QueryHistory,
+            with user_data_router._observe_user_data_op(
+                resource="history",
+                operation="create",
                 user_id=user.id,
-                operation="create_history",
                 counter=USER_DATA_HISTORY_OPERATIONS_TOTAL,
-                log_event="user_history_created",
-                id_field="history_id",
-                action="analyze",
-                code="x = 1",
-                result_json='{"ok": true}',
-            )
+            ) as ctx:
+                created = user_data_router._create_owned_record(
+                    db,
+                    QueryHistory,
+                    user_id=user.id,
+                    operation="create_history",
+                    log_event="user_history_created",
+                    id_field="history_id",
+                    ctx=ctx,
+                    action="analyze",
+                    code="x = 1",
+                    result_json='{"ok": true}',
+                )
 
         schema = user_data_router._to_history_record(created)
         assert schema.id == created.id
@@ -90,14 +93,15 @@ def test_delete_owned_record_enforces_ownership_and_deletes():
         owner = _create_user(db, "owner@example.com")
         other = _create_user(db, "other@example.com")
 
+        ctx = user_data_router._OperationContext(start=0.0)
         fav = user_data_router._create_owned_record(
             db,
             FavoriteResult,
             user_id=owner.id,
             operation="create_favorite",
-            counter=USER_DATA_FAVORITE_OPERATIONS_TOTAL,
             log_event="user_favorite_created",
             id_field="favorite_id",
+            ctx=ctx,
             title="My fav",
             action="analyze",
             code="x = 1",
@@ -113,10 +117,10 @@ def test_delete_owned_record_enforces_ownership_and_deletes():
                 record_id=fav.id,
                 user_id=other.id,
                 operation="delete_favorite",
-                counter=USER_DATA_FAVORITE_OPERATIONS_TOTAL,
                 not_found_detail="Favorite not found",
                 log_event="user_favorite_deleted",
                 id_field="favorite_id",
+                ctx=ctx,
             )
         assert exc_info.value.status_code == 404
 
@@ -126,10 +130,10 @@ def test_delete_owned_record_enforces_ownership_and_deletes():
             record_id=fav.id,
             user_id=owner.id,
             operation="delete_favorite",
-            counter=USER_DATA_FAVORITE_OPERATIONS_TOTAL,
             not_found_detail="Favorite not found",
             log_event="user_favorite_deleted",
             id_field="favorite_id",
+            ctx=ctx,
         )
         assert db.get(FavoriteResult, fav.id) is None
     finally:
@@ -159,9 +163,9 @@ def test_create_owned_record_rolls_back_and_raises_503_on_sql_error(monkeypatch)
                 QueryHistory,
                 user_id=user.id,
                 operation="create_history",
-                counter=USER_DATA_HISTORY_OPERATIONS_TOTAL,
                 log_event="user_history_created",
                 id_field="history_id",
+                ctx=user_data_router._OperationContext(start=0.0),
                 action="analyze",
                 code="x = 1",
                 result_json="{}",
