@@ -51,6 +51,10 @@ All of these return `422` before any analysis runs:
   sequences (`"\u001b[31m\u001b[0m"`). This passes schema validation
   (it is not blank) but the router strips it to nothing and returns
   `422` with the plain-string detail `"code must not be empty"`.
+- `code` or `language` that cannot be encoded as UTF-8 (for example a
+  lone surrogate such as `"\ud800"`). The router encodes each field
+  before sanitization and returns `422` with the plain-string detail
+  `"<field> must contain valid Unicode"`.
 - Unknown extra fields in the JSON body are ignored, not rejected.
 
 ### Sanitization
@@ -156,14 +160,18 @@ All of these return `422` before any analysis runs:
 
 ## 6. Error Handling
 
-The handler wraps language detection and bug detection in
-`try/except` and maps failures as follows. Internal error messages
-are never leaked to the client except for `ValueError` (below).
+Language detection and bug detection are **not** allowed to escape as
+unhandled errors. The handler wraps `detect_language()` and
+`run_bug_detection()` in a single `try/except`, logs every failure, and
+returns a bounded `HTTPException`. Internal exception text is logged
+server-side but never returned to the client, except for `ValueError`
+whose message becomes the `detail`.
 
 | Status | When | `detail` |
 | --- | --- | --- |
 | `200` | Analysis completed (clean or with issues) | — |
 | `422` | Schema validation failed (missing/blank/oversized/non-string `code`, non-string `language`) | Structured validation list |
+| `422` | `code`/`language` not encodable as UTF-8 (see §2) | `"code must contain valid Unicode"` / `"language must contain valid Unicode"` |
 | `422` | Code empty after sanitization | `"code must not be empty"` |
 | `422` | Engine raised `ValueError` | The exception's message, or `"Invalid input for debugging analysis."` if blank |
 | `429` | Rate limit exceeded (see §7) | `"Rate limit exceeded. Max 30 requests/minute."` |
@@ -179,6 +187,31 @@ are never leaked to the client except for `ValueError` (below).
 - Report building (`build_debugging_report`) runs outside the
   `try/except`; it only tallies severities, so in practice it does
   not raise on the validated issue list.
+
+### Logging behaviour
+
+Every handled path logs a structured event on the
+`app.routers.debugging` logger. The log lines carry the sanitized
+language hint, the exception type, timings, and result sizes; the
+submitted code itself is never logged (only its length).
+
+| Event | Level | When | Fields |
+| --- | --- | --- | --- |
+| `debugging_request_rejected` | `WARNING` | Code empty after sanitization (`422`) | `reason=empty_code` |
+| `debugging_timed_out` | `ERROR` | Engine raised `TimeoutError` (`504`) | `language_hint`, `error_type`, `duration_ms` |
+| `debugging_invalid_input` | `WARNING` | Engine raised `ValueError` (`422`) | `language_hint`, `error_type`, `duration_ms` |
+| `debugging_failed` | `ERROR` (with traceback) | Engine raised any other exception (`500`) | `code_length`, `language_hint`, `error_type`, `duration_ms` |
+| `debugging_invalid_response_shape` | `ERROR` | Engine result was not a list of dicts (`500`) | `result_type` |
+| `debugging_completed` | `INFO` | Issue list accepted | `language`, `issues`, `errors`, `warnings`, `infos`, `duration_ms` |
+
+- `language_hint` is the sanitized hint, or the literal `none` when the
+  request had no hint (or the hint sanitized away).
+- `duration_ms` is measured from before the engine call, so the
+  timeout/`ValueError`/`500` logs report how long the failing call ran.
+- The `500` path uses `logger.exception(...)`, so the traceback and
+  exception text live in the server logs while the response body only
+  carries `"Failed to run code debugging."` — internal details such as
+  DSNs or secrets cannot leak to the caller.
 
 ## 7. Rate Limiting
 
