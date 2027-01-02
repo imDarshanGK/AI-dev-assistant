@@ -298,6 +298,19 @@ SHARE_OPERATION_DURATION_SECONDS = Histogram(
     buckets=_LATENCY_BUCKETS_SECONDS,
 )
 
+AST_ANALYZER_OPERATIONS_TOTAL = Counter(
+    "qyverixai_ast_analyzer_operations_total",
+    "Total number of AST analyzer operations executed, labelled by operation and status.",
+    labelnames=("operation", "status"),
+)
+
+AST_ANALYZER_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_ast_analyzer_operation_duration_seconds",
+    "Latency of AST analyzer operations in seconds, labelled by operation.",
+    labelnames=("operation",),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+
 SUBSCRIBE_ATTEMPTS_TOTAL = Counter(
     "qyverixai_subscribe_attempts_total",
     "Total number of subscription attempts, labelled by result.",
