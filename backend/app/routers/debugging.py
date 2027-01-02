@@ -45,6 +45,17 @@ router = APIRouter()
     },
 )
 async def debug(req: CodeRequest):
+    for field, value in (("code", req.code), ("language", req.language)):
+        if value is None:
+            continue
+        try:
+            value.encode("utf-8")
+        except UnicodeEncodeError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail=f"{field} must contain valid Unicode",
+            ) from exc
+
     code = sanitize_code_input(req.code).strip()
     if not code:
         logger.warning("debugging_request_rejected reason=empty_code")

@@ -85,6 +85,12 @@ _LATENCY_BUCKETS_SECONDS: tuple[float, ...] = (
     10.0,
     30.0,
 )
+SUBSCRIBE_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_subscribe_operation_duration_seconds",
+    "it keeps track of the time taken by subscribe and unsubscribe operation",
+    labelnames=("operation", "result"),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
 
 REQUESTS_TOTAL = Counter(
     "qyverixai_http_requests_total",
