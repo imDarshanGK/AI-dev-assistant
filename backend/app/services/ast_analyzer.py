@@ -6,14 +6,63 @@ import ast
 import logging
 import time
 from collections.abc import Callable
+from functools import wraps
 
 from ..observability import (
     AST_ANALYSES_TOTAL,
     AST_ANALYSIS_DURATION_SECONDS,
+    AST_ANALYZER_OPERATION_DURATION_SECONDS,
+    AST_ANALYZER_OPERATIONS_TOTAL,
     metrics_enabled,
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _observe_operation(operation: str):
+    """Record Prometheus count and duration metrics for an AST analyzer operation."""
+
+    def decorator(func):
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            try:
+                enabled = metrics_enabled()
+            except Exception as metric_exc:
+                logger.warning(
+                    "ast_analysis_metrics_failed entrypoint=%s error_type=%s",
+                    operation,
+                    type(metric_exc).__name__,
+                )
+                return func(*args, **kwargs)
+            if not enabled:
+                return func(*args, **kwargs)
+            start_time = time.perf_counter()
+            status = "success"
+            try:
+                return func(*args, **kwargs)
+            except Exception:
+                status = "error"
+                raise
+            finally:
+                duration = time.perf_counter() - start_time
+                try:
+                    AST_ANALYZER_OPERATION_DURATION_SECONDS.labels(
+                        operation=operation
+                    ).observe(duration)
+                    AST_ANALYZER_OPERATIONS_TOTAL.labels(
+                        operation=operation, status=status
+                    ).inc()
+                except Exception as metric_exc:
+                    logger.warning(
+                        "ast_analysis_metrics_failed entrypoint=%s error_type=%s",
+                        operation,
+                        type(metric_exc).__name__,
+                    )
+
+        return wrapper
+
+    return decorator
+
 
 _PYTHON_BUILTINS = frozenset(
     {
@@ -490,6 +539,7 @@ def _run_ast_entrypoint(
         _record_ast_metrics(entrypoint, outcome, elapsed)
 
 
+@_observe_operation("analyze_python_ast")
 def analyze_python_ast(code: str) -> list[dict]:
     """Parse and analyze Python source code using the AST.
 
@@ -697,6 +747,7 @@ def detect_deep_nesting(tree, code):
     return issues
 
 
+@_observe_operation("analyze")
 def analyze(source: str) -> list[dict]:
     def _collect_issues(trees: list[ast.AST]) -> list[dict]:
         issues = []

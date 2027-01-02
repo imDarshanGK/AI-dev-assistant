@@ -15,7 +15,7 @@ PROJECT_ROOT = os.path.abspath(os.path.join(CURRENT_DIR, ".."))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
-from app import main as app_main  # noqa: E402
+from app import main as app_main
 
 client = TestClient(app_main.app)
 
@@ -61,3 +61,26 @@ def test_debugging_sanitizes_language_hint():
     )
     assert r.status_code == 200
     assert "Eval Usage" in [issue["type"] for issue in r.json()["issues"]]
+
+
+@pytest.mark.parametrize("field", ["code", "language"])
+def test_debugging_rejects_invalid_unicode(field):
+    payload = {"code": "print(1)", "language": "python"}
+    payload[field] = "\ud800"
+
+    response = client.post(
+        "/debugging/",
+        content=json.dumps(payload, ensure_ascii=True),
+        headers={"Content-Type": "application/json"},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == f"{field} must contain valid Unicode"
+
+
+def test_debugging_accepts_valid_unicode():
+    response = client.post(
+        "/debugging/",
+        json={"code": "print('नमस्ते')", "language": "python"},
+    )
+    assert response.status_code == 200

@@ -24,6 +24,8 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Callable
+from typing import TypeVar
 
 from fastapi import APIRouter, Response, status
 from sqlalchemy import text
@@ -39,6 +41,7 @@ from ..schemas import LivenessResponse, ReadinessResponse
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/healthz", tags=["System"])
+_T = TypeVar("_T")
 
 
 def _record_health_probe(
@@ -70,6 +73,14 @@ def _record_health_probe(
         HEALTH_CHECK_DURATION_SECONDS.labels(probe=probe).observe(duration_seconds)
 
 
+def _observe_health_probe(probe: str, action: Callable[[], _T]) -> _T:
+    """Run a probe action, record timing/metrics/logs on return, and propagate errors."""
+    started = time.perf_counter()
+    result = action()
+    _record_health_probe(probe, "ok", time.perf_counter() - started)
+    return result
+
+
 # ── Liveness ──────────────────────────────────────────────────────────────────
 @router.get(
     "/live",
@@ -81,10 +92,7 @@ def _record_health_probe(
     ),
 )
 async def liveness() -> LivenessResponse:
-    started = time.perf_counter()
-    payload = LivenessResponse(status="ok")
-    _record_health_probe("live", "ok", time.perf_counter() - started)
-    return payload
+    return _observe_health_probe("live", lambda: LivenessResponse(status="ok"))
 
 
 # ── Readiness ─────────────────────────────────────────────────────────────────
@@ -118,18 +126,17 @@ def _check_database(timeout_seconds: float = 2.0) -> tuple[bool, str | None, flo
     without itself 500'ing.
     """
     start = time.perf_counter()
+    ok = False
+    error: str | None = None
     try:
         # ``connect`` will respect the engine's pool timeout; we rely on that
         # plus the SELECT 1 to be the cheapest possible round-trip.
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))
-        return True, None, (time.perf_counter() - start) * 1000.0
+        ok = True
     except Exception as exc:  # noqa: BLE001 — we genuinely want every failure mode.
-        return (
-            False,
-            _sanitize_db_error(exc),
-            (time.perf_counter() - start) * 1000.0,
-        )
+        error = _sanitize_db_error(exc)
+    return ok, error, (time.perf_counter() - start) * 1000.0
 
 
 @router.get(
@@ -199,7 +206,4 @@ async def readiness(response: Response) -> ReadinessResponse:
     include_in_schema=False,
 )
 async def log_levels() -> dict[str, str]:
-    started = time.perf_counter()
-    levels = get_effective_levels()
-    _record_health_probe("log_levels", "ok", time.perf_counter() - started)
-    return levels
+    return _observe_health_probe("log_levels", get_effective_levels)

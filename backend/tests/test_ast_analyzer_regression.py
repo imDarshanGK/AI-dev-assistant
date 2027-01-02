@@ -415,3 +415,42 @@ def test_non_string_input_does_not_mask_original_error(monkeypatch, caplog):
         and "source_chars=0" in rec.message
         for rec in caplog.records
     )
+
+
+def test_operation_metrics_failure_is_isolated_and_preserves_syntax_error(
+    monkeypatch, caplog
+):
+    class _BrokenMetric:
+        def labels(self, **kwargs):
+            raise RuntimeError("SECRET_OP_METRIC_TOKEN")
+
+    monkeypatch.setenv("METRICS_ENABLED", "true")
+    monkeypatch.setattr(
+        ast_analyzer,
+        "AST_ANALYZER_OPERATION_DURATION_SECONDS",
+        _BrokenMetric(),
+    )
+    monkeypatch.setattr(
+        ast_analyzer,
+        "AST_ANALYZER_OPERATIONS_TOTAL",
+        _BrokenMetric(),
+    )
+
+    with caplog.at_level(logging.WARNING, logger="app.services.ast_analyzer"):
+        issues = analyze_python_ast("eval('1')\n")
+        assert _pairs(issues) == [("Eval Usage", 1)]
+
+        with pytest.raises(SyntaxError):
+            analyze("def broken(:\n    pass\n")
+
+    assert any(
+        "ast_analysis_metrics_failed entrypoint=analyze_python_ast "
+        "error_type=RuntimeError" in rec.message
+        for rec in caplog.records
+    )
+    assert any(
+        "ast_analysis_metrics_failed entrypoint=analyze error_type=RuntimeError"
+        in rec.message
+        for rec in caplog.records
+    )
+    assert "SECRET_OP_METRIC_TOKEN" not in caplog.text
