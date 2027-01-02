@@ -74,6 +74,7 @@ All notable changes to QyverixAI are documented in this file.
   and omitted raw exception messages/tracebacks from caller-level AST analyzer
   failure and timeout logs (#1213).
 - Fixed debugging router validation to reject malformed Unicode inputs with HTTP 422 (#1176).
+- Bounded upload file reads to enforce the configured size limit without reading the entire file (#1194).
 - LLM analysis now respects the configured `MAX_CODE_CHARS` limit and
   rejects malformed message roles with a consistent, non-retryable
   input validation error instead of raising `TypeError` (#1224).
