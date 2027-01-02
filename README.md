@@ -52,13 +52,13 @@ An open-source developer assistant that explains, debugs and improves your code.
 
 ## Useful links
 
-| I want to | Go to |
-| --- | --- |
-| 🚀 **Try it** | [Live demo](https://qyverixai.onrender.com) · [API playground](https://qyverixai.onrender.com/docs) · [VS Code extension](vscode-extension/README.md) |
+| I want to                 | Go to                                                                                                                                                                                                                                                       |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 🚀 **Try it**             | [Live demo](https://qyverixai.onrender.com) · [API playground](https://qyverixai.onrender.com/docs) · [VS Code extension](vscode-extension/README.md)                                                                                                       |
 | 🌱 **Start contributing** | [Good first issues](https://github.com/imDarshanGK/AI-dev-assistant/labels/good%20first%20issue) · [Help wanted](https://github.com/imDarshanGK/AI-dev-assistant/labels/help%20wanted) · [Contributing guide](CONTRIBUTING.md) · [Learning guide](LEARN.md) |
-| 🧭 **Follow the project** | [Roadmap](ROADMAP.md) · [Changelog](docs/CHANGELOG.md) · [Pull requests](https://github.com/imDarshanGK/AI-dev-assistant/pulls) · [Build status](https://github.com/imDarshanGK/AI-dev-assistant/actions) |
-| 💬 **Get help** | [Discord](https://discord.gg/jKft6jyAP) · [Support](SUPPORT.md) · [Open an issue](https://github.com/imDarshanGK/AI-dev-assistant/issues/new/choose) |
-| 🛡️ **Stay safe** | [Security policy](SECURITY.md) · [Manual security checklist](docs/SECURITY_MANUAL_TEST_CHECKLIST.md) · [Delete user data](docs/USER_DATA_DELETION.md) |
+| 🧭 **Follow the project** | [Roadmap](ROADMAP.md) · [Changelog](docs/CHANGELOG.md) · [Pull requests](https://github.com/imDarshanGK/AI-dev-assistant/pulls) · [Build status](https://github.com/imDarshanGK/AI-dev-assistant/actions)                                                   |
+| 💬 **Get help**           | [Discord](https://discord.gg/jKft6jyAP) · [Support](SUPPORT.md) · [Open an issue](https://github.com/imDarshanGK/AI-dev-assistant/issues/new/choose)                                                                                                        |
+| 🛡️ **Stay safe**          | [Security policy](SECURITY.md) · [Manual security checklist](docs/SECURITY_MANUAL_TEST_CHECKLIST.md) · [Delete user data](docs/USER_DATA_DELETION.md)                                                                                                       |
 
 <details>
 <summary><b>📚 Technical guides</b></summary>
@@ -74,8 +74,8 @@ An open-source developer assistant that explains, debugs and improves your code.
 
 ## Why QyverixAI?
 
-| 🔍 Find it | 💡 Understand it | 🔒 Keep it safe |
-| :---: | :---: | :---: |
+|             🔍 Find it             |            💡 Understand it            |                   🔒 Keep it safe                    |
+| :--------------------------------: | :------------------------------------: | :--------------------------------------------------: |
 | Bugs reported with the line number | Explained in plain English, with a fix | Warns about secrets in the editor before you analyze |
 
 ## See it work
@@ -97,17 +97,17 @@ Fix: guard the divisor before dividing, or raise ValueError.
 
 ## Features
 
-| Feature | What you get |
-| --- | --- |
-| **Explain** | A plain-English summary and key points |
-| **Debug** | Likely bugs with line numbers and suggested fixes |
-| **Improve** | Suggestions for readability and quality |
-| **Secret Shield** | A warning for likely keys and passwords in the editor, with redaction |
-| **Project review** | ZIP analysis, dependency checks and CycloneDX SBOM export |
-| **Teamwork** | Live collaboration and shareable results |
-| **History** | Saved queries and favorites |
-| **AI chat** | Optional, with your own provider key |
-| **VS Code** | [Extension](vscode-extension/) for your editor |
+| Feature            | What you get                                                          |
+| ------------------ | --------------------------------------------------------------------- |
+| **Explain**        | A plain-English summary and key points                                |
+| **Debug**          | Likely bugs with line numbers and suggested fixes                     |
+| **Improve**        | Suggestions for readability and quality                               |
+| **Secret Shield**  | A warning for likely keys and passwords in the editor, with redaction |
+| **Project review** | ZIP analysis, dependency checks and CycloneDX SBOM export             |
+| **Teamwork**       | Live collaboration and shareable results                              |
+| **History**        | Saved queries and favorites                                           |
+| **AI chat**        | Optional, with your own provider key                                  |
+| **VS Code**        | [Extension](vscode-extension/) for your editor                        |
 
 > The default engine is rule-based and can miss bugs. Secret Shield is pattern-based, does not check uploaded files, and is no substitute for a dedicated secret scanner.
 
@@ -144,7 +144,11 @@ cd backend
 python -m uvicorn app.main:app --reload
 ```
 
-Then open <http://localhost:8000/app/>. In GitHub Codespaces, open port 8000 from the **Ports** tab and add `/app/` to the address.
+Then open the website at <http://localhost:8000/>. It redirects your browser to `/app/`, which you can also open directly.
+
+The API docs are separate, at <http://localhost:8000/docs>.
+
+In GitHub Codespaces, open the forwarded port 8000 from the **Ports** tab. The forwarded address opens the website, and adding `/docs` opens the API docs.
 
 **Use the API**
 
@@ -158,12 +162,12 @@ curl -X POST http://localhost:8000/analyze/ \
 
 Edit `.env`. The full list is in [`.env.example`](.env.example).
 
-| Variable | Purpose |
-| --- | --- |
-| `LLM_ENABLED` | Turn on optional LLM analysis |
-| `LLM_API_KEY` | Your provider key |
-| `JWT_SECRET` | Signs login tokens. Set your own in production |
-| `RATE_LIMIT_PER_MINUTE` | API request limit |
+| Variable                | Purpose                                        |
+| ----------------------- | ---------------------------------------------- |
+| `LLM_ENABLED`           | Turn on optional LLM analysis                  |
+| `LLM_API_KEY`           | Your provider key                              |
+| `JWT_SECRET`            | Signs login tokens. Set your own in production |
+| `RATE_LIMIT_PER_MINUTE` | API request limit                              |
 
 Never commit `.env`, keys or passwords.
 
@@ -262,13 +266,13 @@ npm run test:e2e
 
 ## Project layout
 
-| Path | Contents |
-| --- | --- |
-| [`backend/`](backend/) | FastAPI app and tests |
-| [`frontend/`](frontend/) | Web app, no build step |
-| [`vscode-extension/`](vscode-extension/) | Editor extension |
-| [`deploy/`](deploy/) | Deployment and monitoring examples |
-| [`docs/`](docs/) | [Architecture](docs/ARCHITECTURE.md) and guides |
+| Path                                     | Contents                                        |
+| ---------------------------------------- | ----------------------------------------------- |
+| [`backend/`](backend/)                   | FastAPI app and tests                           |
+| [`frontend/`](frontend/)                 | Web app, no build step                          |
+| [`vscode-extension/`](vscode-extension/) | Editor extension                                |
+| [`deploy/`](deploy/)                     | Deployment and monitoring examples              |
+| [`docs/`](docs/)                         | [Architecture](docs/ARCHITECTURE.md) and guides |
 
 ## Contributing
 
