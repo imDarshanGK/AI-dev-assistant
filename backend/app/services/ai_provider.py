@@ -19,6 +19,8 @@ import httpx
 from fastapi import HTTPException
 
 from ..observability import (
+    AI_PROVIDER_REQUEST_DURATION_SECONDS,
+    AI_PROVIDER_REQUESTS_TOTAL,
     LLM_PROVIDER_RETRIES_TOTAL,
     metrics_enabled,
     observe_llm_provider_latency,
@@ -257,6 +259,21 @@ def _record_retry_metric(provider_name: str, failure_type: str) -> None:
         ).inc()
 
 
+def _record_request_metrics(
+    provider_name: str,
+    status: str,
+    duration_seconds: float | None = None,
+) -> None:
+    """Record AI provider request count and optional latency when metrics are enabled."""
+    if not metrics_enabled():
+        return
+    AI_PROVIDER_REQUESTS_TOTAL.labels(provider=provider_name, status=status).inc()
+    if duration_seconds is not None:
+        AI_PROVIDER_REQUEST_DURATION_SECONDS.labels(provider=provider_name).observe(
+            duration_seconds
+        )
+
+
 def _extract_completion_text(data: object) -> str | None:
     """Safely extract and normalize assistant text without raising on bad shapes."""
     if not isinstance(data, dict):
@@ -293,9 +310,11 @@ def _log_and_map_failure(
     *,
     attempt: int | None = None,
     start_time: float | None = None,
+    request_start: float | None = None,
+    record_metrics: bool = True,
     **extra_fields: object,
 ) -> LLMProviderResponse:
-    """Log an LLM terminal failure and return the sanitized failure payload."""
+    """Log an LLM terminal failure, record metrics, and return the sanitized payload."""
     if attempt is not None and start_time is not None:
         extra = _build_log_extra(
             provider_name,
@@ -311,6 +330,11 @@ def _log_and_map_failure(
             **extra_fields,
         }
     logger.error(message, extra=extra)
+    if record_metrics:
+        duration_seconds = (
+            time.perf_counter() - request_start if request_start is not None else None
+        )
+        _record_request_metrics(provider_name, failure_type, duration_seconds)
     return _map_failure_response(provider_name, failure_type)
 
 
@@ -325,6 +349,7 @@ async def call_llm_detailed(
 
     provider_name = _get_provider_name(LLM_BASE_URL)
     if not is_enabled():
+        _record_request_metrics(provider_name, "disabled")
         return _map_failure_response(provider_name, "disabled")
 
     normalized_url = _validate_base_url(LLM_BASE_URL)
@@ -343,6 +368,7 @@ async def call_llm_detailed(
     )
     headers = _build_request_headers()
     payload = _build_chat_payload(system, user)
+    request_start = time.perf_counter()
     max_retries = max(0, int(LLM_MAX_RETRIES))
     last_failure_type = "unexpected_error"
 
@@ -374,11 +400,17 @@ async def call_llm_detailed(
                     "LLM provider returned malformed payload",
                     attempt=attempt,
                     start_time=start_time,
+                    request_start=request_start,
                 )
 
             logger.info(
                 "LLM request successful",
                 extra=_build_log_extra(provider_name, attempt, start_time),
+            )
+            _record_request_metrics(
+                provider_name,
+                "success",
+                time.perf_counter() - request_start,
             )
             return {
                 "success": True,
@@ -415,6 +447,7 @@ async def call_llm_detailed(
                     f"LLM client error ({status_code})",
                     attempt=attempt,
                     start_time=start_time,
+                    request_start=request_start,
                     status_code=status_code,
                     retry_suggestion="Check API key and request format. Fallback available.",
                 )
@@ -426,6 +459,7 @@ async def call_llm_detailed(
                 f"LLM provider configuration error: {e.__class__.__name__}",
                 attempt=attempt,
                 start_time=start_time,
+                request_start=request_start,
             )
 
         except httpx.RequestError as e:
@@ -452,6 +486,7 @@ async def call_llm_detailed(
                 f"LLM response parse error: {e.__class__.__name__}",
                 attempt=attempt,
                 start_time=start_time,
+                request_start=request_start,
             )
 
         except Exception as e:
@@ -461,6 +496,7 @@ async def call_llm_detailed(
                 f"LLM unexpected error: {e.__class__.__name__}",
                 attempt=attempt,
                 start_time=start_time,
+                request_start=request_start,
             )
 
         if attempt < max_retries:
@@ -480,6 +516,11 @@ async def call_llm_detailed(
             "retry_suggestion": "Please retry in a few seconds or switch providers.",
             "fallback_available": True,
         },
+    )
+    _record_request_metrics(
+        provider_name,
+        "retries_exhausted",
+        time.perf_counter() - request_start,
     )
     return _map_failure_response(
         provider_name,

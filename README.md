@@ -167,6 +167,88 @@ Edit `.env`. The full list is in [`.env.example`](.env.example).
 
 Never commit `.env`, keys or passwords.
 
+## Health Probes
+
+The API exposes liveness and readiness endpoints under `/healthz/` for container orchestration and monitoring.
+
+### 1. Liveness — `/healthz/live`
+
+Checks whether the application process can respond to HTTP requests.
+
+- Returns `200 OK` when the process is responding.
+- Does not check database connectivity or other external dependencies.
+- A database outage does not affect the liveness result.
+
+Example:
+
+```bash
+curl -i http://localhost:8000/healthz/live
+```
+
+Expected response:
+
+```json
+{
+  "status": "ok"
+}
+```
+
+### 2. Readiness — `/healthz/ready`
+
+Checks database connectivity by executing `SELECT 1`.
+
+When the database is reachable, the endpoint returns `200 OK`:
+
+```json
+{
+  "status": "ok",
+  "checks": {
+    "database": {
+      "ok": true,
+      "elapsed_ms": 2.45
+    }
+  }
+}
+```
+
+When the database check fails, it returns `503 Service Unavailable`:
+
+```json
+{
+  "status": "degraded",
+  "checks": {
+    "database": {
+      "ok": false,
+      "elapsed_ms": 2003.41,
+      "error": "OperationalError: connection refused"
+    }
+  }
+}
+```
+
+### 3. Edge Cases and Caveats
+
+- **Database unavailable:** Readiness returns `503`, while liveness can continue returning `200` if the process responds.
+- **Database errors:** The response includes the exception type and first line of its message.
+- **Error length:** Error summaries are capped at 200 characters.
+- **Empty error messages:** The summary uses `no detail`.
+- **Multiline errors:** Only the first line is included.
+- **Timing:** `elapsed_ms` reports database check duration in milliseconds. It is not a guaranteed timeout.
+- **Metrics:** Health metrics are emitted only when metrics are enabled.
+- **Dependency scope:** Readiness currently checks the database only.
+
+**Note:** The `timeout_seconds` argument in the database helper does not currently enforce a separate timeout.
+
+### 4. Logging Diagnostics — `/healthz/log-levels`
+
+Returns effective logging levels for backend components.
+
+```bash
+curl http://localhost:8000/healthz/log-levels
+```
+
+This endpoint is excluded from the public OpenAPI schema. Logging configuration changes require a process restart.
+
 ## Testing
 
 ```bash
