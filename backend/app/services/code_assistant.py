@@ -1578,40 +1578,64 @@ _DEP_PATTERNS: dict[str, str] = {
     "Rust": r"extern\s+crate\s+([\w]+)|use\s+([\w]+)::",
 }
 
+_NODE_STDLIB_MODULES: set[str] = {
+    "assert",
+    "async_hooks",
+    "buffer",
+    "child_process",
+    "cluster",
+    "console",
+    "constants",
+    "crypto",
+    "dgram",
+    "diagnostics_channel",
+    "dns",
+    "domain",
+    "events",
+    "fs",
+    "http",
+    "http2",
+    "https",
+    "inspector",
+    "module",
+    "net",
+    "os",
+    "path",
+    "perf_hooks",
+    "process",
+    "punycode",
+    "querystring",
+    "readline",
+    "repl",
+    "stream",
+    "string_decoder",
+    "sys",
+    "timers",
+    "tls",
+    "trace_events",
+    "tty",
+    "url",
+    "util",
+    "v8",
+    "vm",
+    "wasi",
+    "worker_threads",
+    "zlib",
+}
+
+# Built-in modules that Node.js exposes exclusively under the ``node:`` scheme.
+_NODE_PREFIX_ONLY_STDLIB: set[str] = {
+    "sea",
+    "sqlite",
+    "test",
+}
+
 _STDLIB_BY_LANG: dict[str, set[str]] = {
     "Python": {
         *sys.stdlib_module_names,
     },
-    "JavaScript": {
-        "fs",
-        "path",
-        "http",
-        "https",
-        "url",
-        "crypto",
-        "events",
-        "os",
-        "util",
-        "stream",
-        "buffer",
-        "child_process",
-        "net",
-    },
-    "TypeScript": {
-        "fs",
-        "path",
-        "http",
-        "https",
-        "url",
-        "crypto",
-        "events",
-        "os",
-        "util",
-        "stream",
-        "buffer",
-        "child_process",
-        "net",
-    },
+    "JavaScript": set(_NODE_STDLIB_MODULES),
+    "TypeScript": set(_NODE_STDLIB_MODULES),
     "Java": {"java", "javax", "sun"},
     "PHP": set(),
     "Rust": {"std", "core", "alloc"},
@@ -1643,6 +1667,20 @@ def _npm_package_name(specifier: str) -> str:
     return parts[0]
 
 
+def _normalize_js_dependency(specifier: str, stdlib: set[str]) -> str:
+    """Normalize a JS/TS specifier and return ``""`` for Node core modules."""
+    if specifier.startswith("node:"):
+        stripped = specifier[5:]
+        if not stripped or stripped.startswith((".", "/")):
+            return ""
+        candidate = _npm_package_name(stripped)
+        if candidate in stdlib or candidate in _NODE_PREFIX_ONLY_STDLIB:
+            return ""
+        return _npm_package_name(specifier)
+    name = _npm_package_name(specifier)
+    return "" if name in stdlib else name
+
+
 def _extract_dependencies(code: str, language: str) -> list[str]:
     """Extract third-party dependency names from import/require statements.
 
@@ -1663,11 +1701,13 @@ def _extract_dependencies(code: str, language: str) -> list[str]:
             names = _python_import_names(raw)
             deps.update(n for n in names if n not in stdlib)
             continue
-        name = (
-            _npm_package_name(raw) if language in ("JavaScript", "TypeScript") else raw
-        )
-        if name and name not in stdlib:
-            deps.add(name)
+        if language in ("JavaScript", "TypeScript"):
+            name = _normalize_js_dependency(raw, stdlib)
+            if name:
+                deps.add(name)
+            continue
+        if raw not in stdlib:
+            deps.add(raw)
     return sorted(deps)
 
 

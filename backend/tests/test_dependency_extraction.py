@@ -40,6 +40,40 @@ def test_scoped_and_subpath_npm_imports_resolve_to_package_name():
     assert _extract_dependencies(code, "JavaScript") == ["@scope/pkg", "dotenv"]
 
 
+def test_javascript_node_prefixed_core_modules_are_excluded():
+    code = (
+        'const fs = require("node:fs");\n'
+        'const path = require("node:path/posix");\n'
+        'import { readFile } from "node:fs/promises";\n'
+        'import { setTimeout } from "node:timers/promises";\n'
+        'import crypto from "node:crypto";\n'
+        'import test from "node:test";\n'
+        'import { spec } from "node:test/reporters";\n'
+        'import express from "express";\n'
+    )
+    assert _extract_dependencies(code, "JavaScript") == ["express"]
+
+
+def test_typescript_node_prefixed_core_modules_and_similar_third_party_names():
+    code = (
+        'import { readFile } from "node:fs/promises";\n'
+        'import { URL } from "node:url";\n'
+        'import { DatabaseSync } from "node:sqlite";\n'
+        'import testPkg from "test";\n'
+        'import fetch from "node-fetch";\n'
+        'import fse from "fs-extra";\n'
+        'import nodeFs from "node-fs";\n'
+        'import type { Server } from "@types/node";\n'
+    )
+    assert _extract_dependencies(code, "TypeScript") == [
+        "@types/node",
+        "fs-extra",
+        "node-fetch",
+        "node-fs",
+        "test",
+    ]
+
+
 def test_unsupported_language_returns_empty_list():
     assert _extract_dependencies("#include <stdio.h>", "C++") == []
 
