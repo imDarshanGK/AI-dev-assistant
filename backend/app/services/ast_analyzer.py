@@ -208,6 +208,20 @@ class PythonASTAnalyzer:
             )
 
 
+def _require_source(source: object, param: str = "code") -> str:
+    """Validate that source input is a string before AST parsing or sizing."""
+    if not isinstance(source, str):
+        raise ValueError(f"{param} must be a string.")
+    return source
+
+
+def _require_ast_tree(tree: object) -> ast.AST:
+    """Validate that a detector tree argument is an ``ast.AST`` instance."""
+    if not isinstance(tree, ast.AST):
+        raise ValueError("tree must be an ast.AST node.")
+    return tree
+
+
 def _split_top_level_statements(source: str) -> list[tuple[str, int]]:
     """Split source into (chunk, start_line) pairs, one per top-level statement.
 
@@ -221,6 +235,7 @@ def _split_top_level_statements(source: str) -> list[tuple[str, int]]:
     import io
     import tokenize
 
+    source = _require_source(source, "source")
     lines = source.splitlines(keepends=True)
     try:
         tokens = list(tokenize.generate_tokens(io.StringIO(source).readline))
@@ -275,6 +290,7 @@ def _split_top_level_statements(source: str) -> list[tuple[str, int]]:
 
 def _parse_source_with_mode(source: str) -> tuple[list[ast.AST], bool]:
     """Parse source into ASTs, returning ``(trees, degraded)``."""
+    source = _require_source(source, "source")
     try:
         return [ast.parse(source)], False
     except (RecursionError, MemoryError, ValueError) as exc:
@@ -321,6 +337,9 @@ def _run_ast_entrypoint(
     *,
     handle_syntax_error: bool,
 ) -> list[dict]:
+    if not isinstance(entrypoint, str) or not entrypoint.strip():
+        raise ValueError("entrypoint must be a non-empty string.")
+    code = _require_source(code, "code")
     start = time.perf_counter()
     outcome = "success"
     issue_count = 0
@@ -387,6 +406,7 @@ def analyze_python_ast(code: str) -> list[dict]:
     Returns a list of issue dicts. If the code has a syntax error,
     returns a single issue describing it instead of crashing.
     """
+    code = _require_source(code, "code")
 
     def _visit_trees(trees: list[ast.AST]) -> list[dict]:
         analyzer = PythonASTAnalyzer()
@@ -403,6 +423,9 @@ def analyze_python_ast(code: str) -> list[dict]:
 
 
 def _get_snippet(code: str, line: int) -> str:
+    code = _require_source(code, "code")
+    if isinstance(line, bool) or not isinstance(line, int):
+        raise ValueError("line must be an integer.")
     lines = code.splitlines()
     if 0 < line <= len(lines):
         return lines[line - 1].strip()[:120]
@@ -426,6 +449,8 @@ def _unreachable_statements(node):
 
 
 def detect_unreachable_code(tree, code):
+    tree = _require_ast_tree(tree)
+    code = _require_source(code, "code")
     return [
         _issue(
             "Unreachable Code",
@@ -441,6 +466,8 @@ def detect_unreachable_code(tree, code):
 
 
 def detect_unused_imports(tree, code):
+    tree = _require_ast_tree(tree)
+    code = _require_source(code, "code")
     issues = []
     imports = []
 
@@ -483,6 +510,8 @@ def detect_unused_imports(tree, code):
 
 
 def detect_unused_arguments(tree, code):
+    tree = _require_ast_tree(tree)
+    code = _require_source(code, "code")
     issues = []
 
     for node in ast.walk(tree):
@@ -537,6 +566,8 @@ def _count_returns_shallow(stmts):
 
 
 def detect_too_many_returns(tree, code):
+    tree = _require_ast_tree(tree)
+    code = _require_source(code, "code")
     issues = []
 
     for node in ast.walk(tree):
@@ -561,6 +592,8 @@ def detect_too_many_returns(tree, code):
 
 
 def detect_deep_nesting(tree, code):
+    tree = _require_ast_tree(tree)
+    code = _require_source(code, "code")
     issues = []
     nesting_types = (ast.If, ast.For, ast.While, ast.With, ast.Try)
 
@@ -589,6 +622,8 @@ def detect_deep_nesting(tree, code):
 
 
 def analyze(source: str) -> list[dict]:
+    source = _require_source(source, "source")
+
     def _collect_issues(trees: list[ast.AST]) -> list[dict]:
         issues = []
         for tree in trees:
