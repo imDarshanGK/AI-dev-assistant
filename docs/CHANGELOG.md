@@ -69,6 +69,7 @@ All notable changes to QyverixAI are documented in this file.
   parse failures.
 
 ### Fixed
+- Fixed debugging router validation to reject malformed Unicode inputs with HTTP 422 (#1176).
 - LLM analysis now respects the configured `MAX_CODE_CHARS` limit and
   rejects malformed message roles with a consistent, non-retryable
   input validation error instead of raising `TypeError` (#1224).
