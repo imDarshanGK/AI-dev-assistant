@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import secrets
 import smtplib
 import time
@@ -25,13 +26,80 @@ from ..observability import (
     metrics_enabled,
 )
 
+# ── Helpers ──────────────────────────────────────────────────────────────────
 logger = logging.getLogger(__name__)
 log = logger
 
 _DEFAULT_BASE_URL = "https://qyverixai.onrender.com"
 
+_EMAIL_RE = re.compile(r"^[^@\s\r\n]+@[^@\s\r\n]+\.[^@\s\r\n]+$")
+_MAX_EMAIL_LENGTH = 254
+_MAX_TOKEN_LENGTH = 256
+_REQUIRED_STATS_KEYS = (
+    "email",
+    "total_analyses",
+    "languages",
+    "total_issues",
+    "week_start",
+    "week_end",
+)
 
-# ── Helpers ──────────────────────────────────────────────────────────────────
+
+def _is_valid_email(email: object) -> bool:
+    """Return True if email is a non-empty, header-safe, plausibly valid address."""
+    if not isinstance(email, str):
+        return False
+    cleaned = email.strip()
+    if not cleaned or len(cleaned) > _MAX_EMAIL_LENGTH:
+        return False
+    return bool(_EMAIL_RE.match(cleaned))
+
+
+def _is_valid_token(token: object) -> bool:
+    """Return True if token is a non-empty, bounded string without control chars."""
+    if not isinstance(token, str):
+        return False
+    cleaned = token.strip()
+    if not cleaned or len(cleaned) > _MAX_TOKEN_LENGTH:
+        return False
+    return "\r" not in cleaned and "\n" not in cleaned
+
+
+def _validate_digest_stats(stats: object) -> dict | None:
+    """Validate digest stats payload before building or sending an email."""
+    if not isinstance(stats, dict):
+        return None
+    for key in _REQUIRED_STATS_KEYS:
+        if key not in stats:
+            return None
+    if not _is_valid_email(stats["email"]):
+        return None
+    if (
+        not isinstance(stats["total_analyses"], int)
+        or isinstance(stats["total_analyses"], bool)
+        or stats["total_analyses"] < 0
+    ):
+        return None
+    if (
+        not isinstance(stats["total_issues"], int)
+        or isinstance(stats["total_issues"], bool)
+        or stats["total_issues"] < 0
+    ):
+        return None
+    if not isinstance(stats["languages"], list) or not all(
+        isinstance(lang, str) for lang in stats["languages"]
+    ):
+        return None
+    if not isinstance(stats["week_start"], str) or not stats["week_start"].strip():
+        return None
+    if not isinstance(stats["week_end"], str) or not stats["week_end"].strip():
+        return None
+    avg_score = stats.get("avg_score")
+    if avg_score is not None and (
+        isinstance(avg_score, bool) or not isinstance(avg_score, (int, float))
+    ):
+        return None
+    return stats
 
 
 def _generate_token() -> str:
@@ -95,6 +163,10 @@ def compute_subscriber_stats(db: Session, email: str) -> dict | None:
     Returns a dict ready for the email template, or None if the user
     has no analysis history.
     """
+    if not _is_valid_email(email):
+        return None
+    email = email.strip()
+
     user = db.query(User).filter(User.email == email).first()
     if not user:
         return None
@@ -103,6 +175,7 @@ def compute_subscriber_stats(db: Session, email: str) -> dict | None:
     week_ago = now - timedelta(days=7)
     two_weeks_ago = now - timedelta(days=14)
 
+    # This week
     this_week: list[QueryHistory] = (
         db.query(QueryHistory)
         .filter(
@@ -115,6 +188,7 @@ def compute_subscriber_stats(db: Session, email: str) -> dict | None:
     if not this_week:
         return None
 
+    # Last week (for week-over-week comparison)
     last_week: list[QueryHistory] = (
         db.query(QueryHistory)
         .filter(
@@ -130,7 +204,6 @@ def compute_subscriber_stats(db: Session, email: str) -> dict | None:
     scores: list[int] = []
     all_issues: list[dict] = []
 
-    skipped_rows = 0
     for h in this_week:
         try:
             data = _parse_result_dict(cast(str, h.result_json))
@@ -143,23 +216,15 @@ def compute_subscriber_stats(db: Session, email: str) -> dict | None:
             issues = [i for i in issues if isinstance(i, dict)]
 
         except (ValueError, TypeError, AttributeError):
-            skipped_rows += 1
             continue
 
         if lang:
             languages.add(lang)
+
         if parsed_score is not None:
             scores.append(parsed_score)
-        all_issues.extend(issues)
 
-    if skipped_rows:
-        log.warning(
-            "event=digest_stats_rows_skipped reason=malformed_result_json "
-            "user_id=%s skipped=%d of=%d",
-            user.id,
-            skipped_rows,
-            total,
-        )
+        all_issues.extend(issues)
 
     avg_score = _average_score(scores)
 
@@ -172,7 +237,6 @@ def compute_subscriber_stats(db: Session, email: str) -> dict | None:
 
     improvement: float | None = None
     trend: str = "stable"
-
     if avg_score is not None and prev_avg is not None and prev_avg > 0:
         improvement = round(((avg_score - prev_avg) / prev_avg) * 100, 1)
         if improvement > 2:
@@ -209,7 +273,6 @@ def _build_html(stats: dict, unsubscribe_url: str) -> str:
         change = ""
         if stats["improvement"] is not None:
             change = f" ({arrow} {abs(stats['improvement'])}% vs last week)"
-
         score_line = f"""
         <tr>
           <td style="padding:8px 12px;border-bottom:1px solid #e0dcd4;"><strong>Average Score</strong></td>
@@ -275,7 +338,6 @@ def _build_text(stats: dict, unsubscribe_url: str) -> str:
         else ""
     )
     bug = f"Most Common Bug: {stats['top_bug']}" if stats["top_bug"] else ""
-
     return (
         f"QyverixAI Weekly Digest\n"
         f"{stats['week_start']} \u2013 {stats['week_end']}\n\n"
@@ -369,7 +431,7 @@ def send_digest_result(stats: dict, unsubscribe_token: str) -> DigestSendResult:
     can echo recipient addresses and server banners, so it is not logged.
     """
     if not settings.digest_enabled or not settings.smtp_host:
-        log.warning(
+        logger.warning(
             "event=digest_send_failed reason=not_configured "
             "digest_enabled=%s smtp_host_set=%s",
             bool(settings.digest_enabled),
@@ -377,17 +439,17 @@ def send_digest_result(stats: dict, unsubscribe_token: str) -> DigestSendResult:
         )
         return DigestSendResult(ok=False, reason="not_configured", retryable=False)
 
-    start_time = time.perf_counter()
+    validated = _validate_digest_stats(stats)
+    if validated is None or not _is_valid_token(unsubscribe_token):
+        logger.warning("Rejected invalid digest payload or unsubscribe token")
+        return DigestSendResult(ok=False, reason="invalid_stats", retryable=False)
 
+    start_time = time.perf_counter()
     try:
         unsubscribe_url = _build_unsubscribe_url(stats["email"], unsubscribe_token)
         msg = _build_digest_message(stats, unsubscribe_url)
 
-        with smtplib.SMTP(
-            settings.smtp_host,
-            settings.smtp_port,
-            timeout=30,
-        ) as server:
+        with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=30) as server:
             if settings.smtp_port == 587:
                 server.starttls()
             if settings.smtp_user:
@@ -395,26 +457,19 @@ def send_digest_result(stats: dict, unsubscribe_token: str) -> DigestSendResult:
             server.send_message(msg)
 
         _record_send_metrics(start_time, "success")
-
-        log.info(
+        logger.info(
             "event=digest_send_succeeded",
             extra={
                 "email_type": "digest",
                 "status": "success",
-                "duration_ms": round(
-                    (time.perf_counter() - start_time) * 1000,
-                    2,
-                ),
+                "duration_ms": round((time.perf_counter() - start_time) * 1000, 2),
             },
         )
-
     except Exception as exc:
         reason = _classify_send_failure(exc)
         retryable = SEND_FAILURE_REASONS[reason]
-
         _record_send_metrics(start_time, "failed")
-
-        log.warning(
+        logger.warning(
             "event=digest_send_failed reason=%s retryable=%s error_type=%s",
             reason,
             retryable,
@@ -425,12 +480,7 @@ def send_digest_result(stats: dict, unsubscribe_token: str) -> DigestSendResult:
                 "failure_type": type(exc).__name__,
             },
         )
-
-        return DigestSendResult(
-            ok=False,
-            reason=reason,
-            retryable=retryable,
-        )
+        return DigestSendResult(ok=False, reason=reason, retryable=retryable)
 
     return DigestSendResult(ok=True)
 
