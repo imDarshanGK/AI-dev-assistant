@@ -11,7 +11,8 @@ import json
 import logging
 import os
 import time
-from typing import TypedDict
+from collections.abc import Callable
+from typing import TypedDict, TypeVar
 from urllib.parse import urlparse
 
 import httpx
@@ -27,35 +28,56 @@ from ..observability import (
 
 logger = logging.getLogger("ai_provider")
 
+_NumberT = TypeVar("_NumberT", int, float)
+
+
+def _parse_numeric(
+    raw_value: object,
+    parser: Callable[[str], _NumberT],
+    default: _NumberT,
+    *,
+    minimum: _NumberT,
+    strict_positive: bool = False,
+) -> _NumberT:
+    """Parse a bounded numeric value, guarding blanks, NaN, and type errors."""
+    if raw_value is None:
+        return default
+    if isinstance(raw_value, str):
+        text = raw_value.strip()
+        if not text:
+            return default
+        raw_input: object = text
+    else:
+        if isinstance(raw_value, bool):
+            return default
+        raw_input = raw_value
+    try:
+        value = parser(raw_input)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return default
+    if value != value:  # NaN guard
+        return default
+    if strict_positive and value <= minimum:
+        return default
+    if not strict_positive and value < minimum:
+        return default
+    return value
+
 
 def _safe_int_env(name: str, default: int, *, minimum: int = 0) -> int:
-    raw = os.getenv(name)
-    if raw is None or not raw.strip():
-        return default
-    try:
-        value = int(raw)
-        return value if value >= minimum else default
-    except ValueError:
-        return default
+    return _parse_numeric(os.getenv(name), int, default, minimum=minimum)
 
 
 def _safe_float_env(
     name: str, default: float, *, minimum: float = 0.0, strict_positive: bool = False
 ) -> float:
-    raw = os.getenv(name)
-    if raw is None or not raw.strip():
-        return default
-    try:
-        value = float(raw)
-        if value != value:  # NaN guard
-            return default
-        if strict_positive and value <= minimum:
-            return default
-        if not strict_positive and value < minimum:
-            return default
-        return value
-    except ValueError:
-        return default
+    return _parse_numeric(
+        os.getenv(name),
+        float,
+        default,
+        minimum=minimum,
+        strict_positive=strict_positive,
+    )
 
 
 LLM_ENABLED = os.getenv("LLM_ENABLED", "false").lower() == "true"
@@ -68,15 +90,13 @@ _DEFAULT_LLM_TIMEOUT_SECONDS = 30.0
 def _parse_timeout_seconds(
     raw_value: object, default: float = _DEFAULT_LLM_TIMEOUT_SECONDS
 ) -> float:
-    if raw_value is None:
-        return default
-    try:
-        value = float(raw_value)
-        if value <= 0 or value != value:
-            return default
-        return value
-    except (TypeError, ValueError):
-        return default
+    return _parse_numeric(
+        raw_value,
+        float,
+        default,
+        minimum=0.0,
+        strict_positive=True,
+    )
 
 
 LLM_TIMEOUT = _parse_timeout_seconds(
@@ -273,6 +293,51 @@ def _extract_completion_text(data: object) -> str | None:
     return content.strip()
 
 
+def _validate_prompts(system: object, user: object) -> None:
+    """Reject missing, non-string, or blank system/user prompts with HTTP 422."""
+    for name, value in (("system", system), ("user", user)):
+        if not isinstance(value, str) or not value.strip():
+            raise HTTPException(
+                status_code=422,
+                detail=f"{name} must be a non-empty string",
+            )
+
+
+def _log_and_map_failure(
+    provider_name: str,
+    failure_type: str,
+    message: str,
+    *,
+    attempt: int | None = None,
+    start_time: float | None = None,
+    request_start: float | None = None,
+    record_metrics: bool = True,
+    **extra_fields: object,
+) -> LLMProviderResponse:
+    """Log an LLM terminal failure, record metrics, and return the sanitized payload."""
+    if attempt is not None and start_time is not None:
+        extra = _build_log_extra(
+            provider_name,
+            attempt,
+            start_time,
+            failure_type=failure_type,
+            **extra_fields,
+        )
+    else:
+        extra = {
+            "provider": provider_name,
+            "failure_type": failure_type,
+            **extra_fields,
+        }
+    logger.error(message, extra=extra)
+    if record_metrics:
+        duration_seconds = (
+            time.perf_counter() - request_start if request_start is not None else None
+        )
+        _record_request_metrics(provider_name, failure_type, duration_seconds)
+    return _map_failure_response(provider_name, failure_type)
+
+
 async def call_llm_detailed(
     system: str,
     user: str,
@@ -280,12 +345,7 @@ async def call_llm_detailed(
     timeout_seconds: float | None = None,
 ) -> LLMProviderResponse:
     """Execute an LLM request and return a sanitized, consistent response shape."""
-    for name, value in (("system", system), ("user", user)):
-        if not isinstance(value, str) or not value.strip():
-            raise HTTPException(
-                status_code=422,
-                detail=f"{name} must be a non-empty string",
-            )
+    _validate_prompts(system, user)
 
     provider_name = _get_provider_name(LLM_BASE_URL)
     if not is_enabled():
@@ -294,16 +354,12 @@ async def call_llm_detailed(
 
     normalized_url = _validate_base_url(LLM_BASE_URL)
     if normalized_url is None:
-        logger.error(
+        return _log_and_map_failure(
+            provider_name,
+            "configuration_error",
             "LLM provider configuration error: invalid base URL",
-            extra={
-                "provider": provider_name,
-                "failure_type": "configuration_error",
-                "retry_suggestion": _FAILURE_MESSAGES["configuration_error"][2],
-            },
+            retry_suggestion=_FAILURE_MESSAGES["configuration_error"][2],
         )
-        _record_request_metrics(provider_name, "configuration_error")
-        return _map_failure_response(provider_name, "configuration_error")
 
     effective_timeout = (
         _parse_timeout_seconds(timeout_seconds, LLM_TIMEOUT)
@@ -338,21 +394,14 @@ async def call_llm_detailed(
 
             content = _extract_completion_text(data)
             if content is None:
-                logger.error(
-                    "LLM provider returned malformed payload",
-                    extra=_build_log_extra(
-                        provider_name,
-                        attempt,
-                        start_time,
-                        failure_type="invalid_response",
-                    ),
-                )
-                _record_request_metrics(
+                return _log_and_map_failure(
                     provider_name,
                     "invalid_response",
-                    time.perf_counter() - request_start,
+                    "LLM provider returned malformed payload",
+                    attempt=attempt,
+                    start_time=start_time,
+                    request_start=request_start,
                 )
-                return _map_failure_response(provider_name, "invalid_response")
 
             logger.info(
                 "LLM request successful",
@@ -392,40 +441,26 @@ async def call_llm_detailed(
                     ),
                 )
             else:
-                logger.error(
-                    f"LLM client error ({status_code})",
-                    extra=_build_log_extra(
-                        provider_name,
-                        attempt,
-                        start_time,
-                        status_code=status_code,
-                        failure_type="client_error",
-                        retry_suggestion="Check API key and request format. Fallback available.",
-                    ),
-                )
-                _record_request_metrics(
+                return _log_and_map_failure(
                     provider_name,
                     "client_error",
-                    time.perf_counter() - request_start,
+                    f"LLM client error ({status_code})",
+                    attempt=attempt,
+                    start_time=start_time,
+                    request_start=request_start,
+                    status_code=status_code,
+                    retry_suggestion="Check API key and request format. Fallback available.",
                 )
-                return _map_failure_response(provider_name, "client_error")
 
         except (httpx.InvalidURL, httpx.UnsupportedProtocol) as e:
-            logger.error(
-                f"LLM provider configuration error: {e.__class__.__name__}",
-                extra=_build_log_extra(
-                    provider_name,
-                    attempt,
-                    start_time,
-                    failure_type="configuration_error",
-                ),
-            )
-            _record_request_metrics(
+            return _log_and_map_failure(
                 provider_name,
                 "configuration_error",
-                time.perf_counter() - request_start,
+                f"LLM provider configuration error: {e.__class__.__name__}",
+                attempt=attempt,
+                start_time=start_time,
+                request_start=request_start,
             )
-            return _map_failure_response(provider_name, "configuration_error")
 
         except httpx.RequestError as e:
             failure_type = (
@@ -445,38 +480,24 @@ async def call_llm_detailed(
             )
 
         except (json.JSONDecodeError, ValueError) as e:
-            logger.error(
-                f"LLM response parse error: {e.__class__.__name__}",
-                extra=_build_log_extra(
-                    provider_name,
-                    attempt,
-                    start_time,
-                    failure_type="invalid_response",
-                ),
-            )
-            _record_request_metrics(
+            return _log_and_map_failure(
                 provider_name,
                 "invalid_response",
-                time.perf_counter() - request_start,
+                f"LLM response parse error: {e.__class__.__name__}",
+                attempt=attempt,
+                start_time=start_time,
+                request_start=request_start,
             )
-            return _map_failure_response(provider_name, "invalid_response")
 
         except Exception as e:
-            logger.error(
-                f"LLM unexpected error: {e.__class__.__name__}",
-                extra=_build_log_extra(
-                    provider_name,
-                    attempt,
-                    start_time,
-                    failure_type="unexpected_error",
-                ),
-            )
-            _record_request_metrics(
+            return _log_and_map_failure(
                 provider_name,
                 "unexpected_error",
-                time.perf_counter() - request_start,
+                f"LLM unexpected error: {e.__class__.__name__}",
+                attempt=attempt,
+                start_time=start_time,
+                request_start=request_start,
             )
-            return _map_failure_response(provider_name, "unexpected_error")
 
         if attempt < max_retries:
             _record_retry_metric(provider_name, failure_type)
