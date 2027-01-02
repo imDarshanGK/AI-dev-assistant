@@ -30,14 +30,26 @@ cd AI-dev-assistant
 git checkout -b feat/your-feature-name
 
 # 4. Install backend dependencies
-cd backend
-pip install -r requirements.txt
+pip install -r backend/requirements.txt
 
 # 5. Run tests — all must pass before submitting
-pytest -v
+python -m pytest backend/tests -q
 
 # 6. Start the dev server
+cd backend
 uvicorn app.main:app --reload
+```
+
+The frontend is served at `http://localhost:8000/app/` when the backend is
+running. Frontend lint, static checks, and browser tests require Node.js 22:
+
+```bash
+cd frontend
+npm ci
+npm run lint
+npm run test:static
+npx playwright install --with-deps chromium
+npm run test:e2e
 ```
 
 ---

@@ -98,7 +98,7 @@ body {
 .logo-mark { font-size: 20px; color: var(--accent-blue); }
 .logo-text { font-weight: 600; letter-spacing: -0.02em; }
 .badge {
-  font-size: 10px;
+  font-size: 12px;
   padding: 2px 7px;
   background: var(--bg-4);
   border: 1px solid var(--border-2);
@@ -215,7 +215,7 @@ body {
 .hero-stats { display: flex; align-items: center; gap: 20px; }
 .stat { display: flex; flex-direction: column; }
 .stat-val { font-size: 18px; font-weight: 600; }
-.stat-label, .history-meta { font-size: 11px; color: var(--text-3); }
+.stat-label, .history-meta { font-size: 12px; color: var(--text-3); }
 .stat-divider { width: 1px; height: 28px; background: var(--border-2); }
 
 /* Code Preview */
@@ -264,7 +264,7 @@ body {
 
 /* ── Sections ── */
 .section-label {
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--text-3);
@@ -301,7 +301,7 @@ body {
 .feature-card h3 { font-size: 15px; margin-bottom: 8px; font-weight: 600; }
 .feature-card p { font-size: 13px; color: var(--text-2); line-height: 1.6; margin-bottom: 1.5rem; }
 .feature-endpoint {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-3);
   font-family: var(--font-mono);
   background: var(--bg-3);
@@ -383,7 +383,7 @@ body {
   justify-content: space-between;
   padding: 8px 16px;
   border-top: 1px solid var(--border);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-3);
 }
 
@@ -416,7 +416,7 @@ body {
   border-bottom: 1px solid var(--border);
   background: var(--bg-2);
 }
-.api-label { font-size: 11px; color: var(--text-3); letter-spacing: 0.05em; }
+.api-label { font-size: 12px; color: var(--text-3); letter-spacing: 0.05em; }
 .api-input {
   flex: 1;
   background: var(--bg-3);
@@ -428,7 +428,7 @@ body {
   padding: 4px 10px;
 }
 .engine-badge {
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   border-radius: 999px;
