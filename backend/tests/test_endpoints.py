@@ -138,11 +138,9 @@ println("Hello World")
 
 # ── Health ────────────────────────────────────────────────────────────────────
 def test_root():
-    r = client.get("/")
-    assert r.status_code == 200
-    data = r.json()
-    assert data["status"] == "ok"
-    assert "version" in data
+    r = client.get("/", follow_redirects=False)
+    assert r.status_code == 307
+    assert r.headers["location"] == "/app/"
 
 
 def test_health():

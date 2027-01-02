@@ -85,6 +85,12 @@ _LATENCY_BUCKETS_SECONDS: tuple[float, ...] = (
     10.0,
     30.0,
 )
+SUBSCRIBE_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_subscribe_operation_duration_seconds",
+    "it keeps track of the time taken by subscribe and unsubscribe operation",
+    labelnames=("operation", "result"),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
 
 REQUESTS_TOTAL = Counter(
     "qyverixai_http_requests_total",
@@ -288,6 +294,19 @@ SHARE_OPERATIONS_TOTAL = Counter(
 SHARE_OPERATION_DURATION_SECONDS = Histogram(
     "qyverixai_share_operation_duration_seconds",
     "Latency of share router operations in seconds, labelled by operation.",
+    labelnames=("operation",),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+
+AST_ANALYZER_OPERATIONS_TOTAL = Counter(
+    "qyverixai_ast_analyzer_operations_total",
+    "Total number of AST analyzer operations executed, labelled by operation and status.",
+    labelnames=("operation", "status"),
+)
+
+AST_ANALYZER_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_ast_analyzer_operation_duration_seconds",
+    "Latency of AST analyzer operations in seconds, labelled by operation.",
     labelnames=("operation",),
     buckets=_LATENCY_BUCKETS_SECONDS,
 )
@@ -721,5 +740,18 @@ HEALTH_CHECK_DURATION_SECONDS = Histogram(
     "qyverixai_health_check_duration_seconds",
     "Latency of health router probe checks in seconds, labelled by probe.",
     labelnames=("probe",),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+
+LINE_UTILS_OPERATIONS_TOTAL = Counter(
+    "qyverixai_line_utils_operations_total",
+    "Total number of line utils service operations executed, labelled by operation and status.",
+    labelnames=("operation", "status"),
+)
+
+LINE_UTILS_OPERATION_DURATION_SECONDS = Histogram(
+    "qyverixai_line_utils_operation_duration_seconds",
+    "Latency of line utils service operations in seconds, labelled by operation.",
+    labelnames=("operation",),
     buckets=_LATENCY_BUCKETS_SECONDS,
 )

@@ -15,7 +15,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from .database import Base, engine
@@ -289,13 +289,12 @@ def _service_status_response(message: str) -> HealthResponse:
 
 @app.get(
     "/",
-    response_model=HealthResponse,
     tags=["System"],
-    summary="API root — service info",
-    description="Returns the current API version, status, and a list of all available endpoint paths.",
+    summary="Open the QyverixAI website",
+    description="Redirects the browser to the web application.",
 )
 async def root():
-    return _service_status_response("QyverixAI API is running.")
+    return RedirectResponse(url="/app/", status_code=307)
 
 
 @app.get(

@@ -62,8 +62,25 @@ LLM_ENABLED = os.getenv("LLM_ENABLED", "false").lower() == "true"
 LLM_API_KEY = os.getenv("LLM_API_KEY", "")
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://api.openai.com/v1")
 LLM_MODEL = os.getenv("LLM_MODEL", "gpt-4o-mini")
-LLM_TIMEOUT = int(
-    _safe_float_env("LLM_TIMEOUT_SECONDS", 30.0, minimum=0.0, strict_positive=True)
+_DEFAULT_LLM_TIMEOUT_SECONDS = 30.0
+
+
+def _parse_timeout_seconds(
+    raw_value: object, default: float = _DEFAULT_LLM_TIMEOUT_SECONDS
+) -> float:
+    if raw_value is None:
+        return default
+    try:
+        value = float(raw_value)
+        if value <= 0 or value != value:
+            return default
+        return value
+    except (TypeError, ValueError):
+        return default
+
+
+LLM_TIMEOUT = _parse_timeout_seconds(
+    os.getenv("LLM_TIMEOUT_SECONDS"), _DEFAULT_LLM_TIMEOUT_SECONDS
 )
 LLM_MAX_RETRIES = _safe_int_env("LLM_MAX_RETRIES", 3, minimum=0)
 LLM_RETRY_BACKOFF = _safe_float_env("LLM_RETRY_BACKOFF", 1.0, minimum=0.0)
@@ -256,7 +273,12 @@ def _extract_completion_text(data: object) -> str | None:
     return content.strip()
 
 
-async def call_llm_detailed(system: str, user: str) -> LLMProviderResponse:
+async def call_llm_detailed(
+    system: str,
+    user: str,
+    *,
+    timeout_seconds: float | None = None,
+) -> LLMProviderResponse:
     """Execute an LLM request and return a sanitized, consistent response shape."""
     for name, value in (("system", system), ("user", user)):
         if not isinstance(value, str) or not value.strip():
@@ -283,6 +305,11 @@ async def call_llm_detailed(system: str, user: str) -> LLMProviderResponse:
         _record_request_metrics(provider_name, "configuration_error")
         return _map_failure_response(provider_name, "configuration_error")
 
+    effective_timeout = (
+        _parse_timeout_seconds(timeout_seconds, LLM_TIMEOUT)
+        if timeout_seconds is not None
+        else _parse_timeout_seconds(LLM_TIMEOUT, _DEFAULT_LLM_TIMEOUT_SECONDS)
+    )
     headers = _build_request_headers()
     payload = _build_chat_payload(system, user)
     request_start = time.perf_counter()
@@ -293,13 +320,19 @@ async def call_llm_detailed(system: str, user: str) -> LLMProviderResponse:
         start_time = time.time()
         failure_type = "unexpected_error"
         try:
-            async with httpx.AsyncClient(timeout=LLM_TIMEOUT) as client:
+            async with httpx.AsyncClient(timeout=effective_timeout) as client:
                 with observe_llm_provider_latency(provider_name):
-                    r = await client.post(
-                        f"{normalized_url}/chat/completions",
-                        headers=headers,
-                        json=payload,
-                    )
+                    try:
+                        r = await asyncio.wait_for(
+                            client.post(
+                                f"{normalized_url}/chat/completions",
+                                headers=headers,
+                                json=payload,
+                            ),
+                            timeout=effective_timeout,
+                        )
+                    except asyncio.TimeoutError as exc:
+                        raise httpx.TimeoutException("LLM request timed out") from exc
                 r.raise_for_status()
                 data = r.json()
 
@@ -475,9 +508,14 @@ async def call_llm_detailed(system: str, user: str) -> LLMProviderResponse:
     )
 
 
-async def call_llm(system: str, user: str) -> str | None:
+async def call_llm(
+    system: str,
+    user: str,
+    *,
+    timeout_seconds: float | None = None,
+) -> str | None:
     """Return LLM text response or None if disabled/error."""
-    result = await call_llm_detailed(system, user)
+    result = await call_llm_detailed(system, user, timeout_seconds=timeout_seconds)
     return result["content"] if result["success"] else None
 
 
