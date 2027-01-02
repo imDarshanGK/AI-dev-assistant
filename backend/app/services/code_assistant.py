@@ -1764,7 +1764,7 @@ def run_suggestions(code: str, language: str) -> dict:
                 example='"""Calculate the area of a circle given radius r."""',
                 priority="medium",
                 code=code,
-                lines=find_undocumented_lines(code)[:5],
+                lines=find_undocumented_lines(code, language)[:5],
             )
         )
 
