@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import time
 import zipfile
 import zlib
@@ -50,7 +51,42 @@ from ..services.sbom import (
 )
 from ..services.vulnerability_db import correlate_vulnerabilities
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
+
+
+def _map_analyze_exception(
+    operation: str,
+    exc: Exception,
+    *,
+    timeout_detail: str,
+    generic_detail: str,
+) -> HTTPException:
+    """Convert an unexpected analysis failure into a safe HTTPException."""
+    if isinstance(exc, HTTPException):
+        return exc
+    if isinstance(exc, TimeoutError):
+        logger.error(
+            "analyze_timed_out operation=%s error_type=%s",
+            operation,
+            type(exc).__name__,
+        )
+        return HTTPException(status_code=504, detail=timeout_detail)
+    if isinstance(exc, ValueError):
+        logger.warning(
+            "analyze_invalid_input operation=%s error_type=%s",
+            operation,
+            type(exc).__name__,
+        )
+        detail = str(exc).strip() or "Invalid analysis input."
+        return HTTPException(status_code=422, detail=detail)
+    logger.exception(
+        "analyze_failed operation=%s error_type=%s",
+        operation,
+        type(exc).__name__,
+    )
+    return HTTPException(status_code=500, detail=generic_detail)
+
 
 _SSE_HEADERS = {
     "Cache-Control": "no-cache",
@@ -169,36 +205,47 @@ async def _stream_analysis(code: str, language_hint: str | None):
     with observe_analyze_latency(
         ENDPOINT_ANALYZE_STREAM, initial_outcome="error"
     ) as timing:
-        code = sanitize_code_input(code)
-        language_hint = sanitize_language_hint(language_hint)
+        try:
+            code = sanitize_code_input(code)
+            language_hint = sanitize_language_hint(language_hint)
 
-        t0 = time.perf_counter()
-        language = detect_language(code, language_hint)
+            t0 = time.perf_counter()
+            language = detect_language(code, language_hint)
 
-        # Explanation
-        explanation = run_explanation(code, language)
-        yield _sse_event({"type": "explanation", "data": explanation})
-        await asyncio.sleep(0)
+            # Explanation
+            explanation = run_explanation(code, language)
+            yield _sse_event({"type": "explanation", "data": explanation})
+            await asyncio.sleep(0)
 
-        # Debugging
-        debugging = _build_debugging_summary(run_bug_detection(code, language))
-        yield _sse_event({"type": "debugging", "data": debugging})
-        await asyncio.sleep(0)
+            # Debugging
+            debugging = _build_debugging_summary(run_bug_detection(code, language))
+            yield _sse_event({"type": "debugging", "data": debugging})
+            await asyncio.sleep(0)
 
-        # Suggestions
-        suggestions = run_suggestions(code, language)
-        yield _sse_event({"type": "suggestions", "data": suggestions})
-        await asyncio.sleep(0)
+            # Suggestions
+            suggestions = run_suggestions(code, language)
+            yield _sse_event({"type": "suggestions", "data": suggestions})
+            await asyncio.sleep(0)
 
-        elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
-        done_payload = {
-            "type": "done",
-            "provider": "rule-based",
-            "model": "qyverix-engine-v3",
-            "analysis_time_ms": elapsed_ms,
-        }
-        yield _sse_event(done_payload)
-        timing["outcome"] = "success"
+            elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+            done_payload = {
+                "type": "done",
+                "provider": "rule-based",
+                "model": "qyverix-engine-v3",
+                "analysis_time_ms": elapsed_ms,
+            }
+            yield _sse_event(done_payload)
+            timing["outcome"] = "success"
+        except Exception as exc:
+            logger.exception(
+                "analyze_stream_failed error_type=%s",
+                type(exc).__name__,
+            )
+            error_payload = {
+                "type": "error",
+                "detail": "Failed to stream code analysis.",
+            }
+            yield _sse_event(error_payload)
 
 
 def _project_grade(score: int) -> str:
@@ -301,7 +348,14 @@ async def analyze(req: CodeRequest, response: Response):
         # Separate cache namespaces so hybrid and rule-only results never collide.
         mode_key = "hybrid" if llm_analysis_client.enabled else "rule-based"
         namespace = f"analyze:v2:{mode_key}"
-        cached_payload = cache.get(namespace, cache_input)
+        try:
+            cached_payload = cache.get(namespace, cache_input)
+        except Exception as exc:
+            logger.warning(
+                "analyze_cache_failed operation=get error_type=%s",
+                type(exc).__name__,
+            )
+            cached_payload = None
 
         if cached_payload is not None:
             timing["cache_status"] = "hit"
@@ -311,14 +365,47 @@ async def analyze(req: CodeRequest, response: Response):
 
         t0 = time.perf_counter()
         try:
-            payload = await hybrid_analysis(code, language)
+            try:
+                payload = await hybrid_analysis(code, language)
+            except Exception as exc:
+                raise _map_analyze_exception(
+                    "analyze",
+                    exc,
+                    timeout_detail="Code analysis timed out.",
+                    generic_detail="Failed to analyze code.",
+                ) from exc
+
+            if not isinstance(payload, dict) or not isinstance(
+                payload.get("suggestions"), dict
+            ):
+                logger.error(
+                    "analyze_invalid_response_shape result_type=%s",
+                    type(payload).__name__,
+                )
+                raise HTTPException(status_code=500, detail="Failed to analyze code.")
 
             deps = payload.get("suggestions", {}).get("dependencies", [])
-            payload["vulnerabilities"] = (
-                await asyncio.to_thread(correlate_vulnerabilities, deps) if deps else []
-            )
+            if deps:
+                try:
+                    payload["vulnerabilities"] = await asyncio.to_thread(
+                        correlate_vulnerabilities, deps
+                    )
+                except Exception as exc:
+                    logger.warning(
+                        "analyze_vuln_correlation_failed operation=analyze error_type=%s",
+                        type(exc).__name__,
+                    )
+                    payload["vulnerabilities"] = []
+            else:
+                payload["vulnerabilities"] = []
 
-            cache.set(namespace, cache_input, payload)
+            try:
+                cache.set(namespace, cache_input, payload)
+            except Exception as exc:
+                logger.warning(
+                    "analyze_cache_failed operation=set error_type=%s",
+                    type(exc).__name__,
+                )
         finally:
             _record_analyze_metrics(mode_key, "miss", time.perf_counter() - t0)
 
@@ -365,11 +452,20 @@ async def _read_zip_upload(request: Request, file: UploadFile) -> BytesIO:
     """Validate upload headers/filename and stream a bounded ZIP payload into memory."""
     max_mb = MAX_ZIP_UPLOAD_BYTES // (1024 * 1024)
     content_length = request.headers.get("content-length")
-    if content_length and int(content_length) > MAX_ZIP_UPLOAD_BYTES:
-        raise HTTPException(
-            status_code=413,
-            detail=f"ZIP file too large (max {max_mb}MB)",
-        )
+    if content_length is not None:
+        try:
+            parsed_length = int(content_length)
+        except ValueError as exc:
+            logger.warning("analyze_zip_invalid_content_length")
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid Content-Length header",
+            ) from exc
+        if parsed_length > MAX_ZIP_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail=f"ZIP file too large (max {max_mb}MB)",
+            )
 
     filename = file.filename or ""
     if not filename.lower().endswith(".zip"):
@@ -380,14 +476,23 @@ async def _read_zip_upload(request: Request, file: UploadFile) -> BytesIO:
 
     buffer = BytesIO()
     total_read = 0
-    while chunk := await file.read(_ZIP_READ_CHUNK_BYTES):
-        total_read += len(chunk)
-        if total_read > MAX_ZIP_UPLOAD_BYTES:
-            raise HTTPException(
-                status_code=413,
-                detail=f"ZIP file exceeds size limit during upload (max {max_mb}MB)",
-            )
-        buffer.write(chunk)
+    try:
+        while chunk := await file.read(_ZIP_READ_CHUNK_BYTES):
+            total_read += len(chunk)
+            if total_read > MAX_ZIP_UPLOAD_BYTES:
+                raise HTTPException(
+                    status_code=413,
+                    detail=f"ZIP file exceeds size limit during upload (max {max_mb}MB)",
+                )
+            buffer.write(chunk)
+    except HTTPException:
+        raise
+    except (OSError, RuntimeError, ValueError) as exc:
+        logger.error("analyze_zip_read_failed error_type=%s", type(exc).__name__)
+        raise HTTPException(
+            status_code=400,
+            detail="Failed to read uploaded ZIP file.",
+        ) from exc
 
     if not buffer.getvalue():
         raise HTTPException(
@@ -400,9 +505,17 @@ async def _read_zip_upload(request: Request, file: UploadFile) -> BytesIO:
 async def _attach_zip_vulnerabilities(results: list[dict]) -> None:
     """Correlate unique dependencies across all ZIP files once and attach matches."""
     all_deps = sorted({dep for item in results for dep in item["_deps"]})
-    all_vulns = (
-        await asyncio.to_thread(correlate_vulnerabilities, all_deps) if all_deps else []
-    )
+    if all_deps:
+        try:
+            all_vulns = await asyncio.to_thread(correlate_vulnerabilities, all_deps)
+        except Exception as exc:
+            logger.warning(
+                "analyze_vuln_correlation_failed operation=zip_analysis error_type=%s",
+                type(exc).__name__,
+            )
+            all_vulns = []
+    else:
+        all_vulns = []
     vulns_by_package: dict[str, list[dict]] = {}
     for vuln in all_vulns:
         vulns_by_package.setdefault(vuln["package"], []).append(vuln)
@@ -572,10 +685,29 @@ async def _execute_zip_analysis(request: Request, file: UploadFile) -> dict:
                 )
                 continue
 
-            analysis = full_analysis(
-                code,
-                SOURCE_EXTENSIONS[ext],
-            )
+            try:
+                analysis = full_analysis(
+                    code,
+                    SOURCE_EXTENSIONS[ext],
+                )
+            except Exception as exc:
+                raise _map_analyze_exception(
+                    "zip_analysis",
+                    exc,
+                    timeout_detail="ZIP project analysis timed out.",
+                    generic_detail="Failed to analyze ZIP archive.",
+                ) from exc
+
+            if not isinstance(analysis, dict) or not isinstance(
+                analysis.get("explanation"), dict
+            ):
+                logger.error(
+                    "analyze_zip_invalid_response_shape result_type=%s",
+                    type(analysis).__name__,
+                )
+                raise HTTPException(
+                    status_code=500, detail="Failed to analyze ZIP archive."
+                )
 
             language = analysis["explanation"]["language"]
 
