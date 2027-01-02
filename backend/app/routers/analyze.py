@@ -25,7 +25,13 @@ from ..observability import (
     observe_analyze_latency,
 )
 from ..sanitize import sanitize_code_input, sanitize_language_hint
-from ..schemas import AnalyzeResponse, CodeRequest, ZipAnalyzeResponse
+from ..schemas import (
+    AnalyzeResponse,
+    CodeRequest,
+    DependencyAuditRequest,
+    DependencyAuditResponse,
+    ZipAnalyzeResponse,
+)
 from ..services.cache import cache
 from ..services.code_assistant import (
     detect_language,
@@ -36,6 +42,13 @@ from ..services.code_assistant import (
     run_suggestions,
 )
 from ..services.llm_analysis import llm_analysis_client
+from ..services.osv import OSVLookupError, query_osv_dependencies
+from ..services.repository_compass import build_repository_compass
+from ..services.sbom import (
+    build_cyclonedx_sbom,
+    is_dependency_manifest,
+    parse_dependency_manifest,
+)
 from ..services.vulnerability_db import correlate_vulnerabilities
 
 logger = logging.getLogger(__name__)
@@ -81,9 +94,12 @@ _SSE_HEADERS = {
 }
 
 MAX_ZIP_FILES = 20
+MAX_ZIP_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_ZIP_TOTAL_BYTES = 5 * 1024 * 1024
 MAX_PER_FILE_BYTES = 2 * 1024 * 1024
 MAX_SKIPPED_FILES = 20
+_ZIP_READ_CHUNK_BYTES = 64 * 1024
+MAX_DEPENDENCY_MANIFESTS = 20
 
 # Bit 0 of a member's general purpose flags marks it as encrypted.
 _ZIP_ENCRYPTED_FLAG = 0x1
@@ -135,6 +151,54 @@ SOURCE_EXTENSIONS = {
 }
 
 
+def _prepare_code_request(
+    code: str, language: str | None, *, empty_status: int = 422
+) -> tuple[str, str | None]:
+    """Sanitize code and language hint, raising HTTPException if code is blank."""
+    sanitized_code = sanitize_code_input(code)
+    if not sanitized_code.strip():
+        raise HTTPException(
+            status_code=empty_status, detail="code must not be empty or whitespace"
+        )
+    return sanitized_code, sanitize_language_hint(language)
+
+
+def _sse_event(payload: dict) -> str:
+    """Serialize a payload dict as an SSE data frame."""
+    return f"data: {json.dumps(payload)}\n\n"
+
+
+def _build_debugging_summary(raw_issues: list[dict]) -> dict:
+    """Build the debugging summary block from raw detected issues."""
+    errors = [i for i in raw_issues if i["severity"] == "error"]
+    warnings = [i for i in raw_issues if i["severity"] == "warning"]
+    infos = [i for i in raw_issues if i["severity"] == "info"]
+    return {
+        "issues": raw_issues,
+        "summary": (
+            f"Found {len(raw_issues)} issue(s): "
+            f"{len(errors)} error(s), "
+            f"{len(warnings)} warning(s), "
+            f"{len(infos)} info."
+            if raw_issues
+            else "✅ No issues detected!"
+        ),
+        "clean": len(raw_issues) == 0,
+        "error_count": len(errors),
+        "warning_count": len(warnings),
+        "info_count": len(infos),
+    }
+
+
+def _build_streaming_response(code: str, language: str | None) -> StreamingResponse:
+    """Return a configured SSE StreamingResponse for code analysis."""
+    return StreamingResponse(
+        _stream_analysis(code, language),
+        media_type="text/event-stream",
+        headers=_SSE_HEADERS,
+    )
+
+
 async def _stream_analysis(code: str, language_hint: str | None):
     """Yield SSE analysis events while observing full stream duration."""
     # Default outcome to error so aborted streams never look like clean runs.
@@ -150,38 +214,17 @@ async def _stream_analysis(code: str, language_hint: str | None):
 
             # Explanation
             explanation = run_explanation(code, language)
-            yield f"data: {json.dumps({'type': 'explanation', 'data': explanation})}\n\n"
+            yield _sse_event({"type": "explanation", "data": explanation})
             await asyncio.sleep(0)
 
             # Debugging
-            raw_issues = run_bug_detection(code, language)
-
-            errors = [i for i in raw_issues if i["severity"] == "error"]
-            warnings = [i for i in raw_issues if i["severity"] == "warning"]
-            infos = [i for i in raw_issues if i["severity"] == "info"]
-
-            debugging = {
-                "issues": raw_issues,
-                "summary": (
-                    f"Found {len(raw_issues)} issue(s): "
-                    f"{len(errors)} error(s), "
-                    f"{len(warnings)} warning(s), "
-                    f"{len(infos)} info."
-                    if raw_issues
-                    else "✅ No issues detected!"
-                ),
-                "clean": len(raw_issues) == 0,
-                "error_count": len(errors),
-                "warning_count": len(warnings),
-                "info_count": len(infos),
-            }
-
-            yield f"data: {json.dumps({'type': 'debugging', 'data': debugging})}\n\n"
+            debugging = _build_debugging_summary(run_bug_detection(code, language))
+            yield _sse_event({"type": "debugging", "data": debugging})
             await asyncio.sleep(0)
 
             # Suggestions
             suggestions = run_suggestions(code, language)
-            yield f"data: {json.dumps({'type': 'suggestions', 'data': suggestions})}\n\n"
+            yield _sse_event({"type": "suggestions", "data": suggestions})
             await asyncio.sleep(0)
 
             elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
@@ -191,7 +234,7 @@ async def _stream_analysis(code: str, language_hint: str | None):
                 "model": "qyverix-engine-v3",
                 "analysis_time_ms": elapsed_ms,
             }
-            yield f"data: {json.dumps(done_payload)}\n\n"
+            yield _sse_event(done_payload)
             timing["outcome"] = "success"
         except Exception as exc:
             logger.exception(
@@ -202,7 +245,7 @@ async def _stream_analysis(code: str, language_hint: str | None):
                 "type": "error",
                 "detail": "Failed to stream code analysis.",
             }
-            yield f"data: {json.dumps(error_payload)}\n\n"
+            yield _sse_event(error_payload)
 
 
 def _project_grade(score: int) -> str:
@@ -253,17 +296,8 @@ def _read_member(archive: zipfile.ZipFile, info: zipfile.ZipInfo, limit: int) ->
     response_class=StreamingResponse,
 )
 async def analyze_stream(req: CodeRequest):
-    code = sanitize_code_input(req.code)
-    if not code.strip():
-        raise HTTPException(
-            status_code=422, detail="code must not be empty or whitespace"
-        )
-    language = sanitize_language_hint(req.language)
-    return StreamingResponse(
-        _stream_analysis(code, language),
-        media_type="text/event-stream",
-        headers=_SSE_HEADERS,
-    )
+    code, language = _prepare_code_request(req.code, req.language)
+    return _build_streaming_response(code, language)
 
 
 @router.get(
@@ -275,11 +309,7 @@ async def analyze_stream_get(
     code: str = Query(..., description="Source code to analyze"),
     language: str | None = Query(None, description="Optional language hint"),
 ):
-    sanitized_code = sanitize_code_input(code)
-    if not sanitized_code.strip():
-        raise HTTPException(
-            status_code=400, detail="code must not be empty or whitespace"
-        )
+    _prepare_code_request(code, language, empty_status=400)
     try:
         validated = CodeRequest(code=code, language=language)
     except ValidationError as exc:
@@ -287,13 +317,9 @@ async def analyze_stream_get(
         if detail.startswith("Value error, "):
             detail = detail.removeprefix("Value error, ")
         raise HTTPException(status_code=422, detail=detail) from exc
-    return StreamingResponse(
-        _stream_analysis(
-            sanitize_code_input(validated.code),
-            sanitize_language_hint(validated.language),
-        ),
-        media_type="text/event-stream",
-        headers=_SSE_HEADERS,
+    return _build_streaming_response(
+        sanitize_code_input(validated.code),
+        sanitize_language_hint(validated.language),
     )
 
 
@@ -315,12 +341,7 @@ def _record_analyze_metrics(
 )
 async def analyze(req: CodeRequest, response: Response):
     """Run hybrid or rule-based analysis and export per-request latency."""
-    code = sanitize_code_input(req.code)
-    if not code.strip():
-        raise HTTPException(
-            status_code=422, detail="code must not be empty or whitespace"
-        )
-    language = sanitize_language_hint(req.language)
+    code, language = _prepare_code_request(req.code, req.language)
 
     with observe_analyze_latency(ENDPOINT_ANALYZE, cache_status="miss") as timing:
         cache_input = f"{language or 'auto'}\n{code}"
@@ -403,12 +424,33 @@ async def analyze_zip(request: Request, file: UploadFile = File(...)):
         return await _execute_zip_analysis(request, file)
 
 
-async def _execute_zip_analysis(request: Request, file: UploadFile) -> dict:
-    """Validate and analyze source files inside an uploaded ZIP archive."""
+@router.post(
+    "/dependencies/audit",
+    response_model=DependencyAuditResponse,
+    summary="Check exact dependency versions against OSV.dev",
+)
+async def audit_dependencies(request: DependencyAuditRequest):
+    """Look up exact package coordinates after an explicit client request."""
+    coordinates = [dependency.model_dump() for dependency in request.dependencies]
+    try:
+        results = await asyncio.to_thread(query_osv_dependencies, coordinates)
+    except OSVLookupError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="OSV.dev vulnerability data is temporarily unavailable; no audit result was produced.",
+        ) from exc
 
-    # 1. Fast check via Content-Length header to reject large uploads early
-    # Limit upload size to 10MB (compressed) to prevent OOM/DoS
-    MAX_UPLOAD_SIZE = 10 * 1024 * 1024
+    findings_count = sum(len(result["advisories"]) for result in results)
+    return {
+        "audited_count": len(results),
+        "findings_count": findings_count,
+        "results": results,
+    }
+
+
+async def _read_zip_upload(request: Request, file: UploadFile) -> BytesIO:
+    """Validate upload headers/filename and stream a bounded ZIP payload into memory."""
+    max_mb = MAX_ZIP_UPLOAD_BYTES // (1024 * 1024)
     content_length = request.headers.get("content-length")
     if content_length is not None:
         try:
@@ -419,30 +461,28 @@ async def _execute_zip_analysis(request: Request, file: UploadFile) -> dict:
                 status_code=400,
                 detail="Invalid Content-Length header",
             ) from exc
-        if parsed_length > MAX_UPLOAD_SIZE:
+        if parsed_length > MAX_ZIP_UPLOAD_BYTES:
             raise HTTPException(
                 status_code=413,
-                detail=f"ZIP file too large (max {MAX_UPLOAD_SIZE // (1024 * 1024)}MB)",
+                detail=f"ZIP file too large (max {max_mb}MB)",
             )
 
     filename = file.filename or ""
-
     if not filename.lower().endswith(".zip"):
         raise HTTPException(
             status_code=400,
             detail="Only .zip uploads are supported",
         )
 
-    # 2. Secure chunked read to prevent memory exhaustion from missing headers
     buffer = BytesIO()
     total_read = 0
     try:
-        while chunk := await file.read(64 * 1024):  # 64KB chunks
+        while chunk := await file.read(_ZIP_READ_CHUNK_BYTES):
             total_read += len(chunk)
-            if total_read > MAX_UPLOAD_SIZE:
+            if total_read > MAX_ZIP_UPLOAD_BYTES:
                 raise HTTPException(
                     status_code=413,
-                    detail=f"ZIP file exceeds size limit during upload (max {MAX_UPLOAD_SIZE // (1024 * 1024)}MB)",
+                    detail=f"ZIP file exceeds size limit during upload (max {max_mb}MB)",
                 )
             buffer.write(chunk)
     except HTTPException:
@@ -454,12 +494,42 @@ async def _execute_zip_analysis(request: Request, file: UploadFile) -> dict:
             detail="Failed to read uploaded ZIP file.",
         ) from exc
 
-    uploaded = buffer.getvalue()
-    if not uploaded:
+    if not buffer.getvalue():
         raise HTTPException(
             status_code=400,
             detail="Uploaded ZIP file is empty",
         )
+    return buffer
+
+
+async def _attach_zip_vulnerabilities(results: list[dict]) -> None:
+    """Correlate unique dependencies across all ZIP files once and attach matches."""
+    all_deps = sorted({dep for item in results for dep in item["_deps"]})
+    if all_deps:
+        try:
+            all_vulns = await asyncio.to_thread(correlate_vulnerabilities, all_deps)
+        except Exception as exc:
+            logger.warning(
+                "analyze_vuln_correlation_failed operation=zip_analysis error_type=%s",
+                type(exc).__name__,
+            )
+            all_vulns = []
+    else:
+        all_vulns = []
+    vulns_by_package: dict[str, list[dict]] = {}
+    for vuln in all_vulns:
+        vulns_by_package.setdefault(vuln["package"], []).append(vuln)
+
+    for item in results:
+        file_deps = item.pop("_deps")
+        item["analysis"]["vulnerabilities"] = [
+            vuln for dep in file_deps for vuln in vulns_by_package.get(dep, [])
+        ]
+
+
+async def _execute_zip_analysis(request: Request, file: UploadFile) -> dict:
+    """Validate and analyze source files inside an uploaded ZIP archive."""
+    buffer = await _read_zip_upload(request, file)
 
     try:
         archive = zipfile.ZipFile(buffer)
@@ -473,6 +543,8 @@ async def _execute_zip_analysis(request: Request, file: UploadFile) -> dict:
 
     results: list[dict] = []
     skipped_files: list[str] = []
+    dependencies: list[dict[str, str]] = []
+    dependency_manifest_count = 0
     total_size = 0
 
     with archive:
@@ -496,6 +568,50 @@ async def _execute_zip_analysis(request: Request, file: UploadFile) -> dict:
                     skipped_files,
                     f"{safe_name} (unsafe path)",
                 )
+                continue
+
+            if is_dependency_manifest(safe_name):
+                dependency_manifest_count += 1
+                if dependency_manifest_count > MAX_DEPENDENCY_MANIFESTS:
+                    _add_skipped(
+                        skipped_files,
+                        f"{safe_name} (dependency manifest limit reached)",
+                    )
+                    continue
+                if info.file_size > MAX_PER_FILE_BYTES:
+                    _add_skipped(
+                        skipped_files,
+                        f"{safe_name} (dependency manifest exceeds 2MB limit)",
+                    )
+                    continue
+                if info.flag_bits & _ZIP_ENCRYPTED_FLAG:
+                    _add_skipped(
+                        skipped_files,
+                        f"{safe_name} (password protected dependency manifest)",
+                    )
+                    continue
+                try:
+                    manifest_bytes = _read_member(archive, info, MAX_PER_FILE_BYTES)
+                except _UNREADABLE_MEMBER_ERRORS:
+                    _add_skipped(
+                        skipped_files,
+                        f"{safe_name} (could not read dependency manifest)",
+                    )
+                    continue
+                if len(manifest_bytes) > MAX_PER_FILE_BYTES:
+                    _add_skipped(
+                        skipped_files,
+                        f"{safe_name} (dependency manifest exceeds 2MB limit)",
+                    )
+                    continue
+                try:
+                    manifest = manifest_bytes.decode("utf-8")
+                    dependencies.extend(parse_dependency_manifest(safe_name, manifest))
+                except (UnicodeDecodeError, ValueError):
+                    _add_skipped(
+                        skipped_files,
+                        f"{safe_name} (invalid dependency manifest)",
+                    )
                 continue
 
             if ext not in SOURCE_EXTENSIONS:
@@ -602,6 +718,7 @@ async def _execute_zip_analysis(request: Request, file: UploadFile) -> dict:
                     "size_bytes": len(raw),
                     "analysis": analysis,
                     "_deps": analysis.get("suggestions", {}).get("dependencies", []),
+                    "_source": code,
                 }
             )
 
@@ -611,35 +728,28 @@ async def _execute_zip_analysis(request: Request, file: UploadFile) -> dict:
             detail="ZIP file does not contain readable source files",
         )
 
-    # Correlate once for the union of dependencies across the whole archive,
-    # instead of once per file, to avoid redundant NVD calls.
-    all_deps = sorted({dep for item in results for dep in item["_deps"]})
-    if all_deps:
-        try:
-            all_vulns = await asyncio.to_thread(correlate_vulnerabilities, all_deps)
-        except Exception as exc:
-            logger.warning(
-                "analyze_vuln_correlation_failed operation=zip_analysis error_type=%s",
-                type(exc).__name__,
-            )
-            all_vulns = []
-    else:
-        all_vulns = []
-    vulns_by_package: dict[str, list[dict]] = {}
-    for vuln in all_vulns:
-        vulns_by_package.setdefault(vuln["package"], []).append(vuln)
+    source_by_path = {
+        str(item["filename"]): str(item.pop("_source")) for item in results
+    }
+    await _attach_zip_vulnerabilities(results)
 
-    for item in results:
-        file_deps = item.pop("_deps")
-        item["analysis"]["vulnerabilities"] = [
-            vuln for dep in file_deps for vuln in vulns_by_package.get(dep, [])
-        ]
-
+    repository_compass = build_repository_compass(results, source_by_path)
     scores = [item["analysis"]["suggestions"]["overall_score"] for item in results]
 
     overall_score = round(sum(scores) / len(scores))
 
     elapsed_ms = (time.perf_counter() - t0) * 1000
+    unique_dependencies = {
+        (
+            dependency["ecosystem"],
+            dependency["name"],
+            dependency["version"],
+        ): dependency
+        for dependency in dependencies
+    }
+    dependency_inventory = [
+        unique_dependencies[key] for key in sorted(unique_dependencies)
+    ]
 
     summary = (
         f"Analyzed {len(results)} file(s). "
@@ -656,6 +766,9 @@ async def _execute_zip_analysis(request: Request, file: UploadFile) -> dict:
         "grade": _project_grade(overall_score),
         "summary": summary,
         "files": results,
+        "repository_compass": repository_compass,
         "skipped_files": skipped_files,
+        "dependencies": dependency_inventory,
+        "cyclonedx_sbom": build_cyclonedx_sbom(dependency_inventory),
         "analysis_time_ms": round(elapsed_ms, 2),
     }
