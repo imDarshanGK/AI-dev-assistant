@@ -207,4 +207,6 @@ def find_undocumented_lines(code: str) -> list[int]:
 def is_code_line(line: str) -> bool:
     """Check if line is actual code (not comment/blank)."""
     stripped = line.strip()
-    return stripped and not stripped.startswith(("#", "//", "/*", "*", '"""', "'''"))
+    if not stripped:
+        return False
+    return not stripped.startswith(("#", "//", "/*", "*", '"""', "'''"))

@@ -204,6 +204,16 @@ class TestIsCodeLine:
         assert not is_code_line('"""docstring"""')
         assert not is_code_line("'''docstring'''")
 
+    def test_returns_actual_booleans_for_blank_input(self):
+        for blank in ("", "   ", "\t\n", " \t  "):
+            result = is_code_line(blank)
+            assert result is False
+            assert isinstance(result, bool)
+
+        assert is_code_line("x = 1") is True
+        assert is_code_line("# comment") is False
+        assert is_code_line("  // js comment") is False
+
 
 def test_python_function_with_return_annotation():
     code = "def add(a: int, b: int) -> int:\n    return a + b\n"
