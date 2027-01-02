@@ -1,6 +1,53 @@
 """Line number tracking utilities for code analysis."""
 
+from __future__ import annotations
+
+import logging
 import re
+import time
+from functools import wraps
+
+from ..observability import (
+    LINE_UTILS_OPERATION_DURATION_SECONDS,
+    LINE_UTILS_OPERATIONS_TOTAL,
+    metrics_enabled,
+)
+
+logger = logging.getLogger("app.services.line_utils")
+
+
+def _observe_operation(operation: str):
+    """Record Prometheus count and duration metrics for a line_utils operation."""
+
+    def decorator(func):
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            if not metrics_enabled():
+                return func(*args, **kwargs)
+            start_time = time.perf_counter()
+            status = "success"
+            try:
+                return func(*args, **kwargs)
+            except Exception as exc:
+                status = "error"
+                logger.warning(
+                    "line_utils_operation_failed operation=%s error_type=%s",
+                    operation,
+                    type(exc).__name__,
+                )
+                raise
+            finally:
+                duration = time.perf_counter() - start_time
+                LINE_UTILS_OPERATION_DURATION_SECONDS.labels(
+                    operation=operation
+                ).observe(duration)
+                LINE_UTILS_OPERATIONS_TOTAL.labels(
+                    operation=operation, status=status
+                ).inc()
+
+        return wrapper
+
+    return decorator
 
 
 def get_line_content(code: str, line_number: int) -> str:
@@ -12,9 +59,13 @@ def get_line_content(code: str, line_number: int) -> str:
 
 
 def get_lines_range(code: str, start: int, end: int) -> list[str]:
-    """Get lines from start to end (inclusive)."""
+    """Get lines from start to end (inclusive).
+
+    Bounds outside the file are clamped. A range that ends before line 1 or
+    before ``start`` is empty.
+    """
     lines = code.splitlines()
-    return lines[max(0, start - 1) : min(len(lines), end)]
+    return lines[max(0, start - 1) : max(0, end)]
 
 
 def _escape_script_tags(text: str) -> str:
@@ -24,6 +75,7 @@ def _escape_script_tags(text: str) -> str:
     return text
 
 
+@_observe_operation("format_code_snippet")
 def format_code_snippet(
     code: str, line_numbers: list[int], context_lines: int = 2
 ) -> str:
@@ -49,10 +101,9 @@ def format_code_snippet(
     return snippet
 
 
+@_observe_operation("find_lines_matching_pattern")
 def find_lines_matching_pattern(code: str, pattern: str) -> list[int]:
     """Find all line numbers matching regex pattern."""
-    import re
-
     lines = code.splitlines()
     matches = []
 
@@ -85,10 +136,11 @@ def group_consecutive_lines(line_numbers: list[int]) -> list[tuple[int, int]]:
     return groups
 
 
+@_observe_operation("find_function_lines")
 def find_function_lines(code: str, language: str = "Python") -> list[dict]:
     """Find all function definitions with their line ranges."""
     if language == "Python":
-        pattern = r"def\s+(\w+)\s*\([^)]*\):"
+        pattern = r"def\s+(\w+)\s*\([^)]*\)\s*(?:->\s*[^:]+)?\s*:"
     elif language in ("JavaScript", "TypeScript"):
         pattern = r"function\s+(\w+)|(\w+)\s*:\s*function|\(\s*\)\s*=>"
     elif language == "Java":
@@ -123,6 +175,7 @@ def find_function_lines(code: str, language: str = "Python") -> list[dict]:
     return functions
 
 
+@_observe_operation("find_undocumented_lines")
 def find_undocumented_lines(code: str) -> list[int]:
     """Find code lines that lack documentation/comments."""
     lines = code.splitlines()

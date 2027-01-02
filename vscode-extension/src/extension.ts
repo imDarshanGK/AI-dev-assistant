@@ -63,7 +63,7 @@ interface AnalyzeResponse {
 // Diagnostics collection shared across commands
 // ---------------------------------------------------------------------------
 
-let diagnosticCollection: vscode.DiagnosticCollection;
+let diagnosticCollection!: vscode.DiagnosticCollection;
 
 // ---------------------------------------------------------------------------
 // HTTP helper
@@ -578,22 +578,68 @@ function renderDebugHtml(res: DebuggingResponse): string {
 
 // ---------------------------------------------------------------------------
 // Activation
-// ---------------------------------------------------------------------------
+// VS Code activates this extension when one of its contributed commands is invoked.
+// Keep startup work lightweight: do not perform API requests or eager initialization here.
 
-export function activate(context: vscode.ExtensionContext) {
-  diagnosticCollection = vscode.languages.createDiagnosticCollection('qyverixai');
-  context.subscriptions.push(diagnosticCollection);
+export function activate(context: vscode.ExtensionContext): void {
+  const activationStartedAt = Date.now();
+  const outputChannel = vscode.window.createOutputChannel('QyverixAI');
 
-  context.subscriptions.push(
-    vscode.commands.registerCommand('qyverixai.analyze', handleAnalyze),
-    vscode.commands.registerCommand('qyverixai.debug', handleDebug),
-    vscode.commands.registerCommand('qyverixai.explain', handleExplain),
-    vscode.commands.registerCommand('qyverixai.suggest', handleSuggest),
-    vscode.commands.registerCommand('qyverixai.clearDiagnostics', handleClearDiagnostics),
-    vscode.commands.registerCommand('qyverixai.openSettings', handleOpenSettings),
-  );
-}
+  context.subscriptions.push(outputChannel);
+  outputChannel.appendLine('Activating QyverixAI extension...');
 
-export function deactivate() {
-  if (diagnosticCollection) diagnosticCollection.dispose();
+  const activationDisposables: vscode.Disposable[] = [];
+
+  try {
+    diagnosticCollection = vscode.languages.createDiagnosticCollection('qyverixai');
+    activationDisposables.push(diagnosticCollection);
+
+    activationDisposables.push(
+      vscode.commands.registerCommand('qyverixai.analyze', handleAnalyze),
+    );
+    activationDisposables.push(
+      vscode.commands.registerCommand('qyverixai.debug', handleDebug),
+    );
+    activationDisposables.push(
+      vscode.commands.registerCommand('qyverixai.explain', handleExplain),
+    );
+    activationDisposables.push(
+      vscode.commands.registerCommand('qyverixai.suggest', handleSuggest),
+    );
+    activationDisposables.push(
+      vscode.commands.registerCommand('qyverixai.clearDiagnostics', handleClearDiagnostics),
+    );
+    activationDisposables.push(
+      vscode.commands.registerCommand('qyverixai.openSettings', handleOpenSettings),
+    );
+
+    context.subscriptions.push(...activationDisposables);
+
+    const activationTime = Date.now() - activationStartedAt;
+    outputChannel.appendLine(
+      `QyverixAI extension activated successfully in ${activationTime} ms.`,
+    );
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+
+    for (const disposable of activationDisposables.reverse()) {
+      try {
+        disposable.dispose();
+      } catch (disposeError: unknown) {
+        outputChannel.appendLine(
+          `Cleanup failed: ${
+            disposeError instanceof Error ? disposeError.message : String(disposeError)
+          }`,
+        );
+      }
+    }
+
+    outputChannel.appendLine(`Extension activation failed: ${message}`);
+    outputChannel.show(true);
+    void vscode.window.showErrorMessage(
+      `QyverixAI failed to activate: ${message}. See the QyverixAI output channel for details.`,
+    );
+
+    throw error;
+  }
 }

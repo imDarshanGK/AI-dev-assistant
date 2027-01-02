@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import sys
 
+import pytest
 from app.services.code_assistant import (
     chat_fallback_reply,
     debug_code,
@@ -128,6 +129,7 @@ def test_run_suggestions_detects_improvements() -> None:
     result = run_suggestions(code, "Python")
     assert result["overall_score"] == 71
     assert result["grade"] == "C"
+    assert "high-priority" in result["next_step"]
     assert len(result["suggestions"]) >= 1
     assert any(s["category"] == "Testing" for s in result["suggestions"])
     assert any(s["category"] == "Type Safety" for s in result["suggestions"])
@@ -194,7 +196,51 @@ def test_run_suggestions_cpp_endl_omits_line_metadata() -> None:
     assert perf[0]["priority"] == "medium"
 
 
-def test_detect_language_respects_alias_hints_when_consistent() -> None:
+def test_detect_language_respects_explicit_alias_hints() -> None:
     assert detect_language("const x = 1;", "js") == "JavaScript"
-    assert detect_language("def foo():\n    return 1\n", "js") == "Python"
+    assert detect_language("def foo():\n    return 1\n", "js") == "JavaScript"
     assert detect_language("some plain text", "py") == "Python"
+
+
+def test_full_analysis_keeps_the_selected_language_and_flags_mismatch() -> None:
+    result = full_analysis('print("Hello world")', "javascript")
+
+    assert result["explanation"]["language"] == "JavaScript"
+    mismatch = [
+        issue
+        for issue in result["debugging"]["issues"]
+        if issue["type"] == "Language Mismatch"
+    ]
+    assert len(mismatch) == 1
+    assert mismatch[0]["severity"] == "error"
+
+
+def test_language_mismatch_avoids_flagging_javascript_print_function() -> None:
+    code = "function print(value) { console.log(value); }\nprint('hello');"
+    issues = run_bug_detection(code, "JavaScript")
+
+    assert not [issue for issue in issues if issue["type"] == "Language Mismatch"]
+
+
+def test_detect_language_rejects_non_string_code():
+    with pytest.raises(ValueError, match="code must be a string"):
+        detect_language(None)  # type: ignore[arg-type]
+
+
+def test_detect_language_rejects_non_string_hint():
+    with pytest.raises(ValueError, match="language_hint must be a string"):
+        detect_language("print('hi')", hint=123)  # type: ignore[arg-type]
+
+
+def test_full_analysis_rejects_non_string_code():
+    with pytest.raises(ValueError, match="code must be a string"):
+        full_analysis(123)  # type: ignore[arg-type]
+
+
+def test_full_analysis_rejects_non_string_language_hint():
+    with pytest.raises(ValueError, match="language_hint must be a string"):
+        full_analysis("x = 1", language_hint=["python"])  # type: ignore[arg-type]
+
+
+def test_detect_language_treats_blank_hint_as_none():
+    assert detect_language("print('hello')", hint="   ") == "Python"

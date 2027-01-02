@@ -26,7 +26,8 @@ jobs:
           # =========================
 
           days-before-issue-stale: 14
-          days-before-issue-close: 7
+          # Stale issues are labeled for maintainer review, never closed by age.
+          days-before-issue-close: -1
 
           stale-issue-label: stale
 
@@ -35,21 +36,17 @@ jobs:
 
             If you are still working on it, please comment with an update.
 
-            Otherwise, this issue may be closed automatically after 7 more days and reopened for other contributors.
+            A stale label does not close this issue. Maintainers will review it and decide what to do.
 
             — QyverixAI Maintainer Bot
-
-          close-issue-message: |
-            This issue was closed automatically due to inactivity.
-
-            Contributors can reopen the issue or comment `/assign` if they want to continue working on it 🚀
 
           # =========================
           # Pull Requests
           # =========================
 
           days-before-pr-stale: 7
-          days-before-pr-close: 7
+          # Preserve contributor work; stale PRs also require maintainer review.
+          days-before-pr-close: -1
 
           stale-pr-label: stale
 
@@ -58,12 +55,7 @@ jobs:
 
             Please push updates or comment if you still need more time.
 
-            Inactive PRs may be closed automatically after 7 more days.
-
-          close-pr-message: |
-            This PR was closed automatically due to inactivity.
-
-            Feel free to reopen it when ready 🚀
+            A stale label does not close this PR. A maintainer will review it.
 
           # =========================
           # Exempt labels

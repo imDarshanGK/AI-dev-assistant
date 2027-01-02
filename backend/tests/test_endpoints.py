@@ -138,11 +138,9 @@ println("Hello World")
 
 # ── Health ────────────────────────────────────────────────────────────────────
 def test_root():
-    r = client.get("/")
-    assert r.status_code == 200
-    data = r.json()
-    assert data["status"] == "ok"
-    assert "version" in data
+    r = client.get("/", follow_redirects=False)
+    assert r.status_code == 307
+    assert r.headers["location"] == "/app/"
 
 
 def test_health():
@@ -599,6 +597,8 @@ def test_suggestions_observability_print_only_python():
     assert r_py.status_code == 200
     s_py = [s["category"] for s in r_py.json()["suggestions"]]
     assert "Observability" in s_py
+    assert "Documentation" in s_py
+    assert "Testing" in s_py
 
 
 # ── Full Analysis ─────────────────────────────────────────────────────────────
