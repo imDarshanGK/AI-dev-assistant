@@ -373,6 +373,19 @@ AUTH_OPERATION_DURATION_SECONDS = Histogram(
     buckets=_LATENCY_BUCKETS_SECONDS,
 )
 
+AI_PROVIDER_REQUESTS_TOTAL = Counter(
+    "qyverixai_ai_provider_requests_total",
+    "Total number of AI provider LLM requests processed, labelled by provider and status.",
+    labelnames=("provider", "status"),
+)
+
+AI_PROVIDER_REQUEST_DURATION_SECONDS = Histogram(
+    "qyverixai_ai_provider_request_duration_seconds",
+    "Latency of AI provider LLM requests in seconds, labelled by provider.",
+    labelnames=("provider",),
+    buckets=_LATENCY_BUCKETS_SECONDS,
+)
+
 LLM_PROVIDER_REQUEST_DURATION_SECONDS = Histogram(
     "qyverixai_llm_provider_request_duration_seconds",
     "Duration of individual LLM provider HTTP attempts in seconds.",
