@@ -18,6 +18,51 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/chat", tags=["Chat"])
 
 
+def _chat_reply_kwargs(
+    payload: ChatRequest | ChatMessageRequest,
+    level: str,
+) -> dict:
+    """Build common arguments for live and fallback chat replies."""
+    return {
+        "message": payload.message,
+        "code": payload.code,
+        "history": payload.history,
+        "level": level,
+    }
+
+
+def _record_chat_completion(
+    *,
+    endpoint: str,
+    mode: str,
+    outcome: str,
+    elapsed: float,
+    history_count: int,
+) -> None:
+    """Record completion logs and metrics for a chat request."""
+    if outcome != "error":
+        logger.info(
+            "chat_request_completed endpoint=%s mode=%s outcome=%s "
+            "duration_ms=%.2f history_items=%d",
+            endpoint,
+            mode,
+            outcome,
+            elapsed * 1000,
+            history_count,
+        )
+
+    if metrics_enabled():
+        CHAT_OPERATIONS_TOTAL.labels(
+            endpoint=endpoint,
+            mode=mode,
+            outcome=outcome,
+        ).inc()
+        CHAT_OPERATION_DURATION_SECONDS.labels(
+            endpoint=endpoint,
+            mode=mode,
+        ).observe(elapsed)
+
+
 async def _generate_chat_reply(
     *,
     endpoint: str,
@@ -34,10 +79,7 @@ async def _generate_chat_reply(
         if llm_analysis_client.enabled:
             try:
                 reply = await llm_analysis_client.chat_reply(
-                    message=payload.message,
-                    code=payload.code,
-                    history=payload.history,
-                    level=llm_level,
+                    **_chat_reply_kwargs(payload, llm_level),
                 )
                 mode = "live-llm"
                 outcome = "success"
@@ -51,10 +93,7 @@ async def _generate_chat_reply(
                 )
 
         fallback_reply = chat_fallback_reply(
-            message=payload.message,
-            code=payload.code,
-            history=payload.history,
-            level=fallback_level,
+            **_chat_reply_kwargs(payload, fallback_level),
         )
         return fallback_reply, mode
     except Exception as exc:
@@ -69,28 +108,13 @@ async def _generate_chat_reply(
         )
         raise
     finally:
-        elapsed = time.perf_counter() - start
-        if outcome != "error":
-            duration_ms = elapsed * 1000
-            logger.info(
-                "chat_request_completed endpoint=%s mode=%s outcome=%s "
-                "duration_ms=%.2f history_items=%d",
-                endpoint,
-                mode,
-                outcome,
-                duration_ms,
-                history_count,
-            )
-        if metrics_enabled():
-            CHAT_OPERATIONS_TOTAL.labels(
-                endpoint=endpoint,
-                mode=mode,
-                outcome=outcome,
-            ).inc()
-            CHAT_OPERATION_DURATION_SECONDS.labels(
-                endpoint=endpoint,
-                mode=mode,
-            ).observe(elapsed)
+        _record_chat_completion(
+            endpoint=endpoint,
+            mode=mode,
+            outcome=outcome,
+            elapsed=time.perf_counter() - start,
+            history_count=history_count,
+        )
 
 
 @router.post("", response_model=ChatResponse)
