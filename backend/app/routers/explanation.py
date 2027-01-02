@@ -1,6 +1,7 @@
 """Explanation router — POST /explanation/"""
 
 import logging
+import time
 
 from fastapi import APIRouter
 
@@ -17,10 +18,12 @@ router = APIRouter()
     "/", response_model=ExplanationResponse, summary="Explain code in plain English"
 )
 async def explain(req: CodeRequest):
+    start = time.perf_counter()
     code, language_hint = extract_sanitized_code(
         req,
         logger,
         rejected_event="explanation_request_rejected",
+        start_time=start,
     )
 
     with observe_analyze_latency(ENDPOINT_EXPLANATION):
@@ -34,4 +37,5 @@ async def explain(req: CodeRequest):
             timeout_detail="Explanation analysis timed out.",
             invalid_detail="Invalid input for explanation analysis.",
             failure_detail="Failed to generate code explanation.",
+            start_time=start,
         )

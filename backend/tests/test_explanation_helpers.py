@@ -103,18 +103,23 @@ def test_map_code_analysis_error_maps_all_variants(caplog):
 def test_execute_code_analysis_success_and_invalid_shape(caplog):
     test_logger = logging.getLogger("test.code_endpoint.exec")
 
-    ok = _code_endpoint.execute_code_analysis(
-        code="x = 1",
-        language_hint="python",
-        detect_fn=lambda code, hint: "Python",
-        run_fn=lambda code, lang: {"language": lang, "code": code},
-        router_logger=test_logger,
-        prefix="explanation",
-        timeout_detail="timeout",
-        invalid_detail="invalid",
-        failure_detail="failed",
-    )
+    with caplog.at_level(logging.INFO, logger="test.code_endpoint.exec"):
+        ok = _code_endpoint.execute_code_analysis(
+            code="x = 1",
+            language_hint="python",
+            detect_fn=lambda code, hint: "Python",
+            run_fn=lambda code, lang: {"language": lang, "code": code},
+            router_logger=test_logger,
+            prefix="explanation",
+            timeout_detail="timeout",
+            invalid_detail="invalid",
+            failure_detail="failed",
+        )
     assert ok == {"language": "Python", "code": "x = 1"}
+    assert any(
+        "explanation_completed language=Python code_length=5 duration_ms=" in r.message
+        for r in caplog.records
+    )
 
     with (
         caplog.at_level(logging.ERROR, logger="test.code_endpoint.exec"),
@@ -133,6 +138,7 @@ def test_execute_code_analysis_success_and_invalid_shape(caplog):
         )
     assert exc_info.value.status_code == 500
     assert any(
-        "explanation_invalid_response_shape result_type=list" in r.message
+        "explanation_invalid_response_shape result_type=list code_length=5 duration_ms="
+        in r.message
         for r in caplog.records
     )

@@ -76,7 +76,7 @@ async def upload_file(file: UploadFile):
 
             filename = file.filename
             try:
-                filecontent = await file.read()
+                filecontent = await file.read(max_file_size + 1)
             except (OSError, RuntimeError, ValueError) as exc:
                 reject("read_error")
                 logger.error(
