@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import time
 import zipfile
 import zlib
@@ -51,6 +52,7 @@ from ..services.sbom import (
 from ..services.vulnerability_db import correlate_vulnerabilities
 
 router = APIRouter()
+logger = logging.getLogger("ai_assistant.api")
 
 _SSE_HEADERS = {
     "Cache-Control": "no-cache",
@@ -301,13 +303,19 @@ async def analyze(req: CodeRequest, response: Response):
         # Separate cache namespaces so hybrid and rule-only results never collide.
         mode_key = "hybrid" if llm_analysis_client.enabled else "rule-based"
         namespace = f"analyze:v2:{mode_key}"
-        cached_payload = cache.get(namespace, cache_input)
+        try:
+            cached_payload = cache.get(namespace, cache_input)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("analyze_cache_get_failed error=%s", type(exc).__name__)
+            cached_payload = None
 
-        if cached_payload is not None:
+        if isinstance(cached_payload, dict):
             timing["cache_status"] = "hit"
             _record_analyze_metrics(mode_key, "hit")
             response.headers["X-Cache"] = "HIT"
             return cached_payload
+        if cached_payload is not None:
+            logger.warning("analyze_cache_get_failed error=%s", "invalid_payload_type")
 
         t0 = time.perf_counter()
         try:
@@ -318,7 +326,10 @@ async def analyze(req: CodeRequest, response: Response):
                 await asyncio.to_thread(correlate_vulnerabilities, deps) if deps else []
             )
 
-            cache.set(namespace, cache_input, payload)
+            try:
+                cache.set(namespace, cache_input, payload)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("analyze_cache_set_failed error=%s", type(exc).__name__)
         finally:
             _record_analyze_metrics(mode_key, "miss", time.perf_counter() - t0)
 

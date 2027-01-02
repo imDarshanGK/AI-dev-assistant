@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import json
 import logging
@@ -40,6 +41,55 @@ def _is_cache_enabled() -> bool:
         return True
 
 
+def _classify_cache_error(exc: Exception) -> str:
+    """Map cache backend exceptions to coarse failure categories without leaking details."""
+    if isinstance(exc, (TimeoutError, asyncio.TimeoutError)) or (
+        "timeout" in type(exc).__name__.lower()
+    ):
+        return "timeout"
+    if isinstance(exc, (UnicodeDecodeError, json.JSONDecodeError, TypeError)):
+        return "serialization"
+    if isinstance(exc, ConnectionError) or exc.__class__.__module__.startswith("redis"):
+        return "provider"
+    if isinstance(exc, OSError):
+        return "persistence"
+    return "unexpected"
+
+
+def _resolve_ttl_seconds() -> int:
+    """Read cache TTL safely, falling back to 0 on invalid configuration."""
+    try:
+        raw_ttl = getattr(settings, "cache_ttl_seconds", 0)
+        if raw_ttl is None:
+            return 0
+        if isinstance(raw_ttl, bool):
+            raise TypeError("bool is not a valid TTL")
+        return int(raw_ttl)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning(
+            "cache_config_invalid setting=%s error=%s",
+            "cache_ttl_seconds",
+            type(exc).__name__,
+        )
+        return 0
+
+
+def _resolve_max_entries() -> int:
+    """Read max in-memory cache capacity safely, defaulting to 100 when malformed."""
+    try:
+        raw_limit = getattr(settings, "cache_max_entries", 100)
+        if raw_limit is None or isinstance(raw_limit, bool):
+            raise TypeError("cache_max_entries must be an integer")
+        return int(raw_limit)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning(
+            "cache_config_invalid setting=%s error=%s",
+            "cache_max_entries",
+            type(exc).__name__,
+        )
+        return 100
+
+
 class AppCache:
     def __init__(self):
         self._memory_store: OrderedDict[str, tuple[float, dict]] = OrderedDict()
@@ -47,14 +97,19 @@ class AppCache:
         self._redis_client = None
         self._backend = "memory"
 
-        if settings.redis_url:
-            try:
+        try:
+            redis_url = getattr(settings, "redis_url", None)
+            if redis_url:
                 import redis
 
-                self._redis_client = redis.Redis.from_url(settings.redis_url)
+                self._redis_client = redis.Redis.from_url(redis_url)
                 self._backend = "redis"
-            except Exception as exc:  # noqa: BLE001
-                logger.warning("redis_init_failed detail=%s", str(exc))
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "redis_init_failed kind=%s error=%s",
+                _classify_cache_error(exc),
+                type(exc).__name__,
+            )
 
     @property
     def backend(self) -> str:
@@ -109,27 +164,47 @@ class AppCache:
                     if isinstance(raw, (bytes, bytearray)):
                         raw = raw.decode("utf-8")
                     payload = json.loads(raw)
-                    _record_cache_metric("get", "redis", "hit", start_time)
-                    return payload
+                    if isinstance(payload, dict):
+                        _record_cache_metric("get", "redis", "hit", start_time)
+                        return payload
+                    logger.warning(
+                        "redis_get_failed kind=%s error=%s",
+                        "serialization",
+                        "invalid_payload_type",
+                    )
+                    _record_cache_metric("get", "redis", "error", start_time)
             except Exception as exc:  # noqa: BLE001
-                logger.warning("redis_get_failed key=%s detail=%s", cache_key, str(exc))
+                logger.warning(
+                    "redis_get_failed kind=%s error=%s",
+                    _classify_cache_error(exc),
+                    type(exc).__name__,
+                )
                 _record_cache_metric("get", "redis", "error", start_time)
 
-        with self._memory_lock:
-            record = self._memory_store.get(cache_key)
-            if not record:
-                _record_cache_metric("get", self._backend, "miss", start_time)
-                return None
+        try:
+            with self._memory_lock:
+                record = self._memory_store.get(cache_key)
+                if not record:
+                    _record_cache_metric("get", self._backend, "miss", start_time)
+                    return None
 
-            expires_at, payload = record
-            if time.time() >= expires_at:
-                self._memory_store.pop(cache_key, None)
-                _record_cache_metric("get", "memory", "miss", start_time)
-                return None
+                expires_at, payload = record
+                if time.time() >= expires_at or not isinstance(payload, dict):
+                    self._memory_store.pop(cache_key, None)
+                    _record_cache_metric("get", "memory", "miss", start_time)
+                    return None
 
-            self._memory_store.move_to_end(cache_key)
-            _record_cache_metric("get", "memory", "hit", start_time)
-            return payload
+                self._memory_store.move_to_end(cache_key)
+                _record_cache_metric("get", "memory", "hit", start_time)
+                return payload
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "memory_get_failed kind=%s error=%s",
+                _classify_cache_error(exc),
+                type(exc).__name__,
+            )
+            _record_cache_metric("get", "memory", "error", start_time)
+            return None
 
     def set(self, namespace: str, key: str, payload: dict) -> None:
         start_time = time.perf_counter()
@@ -137,18 +212,23 @@ class AppCache:
         if cache_key is None:
             return
 
-        ttl = int(getattr(settings, "cache_ttl_seconds", 0) or 0)
+        ttl = _resolve_ttl_seconds()
 
         if self._redis_client is not None:
             try:
+                serialized = json.dumps(payload)
                 if ttl > 0:
-                    self._redis_client.setex(cache_key, ttl, json.dumps(payload))
+                    self._redis_client.setex(cache_key, ttl, serialized)
                 else:
-                    self._redis_client.set(cache_key, json.dumps(payload))
+                    self._redis_client.set(cache_key, serialized)
                 _record_cache_metric("set", "redis", "stored", start_time)
                 return
             except Exception as exc:  # noqa: BLE001
-                logger.warning("redis_set_failed key=%s detail=%s", cache_key, str(exc))
+                logger.warning(
+                    "redis_set_failed kind=%s error=%s",
+                    _classify_cache_error(exc),
+                    type(exc).__name__,
+                )
                 _record_cache_metric("set", "redis", "error", start_time)
 
         if ttl <= 0:
@@ -156,17 +236,27 @@ class AppCache:
         else:
             expires_at = time.time() + ttl
 
-        with self._memory_lock:
-            self._memory_store.pop(cache_key, None)
-            self._memory_store[cache_key] = (expires_at, payload)
-            self._memory_store.move_to_end(cache_key)
+        max_entries = _resolve_max_entries()
 
-            while len(self._memory_store) > getattr(settings, "cache_max_entries", 100):
-                self._memory_store.popitem(last=False)
-                if metrics_enabled():
-                    CACHE_EVICTIONS_TOTAL.inc()
+        try:
+            with self._memory_lock:
+                self._memory_store.pop(cache_key, None)
+                self._memory_store[cache_key] = (expires_at, payload)
+                self._memory_store.move_to_end(cache_key)
 
-        _record_cache_metric("set", "memory", "stored", start_time)
+                while len(self._memory_store) > max_entries:
+                    self._memory_store.popitem(last=False)
+                    if metrics_enabled():
+                        CACHE_EVICTIONS_TOTAL.inc()
+
+            _record_cache_metric("set", "memory", "stored", start_time)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "memory_set_failed kind=%s error=%s",
+                _classify_cache_error(exc),
+                type(exc).__name__,
+            )
+            _record_cache_metric("set", "memory", "error", start_time)
 
     def clear_memory(self) -> None:
         with self._memory_lock:
