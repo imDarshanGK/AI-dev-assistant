@@ -13,7 +13,7 @@
   "devDependencies": {
     "@axe-core/playwright": "^4.13.0",
     "@eslint/js": "^10.0.1",
-    "@playwright/test": "^1.53.0",
+    "@playwright/test": "^1.66.1",
     "eslint": "^10.17.0",
     "globals": "^17.15.1"
   }
